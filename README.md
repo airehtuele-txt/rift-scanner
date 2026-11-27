@@ -104,7 +104,14 @@ The outline and box are saved on the phone. **Reset** puts both back to the defa
 - The read panel shows the card's picture (from Riot's card gallery) so you can check the
   read at a glance. It also shows the card's domain, to help you sort piles, and which copy
   this is. **Say the card name** reads each one out loud.
-- **Undo** removes the last card added. The button shows which card that is. **+1 again** adds another copy of it.
+- **Undo** removes the last card added, and **Redo** puts it back. Each button shows which card it will
+  act on. After either one, the card panel switches to whatever is now the last card, with its Copy
+  count updated, so **Make foil** and the binder picker apply to that card. Undoing a card while it's
+  still under the camera won't make the scanner add it again; move it or swap cards first. Adding
+  anything new clears Redo. **+1 again** adds another copy of the last card.
+- **Scan log** (below the buttons) lists every copy you add in order, newest first, with its number,
+  set code, foil, binder, and time. Undone copies stay in the log, greyed out and crossed off, until you
+  add something new. It shows the last 60; the full list is in the Session section.
 - Each row in the list has − and + buttons for normal and foil counts.
 - **Add by hand:** type a code or name and pick from the suggestions. Use this for promo
   cards, which aren't in the card list.
@@ -213,6 +220,7 @@ cards don't match, the importer lists them so you can fix them by hand.
   github.com/Dystorted888/riftbound-card-data, snapshot of 2026-10-26.
 - `usage.json`: BoundRift play rates for the current set window and the one before (first copy taken
   2026-11-27; on GitHub it refreshes every Monday).
+- `manifest.webmanifest`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`: the Home Screen name and icon.
 - `tools/update.yml`: the GitHub workflow (goes at `.github/workflows/update.yml`, see section 1).
 - `tools/update_usage.py`: the script the workflow runs to download play rates.
 - `tess/`: the Tesseract.js 6.0.1 text reader (Apache-2.0 license, included), plus English data.

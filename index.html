@@ -117,6 +117,16 @@ ul.cards li:first-child{border-top:0;padding-top:2px}
 .cnt small{display:block;font-size:10px;color:var(--mute);text-align:center;font-weight:500}
 .cnt button{min-height:36px;min-width:34px;padding:0;border-radius:10px;font-size:18px;border:0;background:transparent}
 .empty{color:var(--mute);font-size:14px;padding:6px 0}
+.ic.flip{transform:scaleX(-1)}
+.logCount{font-weight:400;color:var(--mute);font-size:13px;margin-left:6px}
+ol.scanlog{list-style:none;margin:0;padding:0;max-height:264px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+ol.scanlog li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;padding:7px 0;border-top:1px solid var(--line)}
+ol.scanlog li:first-child{border-top:0;padding-top:0}
+ol.scanlog .n{grid-row:span 2;color:var(--mute);font-size:12.5px;min-width:3.2em;padding-top:2px;font-variant-numeric:tabular-nums}
+ol.scanlog .nm{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ol.scanlog small{color:var(--mute);font-size:12.5px}
+ol.scanlog li.undone{opacity:.45}
+ol.scanlog li.undone .nm{text-decoration:line-through}
 .photos{font-size:14px;color:var(--mute);margin-top:8px}
 .photos div{padding:3px 0;border-top:1px solid var(--line)}
 .usage{margin-bottom:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;align-items:center}
@@ -217,8 +227,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     </div>
   </div>
   <div class="controls">
-    <button class="primary w4" id="startBtn" disabled><svg class="ic"><use href="#i-camera"/></svg><span>Start camera</span></button>
+    <button class="primary w2" id="startBtn" disabled><svg class="ic"><use href="#i-camera"/></svg><span>Start camera</span></button>
     <button class="undo w2" id="undoBtn" disabled><span class="row1"><svg class="ic"><use href="#i-undo"/></svg>Undo</span><small id="undoName">nothing yet</small></button>
+    <button class="undo w2" id="redoBtn" disabled><span class="row1"><svg class="ic flip"><use href="#i-undo"/></svg>Redo</span><small id="redoName">nothing yet</small></button>
     <button class="w2" id="addAgainBtn" disabled title="Add another copy of the last card"><svg class="ic"><use href="#i-plus"/></svg>+1 again</button>
     <button class="toggle w2" id="foilBtn" aria-pressed="false" title="Count every common and uncommon as foil"><svg class="ic"><use href="#i-foil"/></svg>Foil batch</button>
     <label class="btn w2" id="photoLbl"><svg class="ic"><use href="#i-photos"/></svg>Photos<input type="file" id="photoIn" accept="image/*" multiple></label>
@@ -230,6 +241,10 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <button id="boxBtn"><svg class="ic"><use href="#i-codebox"/></svg>Code box</button>
     <button id="resetGeomBtn" title="Put the outline and code box back to the default"><svg class="ic"><use href="#i-reset"/></svg>Reset</button>
   </div>
+  <section>
+    <h2>Scan log <small class="logCount" id="logCount"></small></h2>
+    <div class="panel"><ol class="scanlog" id="scanLog"></ol><div class="empty" id="logEmpty">Every copy you add shows up here in order, newest first.</div></div>
+  </section>
   <section>
     <h2>Binders</h2>
     <details id="binderDetails">

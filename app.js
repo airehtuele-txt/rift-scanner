@@ -88,7 +88,7 @@ if (typeof document !== 'undefined') {
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
-    start: $('#startBtn'), foil: $('#foilBtn'), undo: $('#undoBtn'), again: $('#addAgainBtn'), outline: $('#outlineBtn'), box: $('#boxBtn'),
+    start: $('#startBtn'), foil: $('#foilBtn'), undo: $('#undoBtn'), redo: $('#redoBtn'), redoName: $('#redoName'), scanLog: $('#scanLog'), logEmpty: $('#logEmpty'), logCount: $('#logCount'), again: $('#addAgainBtn'), outline: $('#outlineBtn'), box: $('#boxBtn'),
     photoIn: $('#photoIn'), photoLog: $('#photoLog'), camSel: $('#camSel'), resSel: $('#resSel'), needSel: $('#needSel'), moveSel: $('#moveSel'),
     unkSel: $('#unkSel'), sndSel: $('#sndSel'), dbgSel: $('#dbgSel'), debug: $('#debug'), dbgCanvas: $('#dbgCanvas'), dbgText: $('#dbgText'),
     dataNote: $('#dataNote'), manualIn: $('#manualIn'), manualBtn: $('#manualBtn'), cardList: $('#cardList'), cards: $('#cards'), empty: $('#emptyMsg'),
@@ -110,6 +110,7 @@ if (typeof document !== 'undefined') {
   const priceOf = id => { if (!PRICES || !id) return undefined; const p = PRICES[id]; return p != null ? p : PRICES[id.replace(/-STAR$/, '-SIG')]; };
   const money = v => v == null ? '' : '$' + (v >= 100 ? v.toFixed(0) : v.toFixed(2));
   let lastRec = null, lastCard = null; // the most recent copy added, for the Foil button
+  let redoStack = []; // copies taken off by Undo, newest last; cleared when something new is added
 
   /* ---- junk / meta labels ----
      Banned list: official Standard Constructed list, playriftbound.com rules hub, updated November 23, 2026.
@@ -267,8 +268,8 @@ if (typeof document !== 'undefined') {
     const e = tally[key] || (tally[key] = { id, binder, name: card ? card.n : '', set: card ? card.s : (opts.set || ''), code: card ? card.c : (opts.unknownCode || id), normal: 0, foil: 0, unknown: !card });
     e[foil ? 'foil' : 'normal']++;
     e.t = Date.now();
-    const rec = { key, id, foil, binder };
-    log.push(rec);
+    const rec = { key, id, foil, binder, t: Date.now() };
+    log.push(rec); redoStack = [];
     save(); render();
     return rec;
   }
@@ -298,14 +299,37 @@ if (typeof document !== 'undefined') {
     for (const r of log) if (r.key === key) { r.key = nk; r.binder = binder; }
     save(); render(); toast(`Moved ${src.name || src.id} to ${binder}`);
   }
+  const recName = r => { const e = tally[r.key], c = IX && IX.byId.get(r.id); return (e && e.name) || (c && c.n) || r.id; };
+  // After Undo or Redo, the card panel shows whatever is now the last card in the list, with fresh counts.
+  function showLast(state) {
+    const last = log[log.length - 1];
+    if (!last) { lastRec = null; lastCard = null; showRead(null, state, false, ''); ui.readImg.hidden = true; return; }
+    afterAdd(IX && IX.byId.get(last.id), last, state, true);
+  }
   function undo() {
     const last = log.pop();
     if (!last) return;
-    if (last === lastRec) { lastRec = null; ui.foilLast.hidden = true; ui.lastBinderWrap.hidden = true; }
-    const e = tally[last.key];
-    if (e) { e[last.foil ? 'foil' : 'normal'] = Math.max(0, e[last.foil ? 'foil' : 'normal'] - 1); if (!e.normal && !e.foil) delete tally[last.key]; }
+    const e = tally[last.key], k = last.foil ? 'foil' : 'normal';
+    const meta = e ? { name: e.name, set: e.set, code: e.code, unknown: e.unknown } : null;
+    const name = recName(last) + (last.foil ? ' (foil)' : '');
+    if (e) { e[k] = Math.max(0, e[k] - 1); if (!e.normal && !e.foil) delete tally[last.key]; }
+    redoStack.push({ rec: last, meta });
+    lastAddedId = log.length ? log[log.length - 1].id : null; // the back-to-back check follows the list as it now stands
     save(); render();
-    toast('Removed one ' + (e && e.name ? e.name : (IX && IX.byId.get(last.id) ? IX.byId.get(last.id).n : last.id)) + (last.foil ? ' (foil)' : ''));
+    showLast(log.length ? `Undid ${name}. Showing the card before it.` : `Undid ${name}. The list is empty.`);
+  }
+  function redo() {
+    const item = redoStack.pop();
+    if (!item) return;
+    const rec = item.rec, k = rec.foil ? 'foil' : 'normal';
+    if (!binders.includes(rec.binder)) { rec.binder = activeBinder; rec.key = tkey(rec.id, rec.binder); }
+    const card = IX && IX.byId.get(rec.id), m = item.meta || {};
+    const e = tally[rec.key] || (tally[rec.key] = { id: rec.id, binder: rec.binder, name: card ? card.n : (m.name || ''), set: card ? card.s : (m.set || ''), code: card ? card.c : (m.code || rec.id), normal: 0, foil: 0, unknown: !card });
+    e[k]++; e.t = Date.now();
+    log.push(rec);
+    lastAddedId = rec.id;
+    save(); render();
+    afterAdd(card, rec, `Redid ${recName(rec)}${rec.foil ? ' (foil)' : ''}.`, true);
   }
   function render() {
     const keys = Object.keys(tally).sort((a, b) => (tally[b].t || 0) - (tally[a].t || 0));
@@ -346,12 +370,33 @@ if (typeof document !== 'undefined') {
       ui.undoName.textContent = ((le && le.name) || (lc && lc.n) || last.id) + (last.foil ? ' (foil)' : '');
     } else ui.undoName.textContent = 'nothing yet';
     ui.undo.setAttribute('aria-label', last ? 'Undo ' + ui.undoName.textContent : 'Undo');
+    const nx = redoStack[redoStack.length - 1];
+    ui.redo.disabled = !nx;
+    ui.redoName.textContent = nx ? recName(nx.rec) + (nx.rec.foil ? ' (foil)' : '') : 'nothing yet';
+    ui.redo.setAttribute('aria-label', nx ? 'Redo ' + ui.redoName.textContent : 'Redo');
+    renderLog();
+  }
+  // Running list: every copy in the order it was added, newest first. Undone copies stay greyed out until something new is added.
+  function renderLog() {
+    const SHOW = 60;
+    const time = t => t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+    const line = (r, n, undone) => {
+      const c = IX && IX.byId.get(r.id), e = tally[r.key], cl = c ? classify(c) : null;
+      const bits = [c ? c.c : ((e && e.code) || r.id), r.foil ? 'foil' : '', r.binder, time(r.t)].filter(Boolean).map(esc).join(' · ');
+      return `<li${undone ? ' class="undone"' : ''}><span class="n">${undone ? 'undone' : '#' + n}</span><span class="nm">${esc(recName(r))}${cl ? ` <span class="tag t-${cl.k}">${esc(cl.label)}</span>` : ''}</span><small>${bits}</small></li>`;
+    };
+    const undoneRows = redoStack.slice().reverse().slice(0, 10).map(x => line(x.rec, 0, true));
+    const rows = [];
+    for (let i = log.length - 1; i >= 0 && rows.length < SHOW; i--) rows.push(line(log[i], i + 1, false));
+    ui.scanLog.innerHTML = undoneRows.join('') + rows.join('');
+    ui.logEmpty.hidden = !!(log.length || redoStack.length);
+    ui.logCount.textContent = log.length ? `${log.length} scan${log.length === 1 ? '' : 's'}` + (log.length > SHOW ? `, showing the last ${SHOW}` : '') : '';
   }
   ui.cards.addEventListener('click', ev => {
     const b = ev.target.closest('button[data-a]'); if (!b) return;
     const key = b.dataset.k, e = tally[key]; if (!e) return;
     const k = b.dataset.a[0] === 'n' ? 'normal' : 'foil';
-    if (b.dataset.a[1] === '+') { e[k]++; log.push({ key, id: e.id, foil: k === 'foil', binder: e.binder }); }
+    if (b.dataset.a[1] === '+') { e[k]++; log.push({ key, id: e.id, foil: k === 'foil', binder: e.binder, t: Date.now() }); redoStack = []; }
     else { e[k] = Math.max(0, e[k] - 1); }
     if (!e.normal && !e.foil) delete tally[key];
     save(); render();
@@ -482,7 +527,7 @@ if (typeof document !== 'undefined') {
   ui.clear.onclick = () => {
     const n = Object.values(tally).reduce((a, e) => a + e.normal + e.foil, 0);
     confirmAsk(`Start a new session? This clears all ${n} cards in the list (every binder). Your binders stay. Export or back up first if you need them.`, 'Clear list',
-      () => { tally = {}; log = []; lastRec = null; save(); render(); toast('List cleared'); });
+      () => { tally = {}; log = []; redoStack = []; lastRec = null; lastAddedId = null; save(); render(); showRead(null, 'List cleared', false, ''); ui.readImg.hidden = true; toast('List cleared'); });
   };
 
   /* ---- backup / restore (everything this page keeps on the phone) ---- */
@@ -507,7 +552,7 @@ if (typeof document !== 'undefined') {
       activeBinder = binders.includes(d.activeBinder) ? d.activeBinder : binders[0];
       if (d.geom) { geom = d.geom; store.set('geom', geom); }
       if (d.settings) { Object.assign(settings, d.settings); store.set('settings', settings); }
-      listBinder = 'all'; exportBinder = 'all'; lastRec = null;
+      listBinder = 'all'; exportBinder = 'all'; lastRec = null; redoStack = [];
       saveBinders(); save(); render(); toast('Backup restored');
     });
   };
@@ -714,8 +759,9 @@ if (typeof document !== 'undefined') {
 
   /* ---- live loop ---- */
   const thumb = document.createElement('canvas'); thumb.width = 24; thumb.height = 32;
-  let prevThumb = null, lastMotion = 0, armed = true, lastAddedId = null, pending = null, lastAddAt = 0;
-  function resetRead() { pending = null; armed = true; lastAddedId = null; }
+  // lastAddedId: last card in the list (for the back-to-back rule). heldId: card still sitting under the camera since it was handled.
+  let prevThumb = null, lastMotion = 0, armed = true, lastAddedId = null, heldId = null, pending = null, lastAddAt = 0;
+  function resetRead() { pending = null; armed = true; lastAddedId = null; heldId = null; }
   function motionCheck() {
     const v = ui.video; if (!v.videoWidth || !geom) return 0;
     const q = geom.card, g = thumb.getContext('2d', { willReadFrequently: true });
@@ -737,7 +783,7 @@ if (typeof document !== 'undefined') {
     }
     drawOverlay();
     const settled = now - lastMotion > 350;
-    const idleWait = (!armed && lastAddedId) ? 1200 : 0; // same card sitting there: check less often
+    const idleWait = (!armed && heldId) ? 1200 : 0; // same card sitting there: check less often
     if (settled && !ocrBusy && worker && !drawMode && now - lastOcrAt > idleWait) liveOCR();
     setTimeout(() => requestAnimationFrame(loop), 60);
   }
@@ -756,11 +802,11 @@ if (typeof document !== 'undefined') {
       const id = hit.card ? hit.card.i : hit.unknownId;
       const need = hit.card ? +settings.need : 3;
       if (pending && pending.id === id) pending.n++; else pending = { id, n: 1 };
-      const sameStill = !armed && id === lastAddedId;
+      const sameStill = !armed && id === heldId;
       if (sameStill) { pending = null; return; }
       if (pending.n < need) { showRead(hit.card, `Reading… ${pending.n}/${need}`, false, hit.unknownCode); return; }
       pending = null;
-      armed = false; lastAddAt = performance.now();
+      armed = false; lastAddAt = performance.now(); heldId = id;
       if (id === lastAddedId) { // same card as the one just added: a back-to-back repeat is never counted
         showRead(hit.card, 'Same as the last card, so it was not added. Tap +1 again if it really is another copy.', false, hit.unknownCode);
         ui.read.classList.add('dup'); beep(false);
@@ -834,11 +880,12 @@ if (typeof document !== 'undefined') {
 
   ui.foil.onclick = () => { foilBatch = !foilBatch; ui.foil.setAttribute('aria-pressed', foilBatch); toast(foilBatch ? 'Commons and uncommons now count as foil' : 'Commons and uncommons now count as normal'); };
   ui.undo.onclick = undo;
+  ui.redo.onclick = redo;
   ui.again.onclick = () => {
     const last = log[log.length - 1]; if (!last) return;
     const card = IX.byId.get(last.id);
     if (card) { const rec = addCard(card, { foil: last.foil, binder: last.binder }); afterAdd(card, rec, 'Added another copy', true); }
-    else { const e = tally[last.key]; if (e) { e[last.foil ? 'foil' : 'normal']++; log.push(Object.assign({}, last)); save(); render(); } }
+    else { const e = tally[last.key]; if (e) { e[last.foil ? 'foil' : 'normal']++; log.push(Object.assign({}, last, { t: Date.now() })); redoStack = []; save(); render(); showLast('Added another copy'); } }
   };
 
   /* ---- settings ---- */
