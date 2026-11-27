@@ -85,7 +85,7 @@ if (typeof document !== 'undefined') {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
   };
-  const APP_VERSION = '1.11';
+  const APP_VERSION = '1.12';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), quickWrap: $('#quickWrap'), qOpen: $('#qOpen'), pad: $('#pad'), padBack: $('#padBack'), padZoom: $('#padZoom'), padClose: $('#padClose'), qSets: $('#qSets'), qSetShow: $('#qSetShow'), qNumShow: $('#qNumShow'), qHint: $('#qHint'), keys: $('#keys'), qHits: $('#qHits'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
@@ -105,7 +105,8 @@ if (typeof document !== 'undefined') {
 
   let IX = null, DATA = null, worker = null, stream = null, running = false;
   let ocrBusy = false, lastOcrAt = 0;
-  const settings = Object.assign({ cam: '', res: '1080', need: '2', move: '10', unk: '0', snd: '1', dbg: '0', val: '5', say: '0', junk: '1', meta: '10', auto: '1', zoom: '1' }, store.get('settings', {}));
+  const settings = Object.assign({ cam: '', res: '1080', need: '2', move: '10', unk: '0', snd: '1', dbg: '0', val: '20', say: '0', junk: '1', meta: '10', auto: '1', zoom: '1' }, store.get('settings', {}));
+  if (!settings.valV) { if (settings.val === '5') settings.val = '20'; settings.valV = 2; store.set('settings', settings); } // 1.12: default flag $5 -> $20
   const PRICE_URL = 'https://raw.githubusercontent.com/rleutz/riftbound-prices/main/prices/riftbound_prices_updated.json';
   let PRICES = null, priceDate = '';
   const priceOf = id => { if (!PRICES || !id) return undefined; const p = PRICES[id]; return p != null ? p : PRICES[id.replace(/-STAR$/, '-SIG')]; };

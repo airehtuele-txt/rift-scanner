@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.11 (shown next to the title in the app).
+Version 1.12 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -142,7 +142,7 @@ top, so you can read the number off the card, then a row of sets and the keys.
   binder picker still work on the copy that was added. A copy that comes back later (A, B, C, then A again) is counted normally. To count a
   back-to-back copy anyway, tap **+1 again**.
 - **Prices:** each card shows its TCGplayer market price. The list shows a total value.
-  Cards at or above your **Flag cards worth at least** amount get a gold "set it aside"
+  Cards at or above your **Flag cards worth at least** amount ($20 by default) get a gold "set it aside"
   tag and a double beep, so you know to sleeve and toploader them. Prices come from
   github.com/rleutz/riftbound-prices, a public file that is updated daily. It has one price
   per card, so a foil common may be worth more than shown. If it can't load, scanning
@@ -215,7 +215,7 @@ Each card gets a label in the read panel and in the list:
 - **Meta · 15%:** played in at least 10% of recent tournament decks.
 - **Playable · 3%:** played in 1–10% (this set's window or the one before).
 - **Junk · 0.4%:** under 1% in both the current set's window and the one before, and worth less
-  than your "set it aside" amount ($5 by default).
+  than your "set it aside" amount ($20 by default).
 - **Junk · banned:** on the official Standard Constructed ban list (15 cards and 7 battlefields,
   updated November 23, 2026). Banned cards are still fine at home, and in an unchanged
   precon at casual events.
@@ -265,9 +265,37 @@ riftbound.gg's collection page and a developer's notes on its importer. riftboun
 hasn't published the format. Test with a few cards before scanning everything. If some
 cards don't match, the importer lists them so you can fix them by hand.
 
+## 9. Sort the box on a computer
+
+If you scan a whole box into one binder, the box sorter tells you what to pull out afterwards.
+
+1. In the app, set **Export** to **All binders** and tap **Share CSV** (AirDrop it to your Mac)
+   or **Download CSV**. The **Back up** file works too.
+2. On your computer, open `https://airehtuele-txt.github.io/rift-scanner/sort.html` and load
+   the file (or drag it onto the page). Several files are added together.
+3. The page sorts every copy:
+   - **Runes & tokens:** every rune and token. Tokens go in a penny sleeve, Showcase runes
+     are double-sleeved, and basic runes stay loose.
+   - **Meta 1:** played in at least 1% of tournament decks (Radiance or Vendetta), or from a
+     set too new to have data. At most 3 copies per card name; foil copies are kept first,
+     then the cheapest printings.
+   - **Toploaders:** any other card worth $20 or more, and meta cards worth $50 or more
+     (an expensive printing you'd rather not play with).
+   - **Junk 1:** everything else stays in the box. Banned cards count as unplayed.
+   A copy over the 3-per-name limit goes to Toploaders if it's worth $20 or more, otherwise to Junk 1.
+4. Pull the cards. Tick each one off as you go. Use the **Goes to** menu on any row to send a card
+   somewhere else (the change stays until you clear the list; **undo change** puts it back).
+5. Download the CSVs (**Download all CSVs**, or one per binder). On riftbound.gg, switch to the
+   binder with the same name and import its CSV.
+
+All the amounts, the 1% cutoff, the copy limit, and the binder names can be changed under
+**Change the amounts or binder names**. The list, ticks, and changes are kept in that browser
+until you tap **Clear**. Hover over a card picture to see it bigger.
+
 ## Files
 
 - `index.html`, `app.js`: the app.
+- `sort.html`, `sort.js`: the box sorter for a computer (section 9).
 - `cards.json`: 1,408 printings (Origins, Proving Grounds, Spiritforged, Unleashed,
   Vendetta, Radiance), from Riot's public card gallery via
   github.com/Dystorted888/riftbound-card-data, snapshot of 2026-10-26.

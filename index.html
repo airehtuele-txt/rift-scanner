@@ -370,7 +370,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
         <label for="moveSel">New-card motion sensitivity</label><select id="moveSel"><option value="16">Low</option><option value="10" selected>Medium</option><option value="6">High</option></select>
         <label for="junkSel">Junk: played in fewer than</label><select id="junkSel"><option value="0.5">0.5% of tournament decks</option><option value="1" selected>1% of tournament decks</option><option value="2">2% of tournament decks</option></select>
         <label for="metaSel">Meta: played in at least</label><select id="metaSel"><option value="5">5% of tournament decks</option><option value="10" selected>10% of tournament decks</option><option value="15">15% of tournament decks</option></select>
-        <label for="valSel">Flag cards worth at least</label><select id="valSel"><option value="0">Off</option><option value="2">$2</option><option value="5" selected>$5</option><option value="10">$10</option><option value="25">$25</option></select>
+        <label for="valSel">Flag cards worth at least</label><select id="valSel"><option value="0">Off</option><option value="2">$2</option><option value="5">$5</option><option value="10">$10</option><option value="20" selected>$20</option><option value="25">$25</option><option value="30">$30</option><option value="50">$50</option></select>
         <label for="sayName">Say the card name</label><select id="sayName"><option value="0" selected>Off</option><option value="1">On</option></select>
         <label for="sndSel">Sound</label><select id="sndSel"><option value="1" selected>Beep on add</option><option value="0">Off</option></select>
         <label for="unkSel">Codes not in card list</label><select id="unkSel"><option value="0" selected>Ignore</option><option value="1">Add (after 3 reads)</option></select>
@@ -430,6 +430,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <textarea id="csvOut" readonly hidden></textarea>
     <p class="note" id="priceNote">Prices: loading…</p>
     <p class="note"><b>Where your list lives:</b> only on this phone, in this browser's storage. It stays until you clear it, but Safari can delete storage for sites you haven't opened in a while, and the Home Screen app keeps a separate copy from a Safari tab. Tap <b>Back up</b> after big scanning sessions.</p>
+    <p class="note"><b>Sorting the box on a computer:</b> set Export to All binders, download or share the CSV, and open <a href="sort.html">the box sorter</a> on your computer (this site, <code>/sort.html</code>). It lists what to pull for Toploaders, Meta 1, and Runes &amp; tokens, and makes one CSV per binder.</p>
     <p class="note">CSV columns are <code>CardId,Normal,Foil,Name,Set</code>, the format riftbound.gg's collection import reads. The text list (<code>3 Name (ID)</code>) has no foil counts.</p>
   </section>
 </div>
@@ -437,6 +438,6 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="app.js?v=1.11"></script>
+<script src="app.js?v=1.12"></script>
 </body>
 </html>
