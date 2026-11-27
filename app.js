@@ -85,10 +85,10 @@ if (typeof document !== 'undefined') {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
   };
-  const APP_VERSION = '1.7';
+  const APP_VERSION = '1.8';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
-    drawtip: $('#drawtip'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
+    drawtip: $('#drawtip'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
     start: $('#startBtn'), foil: $('#foilBtn'), undo: $('#undoBtn'), redo: $('#redoBtn'), nextFoil: $('#nextFoilBtn'), stack: $('#stack'), redoName: $('#redoName'), scanLog: $('#scanLog'), logEmpty: $('#logEmpty'), logCount: $('#logCount'), again: $('#addAgainBtn'), outline: $('#outlineBtn'), box: $('#boxBtn'),
     photoIn: $('#photoIn'), photoLog: $('#photoLog'), camSel: $('#camSel'), resSel: $('#resSel'), needSel: $('#needSel'), moveSel: $('#moveSel'),
     unkSel: $('#unkSel'), sndSel: $('#sndSel'), dbgSel: $('#dbgSel'), debug: $('#debug'), dbgCanvas: $('#dbgCanvas'), dbgText: $('#dbgText'),
@@ -105,7 +105,7 @@ if (typeof document !== 'undefined') {
 
   let IX = null, DATA = null, worker = null, stream = null, running = false;
   let ocrBusy = false, lastOcrAt = 0;
-  const settings = Object.assign({ cam: '', res: '1080', need: '2', move: '10', unk: '0', snd: '1', dbg: '0', val: '5', say: '0', junk: '1', meta: '10' }, store.get('settings', {}));
+  const settings = Object.assign({ cam: '', res: '1080', need: '2', move: '10', unk: '0', snd: '1', dbg: '0', val: '5', say: '0', junk: '1', meta: '10', auto: '1', zoom: '1' }, store.get('settings', {}));
   const PRICE_URL = 'https://raw.githubusercontent.com/rleutz/riftbound-prices/main/prices/riftbound_prices_updated.json';
   let PRICES = null, priceDate = '';
   const priceOf = id => { if (!PRICES || !id) return undefined; const p = PRICES[id]; return p != null ? p : PRICES[id.replace(/-STAR$/, '-SIG')]; };
@@ -676,69 +676,216 @@ if (typeof document !== 'undefined') {
     if (gw > 0.9 * vw) { gw = 0.9 * vw; gh = gw / A; }
     const gx = (vw - gw) / 2, gy = (vh - gh) / 2;
     const card = { x: gx / vw, y: gy / vh, w: gw / vw, h: gh / vh };
-    return { card, box: boxFromCard(card) };
+    return { card, box: boxFromCard(card, DEF_REL) };
   }
-  function boxFromCard(card) { // bottom-left strip of the card, where set code and number are printed
-    return { x: card.x + card.w * 0.02, y: card.y + card.h * 0.88, w: card.w * 0.56, h: card.h * 0.115 };
+  // The code box is kept relative to the card (boxRel), so it moves and scales with the card outline.
+  const DEF_REL = { x: 0.02, y: 0.88, w: 0.56, h: 0.115 }; // bottom-left strip, where the set code and number are printed
+  function boxFromCard(card, rel) {
+    rel = rel || (geom && geom.boxRel) || DEF_REL;
+    return { x: card.x + card.w * rel.x, y: card.y + card.h * rel.y, w: card.w * rel.w, h: card.h * rel.h };
   }
-  function vidRect() { // where the video frame sits inside the stage (object-fit: contain)
+  const relTo = (card, q) => ({ x: (q.x - card.x) / card.w, y: (q.y - card.y) / card.h, w: q.w / card.w, h: q.h / card.h });
+
+  /* ---- following the card: find its edges against the white box, so the outline tracks a rising stack ---- */
+  const detC = document.createElement('canvas');
+  let lastDet = null, lockedAt = 0, lastDetSave = 0;
+  function detectCard() {
+    const v = ui.video; if (!v.videoWidth || !geom) return null;
+    const W = 120, H = Math.round(W * v.videoHeight / v.videoWidth);
+    detC.width = W; detC.height = H;
+    const g = detC.getContext('2d', { willReadFrequently: true });
+    g.drawImage(v, 0, 0, W, H);
+    const d = g.getImageData(0, 0, W, H).data, L = new Float32Array(W * H), S = new Float32Array(W * H);
+    for (let i = 0, j = 0; i < L.length; i++, j += 4) {
+      const r = d[j], gg = d[j + 1], b = d[j + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+      L[i] = (r + gg + b) / 3; S[i] = mx ? (mx - mn) / mx : 0;
+    }
+    const sorted = Float32Array.from(L).sort(), white = sorted[Math.floor(sorted.length * 0.95)];
+    if (white < 110) return null; // no bright background to measure against
+    const dark = i => L[i] < white * 0.72 || S[i] > 0.3;
+    // walk in from an edge: after at least 3 white pixels, the first 2 non-white pixels in a row are the card's edge
+    const scan = (len, at) => { let wrun = 0; for (let k = 0; k < len - 1; k++) { if (!dark(at(k))) wrun++; else if (wrun >= 3 && dark(at(k + 1))) return k; else wrun = 0; } return -1; };
+    const med = a => { a = a.filter(x => x >= 0).sort((p, q) => p - q); return a.length >= 5 ? a[a.length >> 1] : -1; };
+    const c = geom.card, fr = [0.2, 0.27, 0.34, 0.41, 0.5, 0.59, 0.66, 0.73, 0.8];
+    const ys = fr.map(f => Math.min(H - 1, Math.max(0, Math.round((c.y + c.h * f) * H))));
+    const xs = fr.map(f => Math.min(W - 1, Math.max(0, Math.round((c.x + c.w * f) * W))));
+    const left = med(ys.map(y => scan(W, k => y * W + k)));
+    const rgt = med(ys.map(y => scan(W, k => y * W + (W - 1 - k))));
+    const top = med(xs.map(x => scan(H, k => k * W + x)));
+    const bot = med(xs.map(x => scan(H, k => (H - 1 - k) * W + x)));
+    if (left < 0 || rgt < 0 || top < 0 || bot < 0) return null;
+    const q = { x: left / W, y: top / H, w: (W - rgt - left) / W, h: (H - bot - top) / H };
+    const ar = (q.w * v.videoWidth) / (q.h * v.videoHeight);
+    if (q.h < 0.25 || q.w < 0.15 || ar < 0.62 || ar > 0.82) return null; // not card-shaped: keep the saved outline
+    return q;
+  }
+  // Called before each read: lock on when two looks in a row agree, then move the outline and code box to the card.
+  function followCard() {
+    if (settings.auto !== '1' || edit) return;
+    const q = detectCard();
+    if (!q) { lastDet = null; return; }
+    const near = (a, b) => a && Math.abs(a.x - b.x) < 0.02 && Math.abs(a.y - b.y) < 0.02 && Math.abs(a.w - b.w) < 0.025 && Math.abs(a.h - b.h) < 0.025;
+    if (near(lastDet, q)) {
+      geom.card = q; geom.box = boxFromCard(q); lockedAt = performance.now();
+      if (lockedAt - lastDetSave > 4000) { store.set('geom', geom); lastDetSave = lockedAt; }
+    }
+    lastDet = q;
+  }
+  /* ---- zoom ---- */
+  // Real camera zoom when the phone offers it (more pixels on the code); otherwise the picture is enlarged on screen only.
+  let zoom = Math.max(1, +settings.zoom || 1), hwZoom = null; // hwZoom: {min,max} when the camera supports zoom
+  const cssZoom = () => hwZoom ? 1 : zoom;
+  function zoomRange() { return hwZoom ? [Math.max(1, hwZoom.min), Math.min(hwZoom.max, 8)] : [1, 4]; }
+  let zoomBusy = false, zoomWant = null;
+  const scaleGeom = (k, q) => ({ x: 0.5 + (q.x - 0.5) * k, y: 0.5 + (q.y - 0.5) * k, w: q.w * k, h: q.h * k });
+  function setZoom(z, fromPinch) {
+    const [lo, hi] = zoomRange();
+    z = Math.round(Math.min(hi, Math.max(lo, z)) * 20) / 20;
+    const prev = zoom; zoom = z; settings.zoom = String(z); store.set('settings', settings);
+    if (hwZoom && stream) {
+      // the camera crops around the centre, so the outline and code box scale around the centre too (a pinch does this once at the end)
+      if (!fromPinch && geom && z !== prev) { geom.card = scaleGeom(z / prev, geom.card); geom.box = scaleGeom(z / prev, geom.box); store.set('geom', geom); }
+      applyHw(z);
+    }
+    ui.video.style.transform = cssZoom() > 1 ? `scale(${cssZoom()})` : '';
+    pending = null; lastMotion = performance.now(); // wait for the picture to settle before reading again
+    showZoom(); drawOverlay();
+  }
+  async function applyHw(z) {
+    if (zoomBusy) { zoomWant = z; return; }
+    zoomBusy = true;
+    try { await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: z }] }); } catch (e) { /* ignore */ }
+    zoomBusy = false;
+    if (zoomWant != null) { const w = zoomWant; zoomWant = null; if (w !== z) applyHw(w); }
+  }
+  function showZoom() {
+    ui.zoomPill.textContent = zoom.toFixed(1) + '×';
+    ui.zoomPill.hidden = !(running && (zoom > 1.001 || pinch));
+  }
+  ui.zoomPill.onclick = () => setZoom(1);
+  async function setupZoom() { // after the camera starts
+    hwZoom = null;
+    try {
+      const t = stream && stream.getVideoTracks()[0], c = t && t.getCapabilities ? t.getCapabilities() : null;
+      if (c && c.zoom && c.zoom.max > c.zoom.min) {
+        hwZoom = { min: c.zoom.min, max: c.zoom.max };
+        await t.applyConstraints({ advanced: [{ zoom: Math.min(zoom, hwZoom.max) }] });
+      }
+    } catch (e) { hwZoom = null; }
+    ui.video.style.transform = cssZoom() > 1 ? `scale(${cssZoom()})` : '';
+    showZoom();
+  }
+
+  function vidRect() { // where the video frame sits inside the stage (object-fit: contain, plus on-screen zoom)
     const v = ui.video, cw = ui.stage.clientWidth, ch = ui.stage.clientHeight;
     const vw = v.videoWidth || 1, vh = v.videoHeight || 1;
-    const s = Math.min(cw / vw, ch / vh);
+    const s = Math.min(cw / vw, ch / vh) * cssZoom();
     return { s, ox: (cw - vw * s) / 2, oy: (ch - vh * s) / 2, vw, vh, cw, ch };
   }
+  const toScreen = (q, r) => ({ x: r.ox + q.x * r.vw * r.s, y: r.oy + q.y * r.vh * r.s, w: q.w * r.vw * r.s, h: q.h * r.vh * r.s });
   function drawOverlay() {
     const c = ui.overlay, dpr = window.devicePixelRatio || 1, r = vidRect();
     if (c.width !== Math.round(r.cw * dpr) || c.height !== Math.round(r.ch * dpr)) { c.width = Math.round(r.cw * dpr); c.height = Math.round(r.ch * dpr); }
     const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, r.cw, r.ch);
     if (!geom || !running) return;
-    const rect = (q, col, dash) => { g.strokeStyle = col; g.lineWidth = 2; g.setLineDash(dash || []); g.strokeRect(r.ox + q.x * r.vw * r.s, r.oy + q.y * r.vh * r.s, q.w * r.vw * r.s, q.h * r.vh * r.s); };
-    rect(geom.card, 'rgba(255,255,255,.55)', [8, 6]);
-    rect(geom.box, '#4fb6d8');
-    if (drag) rect(drag.q, '#e2b04a');
+    const rect = (q, col, dash, w) => { const a = toScreen(q, r); g.strokeStyle = col; g.lineWidth = w || 2; g.setLineDash(dash || []); g.strokeRect(a.x, a.y, a.w, a.h); return a; };
+    if (!edit) {
+      const locked = settings.auto === '1' && performance.now() - lockedAt < 2500;
+      rect(geom.card, locked ? 'rgba(95,201,138,.9)' : 'rgba(255,255,255,.55)', locked ? [] : [8, 6]); rect(geom.box, '#4fb6d8'); return;
+    }
+    // editing: the shape being edited in gold with corner handles; the other one faint
+    if (edit.mode === 'card') { rect(edit.q, '#e2b04a', [], 3); rect(boxFromCard(edit.q), 'rgba(79,182,216,.7)'); }
+    else { rect(geom.card, 'rgba(255,255,255,.35)', [8, 6]); rect(edit.q, '#e2b04a', [], 3); }
+    const a = toScreen(edit.q, r); g.setLineDash([]); g.fillStyle = '#e2b04a';
+    for (const [x, y] of [[a.x, a.y], [a.x + a.w, a.y], [a.x, a.y + a.h], [a.x + a.w, a.y + a.h]]) { g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill(); }
   }
 
-  /* ---- drawing the outline / code box ---- */
-  let drawMode = null, drag = null;
+  /* ---- adjusting the outline / code box: drag to move, drag a corner to resize, drag elsewhere to draw new; ✓ saves ---- */
+  let edit = null, act = null; // edit: { mode, q }  act: current finger action
   function startDraw(mode) {
     if (!running) { toast('Start the camera first'); return; }
-    drawMode = mode;
-    ui.drawtip.style.display = 'block'; ui.stage.classList.add('drawing');
-    ui.drawtip.textContent = mode === 'card' ? 'Drag from one corner of the card to the opposite corner.' : 'Drag a box around the set code and number (bottom left of the card, e.g. "OGN 247/298").';
+    edit = { mode, q: Object.assign({}, mode === 'card' ? geom.card : geom.box) };
+    ui.drawTxt.textContent = mode === 'card'
+      ? 'Card outline: drag inside to move it, drag a corner to resize, or drag anywhere else to draw a new one. Tap ✓ to save.'
+      : 'Code box: drag inside to move it, drag a corner to resize, or drag anywhere else to draw a new one around the set code and number. Tap ✓ to save.';
+    ui.stage.classList.add('drawing'); ui.drawtip.style.display = 'block';
+    drawOverlay();
   }
+  function endDraw() { edit = null; act = null; ui.stage.classList.remove('drawing'); ui.drawtip.style.display = 'none'; drawOverlay(); }
+  ui.drawOk.onclick = () => {
+    if (!edit) return;
+    const q = edit.q;
+    if (q.w < 0.04 || q.h < 0.02) { toast('Too small, make it bigger'); return; }
+    if (edit.mode === 'card') { geom.card = q; geom.box = boxFromCard(q); toast('Card outline saved. The code box moved with it.'); }
+    else { geom.box = q; geom.boxRel = relTo(geom.card, q); toast('Code box saved. It will follow the card.'); }
+    store.set('geom', geom); endDraw(); resetRead();
+  };
+  ui.drawCancel.onclick = () => { endDraw(); toast('No changes'); };
   ui.outline.onclick = () => startDraw('card');
+  const showAuto = () => ui.autoBtn.setAttribute('aria-pressed', settings.auto === '1');
+  ui.autoBtn.onclick = () => { settings.auto = settings.auto === '1' ? '0' : '1'; store.set('settings', settings); showAuto(); lastDet = null; lockedAt = 0;
+    toast(settings.auto === '1' ? 'Auto: the outline follows the card against the white box' : 'Auto off: the outline stays where you set it'); };
+  showAuto();
+  ui.box.onclick = () => startDraw('box');
   ui.resetGeom.onclick = () => {
     const v = ui.video;
     if (running && v.videoWidth) { geom = defaultGeom(v.videoWidth, v.videoHeight); geom.ar = +(v.videoWidth / v.videoHeight).toFixed(3); }
     else geom = null; // rebuilt from the default when the camera starts
-    store.set('geom', geom); drawMode = null; drag = null; ui.drawtip.style.display = 'none'; ui.stage.classList.remove('drawing');
+    store.set('geom', geom); if (edit) endDraw();
     resetRead(); toast('Card outline and code box reset');
   };
-  ui.box.onclick = () => startDraw('box');
   function toVideo(ev) {
     const r = vidRect(), b = ui.stage.getBoundingClientRect();
     const x = (ev.clientX - b.left - r.ox) / (r.vw * r.s), y = (ev.clientY - b.top - r.oy) / (r.vh * r.s);
     return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
   }
+  const clamp01 = q => { const w = Math.min(q.w, 1), h = Math.min(q.h, 1); return { x: Math.min(1 - w, Math.max(0, q.x)), y: Math.min(1 - h, Math.max(0, q.y)), w, h }; };
+  const span = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
+
+  // Fingers on the camera view: one finger edits (while adjusting); two fingers pinch to zoom.
+  const fingers = new Map(); let pinch = null;
+  const fdist = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   ui.stage.addEventListener('pointerdown', ev => {
-    if (!drawMode) return;
-    const p = toVideo(ev); drag = { p, q: { x: p.x, y: p.y, w: 0, h: 0 } };
-    ui.stage.setPointerCapture(ev.pointerId);
+    if (ev.target.closest('button')) return;
+    fingers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    try { ui.stage.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    if (fingers.size === 2 && running) { act = null; pinch = { d: fdist(), z: zoom }; showZoom(); return; }
+    if (!edit || fingers.size > 1) return;
+    const r = vidRect(), b = ui.stage.getBoundingClientRect(), px = ev.clientX - b.left, py = ev.clientY - b.top;
+    const a = toScreen(edit.q, r), p = toVideo(ev), q = edit.q;
+    const corners = [[a.x, a.y, { x: q.x + q.w, y: q.y + q.h }], [a.x + a.w, a.y, { x: q.x, y: q.y + q.h }], [a.x, a.y + a.h, { x: q.x + q.w, y: q.y }], [a.x + a.w, a.y + a.h, { x: q.x, y: q.y }]];
+    const hit = corners.find(([cx, cy]) => Math.hypot(px - cx, py - cy) < 30);
+    if (hit) act = { type: 'corner', fixed: hit[2] };
+    else if (px > a.x && px < a.x + a.w && py > a.y && py < a.y + a.h) act = { type: 'move', start: p, from: Object.assign({}, q) };
+    else act = { type: 'new', start: p };
   });
   ui.stage.addEventListener('pointermove', ev => {
-    if (!drag) return;
+    if (!fingers.has(ev.pointerId)) return;
+    fingers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pinch && fingers.size === 2) { setZoom(pinch.z * fdist() / pinch.d, true); return; }
+    if (!edit || !act) return;
     const p = toVideo(ev);
-    drag.q = { x: Math.min(p.x, drag.p.x), y: Math.min(p.y, drag.p.y), w: Math.abs(p.x - drag.p.x), h: Math.abs(p.y - drag.p.y) };
+    if (act.type === 'move') edit.q = clamp01({ x: act.from.x + p.x - act.start.x, y: act.from.y + p.y - act.start.y, w: act.from.w, h: act.from.h });
+    else if (act.type === 'corner') edit.q = span(act.fixed, p);
+    else edit.q = span(act.start, p);
+    drawOverlay();
   });
-  ui.stage.addEventListener('pointerup', () => {
-    if (!drag) return;
-    const q = drag.q; drag = null;
-    if (q.w < 0.02 || q.h < 0.01) { toast('Too small, try again'); return; }
-    if (drawMode === 'card') { geom.card = q; geom.box = boxFromCard(q); toast('Card outline saved. Code box moved to its bottom-left corner.'); }
-    else { geom.box = q; toast('Code box saved'); }
-    store.set('geom', geom); drawMode = null; ui.drawtip.style.display = 'none'; ui.stage.classList.remove('drawing');
-    resetRead();
-  });
+  const fingerUp = ev => {
+    fingers.delete(ev.pointerId);
+    if (pinch && fingers.size < 2) {
+      const z0 = pinch.z; pinch = null;
+      if (hwZoom && geom && zoom !== z0) { // scale the outline once for the whole pinch
+        const k = zoom / z0;
+        geom.card = scaleGeom(k, geom.card); geom.box = scaleGeom(k, geom.box); store.set('geom', geom); if (edit) edit.q = scaleGeom(k, edit.q);
+      }
+      showZoom(); drawOverlay();
+    }
+    if (!fingers.size) act = null;
+  };
+  ui.stage.addEventListener('pointerup', fingerUp);
+  ui.stage.addEventListener('pointercancel', fingerUp);
+  // Stop Safari from zooming the whole page when pinching the camera view.
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => ui.stage.addEventListener(t, e => e.preventDefault()));
 
   /* ---- OCR ---- */
   async function initOCR() {
@@ -799,7 +946,7 @@ if (typeof document !== 'undefined') {
   const thumb = document.createElement('canvas'); thumb.width = 24; thumb.height = 32;
   // lastAddedId: last card in the list (for the back-to-back rule). heldId: card still sitting under the camera since it was handled.
   let prevThumb = null, lastMotion = 0, armed = true, lastAddedId = null, heldId = null, pending = null, lastAddAt = 0;
-  function resetRead() { pending = null; armed = true; lastAddedId = null; heldId = null; }
+  function resetRead() { pending = null; armed = true; heldId = null; lastAddedId = log.length ? log[log.length - 1].id : null; } // the card under the camera is never counted again just because the camera restarted or the outline changed
   function motionCheck() {
     const v = ui.video; if (!v.videoWidth || !geom) return 0;
     const q = geom.card, g = thumb.getContext('2d', { willReadFrequently: true });
@@ -822,10 +969,11 @@ if (typeof document !== 'undefined') {
     drawOverlay();
     const settled = now - lastMotion > 350;
     const idleWait = (!armed && heldId) ? 1200 : 0; // same card sitting there: check less often
-    if (settled && !ocrBusy && worker && !drawMode && now - lastOcrAt > idleWait) liveOCR();
+    if (settled && !ocrBusy && worker && !edit && now - lastOcrAt > idleWait) liveOCR();
     setTimeout(() => requestAnimationFrame(loop), 60);
   }
   async function liveOCR() {
+    try { followCard(); } catch (e) { /* keep the saved outline */ }
     const v = ui.video, b = geom.box;
     ocrBusy = true; lastOcrAt = performance.now();
     try {
@@ -891,6 +1039,7 @@ if (typeof document !== 'undefined') {
     if (!geom || geom.ar !== ar) { geom = defaultGeom(ui.video.videoWidth, ui.video.videoHeight); geom.ar = ar; store.set('geom', geom); }
     ui.hint.style.display = 'none';
     running = true; resetRead(); prevThumb = null;
+    await setupZoom();
     setStart('Pause', 'pause');
     setStatus(`Scanning · ${ui.video.videoWidth}×${ui.video.videoHeight}`, 'on');
     const tip = 'Line the card up with the dashed outline. The blue box should sit over the code.';
@@ -901,7 +1050,7 @@ if (typeof document !== 'undefined') {
     loop();
   }
   function stopCam() {
-    running = false;
+    running = false; if (ui.zoomPill) ui.zoomPill.hidden = true;
     if (stream) stream.getTracks().forEach(t => t.stop());
     stream = null;
     try { if (wakeLock) wakeLock.release(); } catch (e) { /* ignore */ }

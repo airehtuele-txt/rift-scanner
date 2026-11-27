@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -46,10 +46,17 @@ h1 i{display:inline-block;width:12px;height:16px;border-radius:2px;background:va
 .nfBtn .nfTag{display:none}
 .nfBtn[aria-pressed="true"]{width:auto;padding:0 14px 0 12px;border-radius:24px;display:flex;gap:6px;background:var(--acc);border-color:var(--acc);color:#1a1404;font-weight:700;font-size:14px}
 .nfBtn[aria-pressed="true"] .nfTag{display:inline}
-.stage.drawing .stageBtn{display:none}
+.stage.drawing .stageBtn:not(.drawBtn){display:none}
 .stage .flash{position:absolute;inset:0;border:5px solid var(--acc);border-radius:18px;opacity:0;pointer-events:none;transition:opacity .35s}
 .stage .flash.go{opacity:1;transition:none}
-.drawtip{position:absolute;left:10px;right:10px;top:10px;background:rgba(0,0,0,.75);padding:10px 12px;border-radius:12px;font-size:14px;display:none}
+.drawtip{position:absolute;left:10px;right:10px;bottom:10px;background:rgba(0,0,0,.72);padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.35;display:none;pointer-events:none;z-index:3}
+.drawBtn{display:none}
+.stage.drawing .drawBtn{display:grid}
+#drawCancel{left:10px}
+#drawOk{right:10px;background:var(--ok);border-color:var(--ok);color:#06210f}
+.zoomPill{position:absolute;left:10px;bottom:10px;z-index:3;min-height:30px;padding:0 10px;border-radius:15px;font-size:13px;font-weight:700;background:rgba(18,20,24,.72);border:1px solid rgba(255,255,255,.18);color:var(--ink)}
+.stage.drawing .zoomPill{display:none}
+html,body{overflow-x:hidden}
 
 .stack{margin:10px 10px 0;display:flex;flex-direction:column;align-items:center}
 .stack .s{display:flex;align-items:center;gap:6px;width:100%;height:32px;margin-bottom:-9px;padding:0 14px 8px;background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0;font-size:13px;white-space:nowrap;overflow:hidden}
@@ -106,9 +113,10 @@ button,.btn{white-space:nowrap}
 @media(max-width:400px){.adjust span{display:none}.adjust{padding:6px}.adjust button{flex:1}}
 .adjust .ic{width:18px;height:18px}
 .undo small{display:block;font-size:12px;color:var(--mute);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.adjust{display:flex;align-items:center;gap:8px;margin:0 10px;padding:6px 6px 6px 12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.adjust{display:flex;align-items:center;gap:6px;margin:0 10px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
 .adjust span{font-size:13px;color:var(--mute);margin-right:auto;white-space:nowrap}
 .adjust button{min-height:40px;font-size:14px;padding:0 12px;background:var(--panel2)}
+.adjust button{flex:1}
 
 section{padding:4px 10px 14px}
 h2{font-size:17px;margin:16px 4px 8px;font-weight:750}
@@ -249,7 +257,10 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <button class="stageBtn camBtn" id="startBtn" disabled aria-label="Start camera" title="Start camera"><svg class="ic"><use href="#i-camera"/></svg></button>
     <button class="stageBtn nfBtn" id="nextFoilBtn" aria-pressed="false" aria-label="Next foil: add only the next card as foil" title="Next foil"><svg class="ic"><use href="#i-foil"/></svg><span class="nfTag">Next foil</span></button>
     <div class="flash" id="flash"></div>
-    <div class="drawtip" id="drawtip"></div>
+    <div class="drawtip" id="drawtip"><span id="drawTxt"></span></div>
+    <button class="stageBtn drawBtn" id="drawCancel" aria-label="Cancel" title="Cancel"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+    <button class="stageBtn drawBtn ok" id="drawOk" aria-label="Save" title="Save"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="zoomPill" id="zoomPill" hidden aria-label="Zoom. Tap to go back to 1×">1.0×</button>
   </div>
   <div class="stack" id="stack" hidden aria-label="Previous cards"></div>
   <div class="read" id="read">
@@ -270,7 +281,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <label class="binderPick w6"><svg class="ic"><use href="#i-binder"/></svg><span>Scanning into</span><select id="activeBinder" aria-label="Binder new cards go into"></select></label>
   </div>
   <div class="adjust">
-    <span>Line up</span>
+    <button class="toggle" id="autoBtn" aria-pressed="true" title="Find the card against the white box and move the outline with it"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><rect x="8.5" y="7" width="7" height="10" rx="1"/></svg>Auto</button>
     <button id="outlineBtn"><svg class="ic"><use href="#i-outline"/></svg>Outline</button>
     <button id="boxBtn"><svg class="ic"><use href="#i-codebox"/></svg>Code box</button>
     <button id="resetGeomBtn" title="Put the outline and code box back to the default"><svg class="ic"><use href="#i-reset"/></svg>Reset</button>
@@ -367,6 +378,6 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="app.js?v=1.7"></script>
+<script src="app.js?v=1.8"></script>
 </body>
 </html>

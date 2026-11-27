@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.7 (shown next to the title in the app).
+Version 1.8 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -77,15 +77,32 @@ and the browser won't load the reader files from a local file.
 
 ## 3. Calibrate once for your rig
 
-1. Put a card in the rig.
-2. Under the camera, tap **Outline** and drag from one corner of the card to the opposite corner
-   on the camera view. The blue code box moves to the card's bottom-left corner.
-3. If the blue box doesn't cover the code, tap **Code box** and drag a box around
-   just the code (the set letters and the `###/###`).
+**Auto** (on by default, first button under the card panel) finds the card's edges against your
+white box before every read and moves the outline and code box onto it. As the stack rises and
+the card looks bigger, the outline grows with it. The outline turns **solid green** while Auto has
+the card; if Auto can't find it (no white around the card, heavy glare), it quietly uses the outline
+you saved, shown dashed white. Turn Auto off if your box isn't white.
+
+1. Put a card in the rig and start the camera.
+2. If the blue code box doesn't sit on the code, tap **Code box**. The box turns gold with round
+   handles: drag inside it to move it, drag a corner to resize it, or drag anywhere else to draw a
+   new one around just the code (the set letters and the `###/###`). Tap the green **✓** (top right)
+   to save, or **✕** (top left) to cancel. The code box is stored relative to the card, so with Auto
+   on it moves and scales with the card from then on.
+3. **Outline** works the same way for the card outline (useful with Auto off). The code box moves
+   with the outline.
 4. Settings → **Show what the OCR sees: On**. The black-on-white picture under Settings
    is what the reader gets, and the text under it is what it read. The code should be
-   sharp and fill most of the width. If it's tiny or blurry, move the phone closer, use
+   sharp and fill most of the width. If it's tiny or blurry, move the phone closer, zoom in, use
    a different camera, or set Resolution to 4K.
+
+**Zoom:** pinch on the camera view. A **1.5×**-style button appears in the bottom-left corner; tap
+it to go back to 1×. If your phone lets web pages control the camera's zoom, this is real camera
+zoom (sharper code, better reads), and the outline is adjusted for you. Otherwise it only enlarges
+the picture on screen, which helps you line things up but doesn't change what the reader sees.
+
+Changing the outline, the code box, Reset, switching cameras, or pausing and resuming never makes
+the card that's already under the camera count twice.
 
 The outline and box are saved on the phone. **Reset** puts both back to the default.
 
