@@ -1,6 +1,10 @@
 # Rift Scanner
 
-Version 1.3 (shown next to the title in the app).
+Version 1.5 (shown next to the title in the app).
+
+**Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
+When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
+The app checks each time you open it or come back to it. Your card list isn't affected.
 
 A web page for your iPhone that reads the set code and collector number in the
 bottom-left corner of Riftbound cards (for example `OGN 247/298`), looks each one
@@ -65,7 +69,8 @@ and the browser won't load the reader files from a local file.
 
 ## 2. Set it up on the phone
 
-1. Open the link in Safari and tap **Start camera**. Allow camera access.
+1. Open the link in Safari and tap the yellow **camera button** in the top-left corner of the camera
+   view. Allow camera access. While scanning it becomes a pause button.
 2. Optional: tap Share → **Add to Home Screen** so it opens full screen like an app.
 3. Settings → **Camera**: if your iPhone lists several back cameras, try them.
    The telephoto camera from farther away usually stays in focus better as the stack grows.
@@ -92,7 +97,8 @@ The outline and box are saved on the phone. **Reset** puts both back to the defa
   name. Tap it to switch that copy to foil (it changes to **Foil ✓**; tap again to switch back).
   Rares, Epics, and Showcase cards always count as foil, because Riot prints them foil only.
   Proving Grounds (OGS) cards and tokens always count as normal, because they have no foil
-  version. **Next foil** is one-shot: tap it before a foil common or uncommon and only the next card
+  version. **Next foil** (the ✦ button in the top-right corner of the camera view) is one-shot: tap it
+  before a foil card and it turns gold and says "Next foil"; only the next card
   that comes in foil is added as foil, then the button turns itself off (a card that only comes
   normal, like Proving Grounds, doesn't use it up). **Foil batch** makes every common and uncommon
   foil until you turn it off, for scanning a pile of foils.
@@ -229,6 +235,7 @@ cards don't match, the importer lists them so you can fix them by hand.
   github.com/Dystorted888/riftbound-card-data, snapshot of 2026-10-26.
 - `usage.json`: BoundRift play rates for the current set window and the one before (first copy taken
   2026-11-27; on GitHub it refreshes every Monday).
+- `version.json`: the version number the app compares itself against to offer an update.
 - `manifest.webmanifest`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`: the Home Screen name and icon.
 - `tools/update.yml`: the GitHub workflow (goes at `.github/workflows/update.yml`, see section 1).
 - `tools/update_usage.py`: the script the workflow runs to download play rates.

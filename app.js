@@ -85,7 +85,7 @@ if (typeof document !== 'undefined') {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
   };
-  const APP_VERSION = '1.3';
+  const APP_VERSION = '1.5';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
@@ -404,7 +404,6 @@ if (typeof document !== 'undefined') {
   function setNextFoil(on) {
     nextFoil = on;
     ui.nextFoil.setAttribute('aria-pressed', on);
-    ui.nextFoil.querySelector('span').textContent = on ? 'Next: foil ✓' : 'Next foil';
   }
   // Running list: every copy in the order it was added, newest first. Undone copies stay greyed out until something new is added.
   function renderLog() {
@@ -695,7 +694,7 @@ if (typeof document !== 'undefined') {
   function startDraw(mode) {
     if (!running) { toast('Start the camera first'); return; }
     drawMode = mode;
-    ui.drawtip.style.display = 'block';
+    ui.drawtip.style.display = 'block'; ui.stage.classList.add('drawing');
     ui.drawtip.textContent = mode === 'card' ? 'Drag from one corner of the card to the opposite corner.' : 'Drag a box around the set code and number (bottom left of the card, e.g. "OGN 247/298").';
   }
   ui.outline.onclick = () => startDraw('card');
@@ -703,7 +702,7 @@ if (typeof document !== 'undefined') {
     const v = ui.video;
     if (running && v.videoWidth) { geom = defaultGeom(v.videoWidth, v.videoHeight); geom.ar = +(v.videoWidth / v.videoHeight).toFixed(3); }
     else geom = null; // rebuilt from the default when the camera starts
-    store.set('geom', geom); drawMode = null; drag = null; ui.drawtip.style.display = 'none';
+    store.set('geom', geom); drawMode = null; drag = null; ui.drawtip.style.display = 'none'; ui.stage.classList.remove('drawing');
     resetRead(); toast('Card outline and code box reset');
   };
   ui.box.onclick = () => startDraw('box');
@@ -728,7 +727,7 @@ if (typeof document !== 'undefined') {
     if (q.w < 0.02 || q.h < 0.01) { toast('Too small, try again'); return; }
     if (drawMode === 'card') { geom.card = q; geom.box = boxFromCard(q); toast('Card outline saved. Code box moved to its bottom-left corner.'); }
     else { geom.box = q; toast('Code box saved'); }
-    store.set('geom', geom); drawMode = null; ui.drawtip.style.display = 'none';
+    store.set('geom', geom); drawMode = null; ui.drawtip.style.display = 'none'; ui.stage.classList.remove('drawing');
     resetRead();
   });
 
@@ -857,7 +856,7 @@ if (typeof document !== 'undefined') {
       ui.camSel.value = devs.some(d => d.deviceId === settings.cam) ? settings.cam : '';
     } catch (e) { /* ignore */ }
   }
-  function setStart(label, icon) { ui.start.innerHTML = `<svg class="ic"><use href="#i-${icon}"/></svg><span>${label}</span>`; }
+  function setStart(label, icon) { ui.start.innerHTML = `<svg class="ic"><use href="#i-${icon}"/></svg>`; ui.start.setAttribute('aria-label', label); ui.start.title = label; }
   let wakeLock = null;
   async function startCam() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -883,7 +882,7 @@ if (typeof document !== 'undefined') {
     if (!geom || geom.ar !== ar) { geom = defaultGeom(ui.video.videoWidth, ui.video.videoHeight); geom.ar = ar; store.set('geom', geom); }
     ui.hint.style.display = 'none';
     running = true; resetRead(); prevThumb = null;
-    setStart('Pause', 'pause'); ui.start.classList.remove('primary');
+    setStart('Pause', 'pause');
     setStatus(`Scanning · ${ui.video.videoWidth}×${ui.video.videoHeight}`, 'on');
     showRead(null, 'Line the card up with the dashed outline. The blue box should sit over the code.', false);
     ui.readCode.textContent = 'Ready';
@@ -902,10 +901,10 @@ if (typeof document !== 'undefined') {
     if (settings.say === '1' && window.speechSynthesis) { try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch (e) { /* ignore */ } }
     if (actx && actx.state === 'suspended') actx.resume();
     if (!actx && settings.snd === '1') { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* ignore */ } }
-    if (running) { stopCam(); setStart('Resume camera', 'camera'); ui.start.classList.add('primary'); setStatus('Paused'); drawOverlay(); }
+    if (running) { stopCam(); setStart('Resume camera', 'camera'); setStatus('Paused'); drawOverlay(); }
     else startCam();
   };
-  document.addEventListener('visibilitychange', () => { if (document.hidden && running) { stopCam(); setStart('Resume camera', 'camera'); ui.start.classList.add('primary'); setStatus('Paused'); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && running) { stopCam(); setStart('Resume camera', 'camera'); setStatus('Paused'); } });
 
   ui.foil.onclick = () => { foilBatch = !foilBatch; ui.foil.setAttribute('aria-pressed', foilBatch); toast(foilBatch ? 'Commons and uncommons now count as foil' : 'Commons and uncommons now count as normal'); };
   ui.nextFoil.onclick = () => setNextFoil(!nextFoil);
@@ -999,7 +998,26 @@ if (typeof document !== 'undefined') {
     } else ui.priceNote.textContent = 'Prices: could not load (no connection). Scanning still works.';
     render();
   })();
-  const verEl = document.getElementById('appVer'); if (verEl) verEl.textContent = 'v' + APP_VERSION;
+  /* ---- version, refresh, and update check ---- */
+  // A Home Screen app has no reload button: tapping the version number reloads, and a newer version on the site shows an Update button.
+  const verEl = document.getElementById('appVer'), updBtn = document.getElementById('updateBtn');
+  if (verEl) verEl.textContent = 'v' + APP_VERSION;
+  const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  // Load the page from a fresh address so the phone can't reuse an older copy it kept.
+  const hardReload = () => { location.replace(location.pathname + '?u=' + Date.now()); };
+  if (verEl) { verEl.setAttribute('role', 'button'); verEl.setAttribute('aria-label', 'Version ' + APP_VERSION + '. Tap to reload'); verEl.onclick = hardReload; }
+  if (updBtn) updBtn.onclick = hardReload;
+  if (location.search.includes('u=')) history.replaceState(null, '', location.pathname); // tidy the address after a refresh
+  async function checkUpdate() {
+    try {
+      const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const v = String((await r.json()).version || '');
+      if (v && newer(v, APP_VERSION)) { updBtn.textContent = 'Update v' + v; updBtn.hidden = false; }
+    } catch (e) { /* offline: try again next time */ }
+  }
+  checkUpdate();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 
   window.__rs = { prep, ocr, settings, get prices() { return PRICES; }, get worker() { return worker; }, get tally() { return tally; }, get log() { return log; }, csv, textList, RS, get IX() { return IX; }, get geom() { return geom; }, set geom(g) { geom = g; } };
 }
