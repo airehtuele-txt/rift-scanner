@@ -373,6 +373,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
         <label for="valSel">Flag cards worth at least</label><select id="valSel"><option value="0">Off</option><option value="2">$2</option><option value="5">$5</option><option value="10">$10</option><option value="20" selected>$20</option><option value="25">$25</option><option value="30">$30</option><option value="50">$50</option></select>
         <label for="sayName">Say the card name</label><select id="sayName"><option value="0" selected>Off</option><option value="1">On</option></select>
         <label for="sndSel">Sound</label><select id="sndSel"><option value="1" selected>Beep on add</option><option value="0">Off</option></select>
+        <label for="bfSel">Battlefields (sideways code)</label><select id="bfSel"><option value="1" selected>Read them</option><option value="0">Off</option></select>
         <label for="unkSel">Codes not in card list</label><select id="unkSel"><option value="0" selected>Ignore</option><option value="1">Add (after 3 reads)</option></select>
         <label for="dbgSel">Show what the OCR sees</label><select id="dbgSel"><option value="0" selected>Off</option><option value="1">On</option></select>
       </div>
@@ -425,12 +426,12 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       <button id="copyTxtBtn"><svg class="ic"><use href="#i-list"/></svg>Copy text list</button>
       <button id="backupBtn"><svg class="ic"><use href="#i-download"/></svg>Back up</button>
       <label class="btn" id="restoreLbl"><svg class="ic"><use href="#i-reset"/></svg>Restore<input type="file" id="restoreIn" accept=".json,application/json"></label>
-      <button class="w2" id="clearBtn"><svg class="ic"><use href="#i-trash"/></svg>New session</button>
+      <button class="w2" id="clearBtn"><svg class="ic"><use href="#i-trash"/></svg>Reset list</button>
     </div>
     <textarea id="csvOut" readonly hidden></textarea>
     <p class="note" id="priceNote">Prices: loading…</p>
     <p class="note"><b>Where your list lives:</b> only on this phone, in this browser's storage. It stays until you clear it, but Safari can delete storage for sites you haven't opened in a while, and the Home Screen app keeps a separate copy from a Safari tab. Tap <b>Back up</b> after big scanning sessions.</p>
-    <p class="note"><b>Sorting the box on a computer:</b> set Export to All binders, download or share the CSV, and open <a href="sort.html">the box sorter</a> on your computer (this site, <code>/sort.html</code>). It lists what to pull for Toploaders, Meta 1, and Runes &amp; tokens, and makes one CSV per binder.</p>
+    <p class="note"><b>Sorting the box on a computer:</b> set Export to All binders, download or share the CSV, and open <a href="sort.html">the box sorter</a> on your computer (this site, <code>/sort.html</code>). It lists what to pull for Toploaders, Meta 1, and Misc (runes, tokens, and battlefields), and makes one CSV per binder.</p>
     <p class="note">CSV columns are <code>CardId,Normal,Foil,Name,Set</code>, the format riftbound.gg's collection import reads. The text list (<code>3 Name (ID)</code>) has no foil counts.</p>
   </section>
 </div>
@@ -438,6 +439,6 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="app.js?v=1.12"></script>
+<script src="app.js?v=1.14"></script>
 </body>
 </html>

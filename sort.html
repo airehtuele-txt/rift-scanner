@@ -64,7 +64,7 @@ td.why{color:var(--mute);font-size:13px;width:30%}
 td.to{width:176px;padding-right:14px}
 td.to select{width:100%}
 .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);white-space:nowrap}
-.t-meta{color:var(--ok);border-color:#2e5a40}.t-playable{color:#9fd4b4}.t-junk,.t-banned{color:#c7a29d}.t-not{color:var(--acc)}.t-rune,.t-token{color:var(--rt)}.t-new{color:var(--box)}.t-unknown{color:var(--bad)}
+.t-meta{color:var(--ok);border-color:#2e5a40}.t-playable{color:#9fd4b4}.t-junk,.t-banned{color:#c7a29d}.t-not{color:var(--acc)}.t-rune,.t-token,.t-battlefield{color:var(--rt)}.t-new{color:var(--box)}.t-unknown{color:var(--bad)}
 tr.done td{opacity:.42}tr.done td.nm b{text-decoration:line-through}tr.done td.ck{opacity:1}
 tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 .mute{color:var(--mute)}
@@ -109,7 +109,7 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
         <div class="sets">
           <label>Toploader binder<input type="text" id="nTop"></label>
           <label>Meta binder<input type="text" id="nMeta"></label>
-          <label>Runes & tokens binder<input type="text" id="nRt"></label>
+          <label>Misc binder (runes, tokens, battlefields)<input type="text" id="nRt"></label>
           <label>Junk binder<input type="text" id="nJunk"></label>
         </div>
         <p class="note"><button class="link" id="resetSet">Back to the defaults</button> · Binder names only set the CSV file names; make binders with the same names on riftbound.gg.</p>
@@ -131,6 +131,6 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="sort.js?v=1.12"></script>
+<script src="sort.js?v=1.14"></script>
 </body>
 </html>

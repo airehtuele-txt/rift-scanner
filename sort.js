@@ -1,6 +1,6 @@
 /* Rift Scanner — Box sorter (sort.html). Runs on a computer.
    Load the CSV (or backup) that the phone app exports; this page works out which cards to pull from the box
-   (Toploaders, Meta 1, Runes & tokens; everything else stays as Junk 1), lets you override any card, tick cards
+   (Toploaders, Meta 1, Misc = runes, tokens and battlefields; everything else stays as Junk 1), lets you override any card, tick cards
    off as you pull them, and downloads one riftbound.gg CSV per binder.
    The meta / junk rules mirror classify() in app.js (same cards.json, usage.json, price file, ban list). */
 (() => {
@@ -38,8 +38,9 @@
   function rateIn(card, w) { let best = 0; for (const c of byName.get(normName(card.n)) || [card]) { const v = w.rates[uKey(c)]; if (v > best) best = v; } return best; }
 
   /* ---- settings ---- */
-  const DEF = { top: 20, metaTop: 50, play: 1, meta: 10, cap: 3, nTop: 'Toploaders', nMeta: 'Meta 1', nRt: 'Runes & tokens', nJunk: 'Junk 1', sort: 'set' };
+  const DEF = { top: 20, metaTop: 50, play: 1, meta: 10, cap: 3, nTop: 'Toploaders', nMeta: 'Meta 1', nRt: 'Misc', nJunk: 'Junk 1', sort: 'set' };
   const S = Object.assign({}, DEF, store.get('settings', {}));
+  if (S.nRt === 'Runes & tokens') S.nRt = 'Misc'; // 1.14: the runes & tokens box also holds battlefields now
   const DESTS = ['top', 'meta', 'rt', 'junk'];
   const dName = d => ({ top: S.nTop, meta: S.nMeta, rt: S.nRt, junk: S.nJunk }[d]);
 
@@ -119,6 +120,11 @@
         : { dest: 'rt', label: 'Rune', why: 'Basic rune: loose', kind: 'rune' };
     }
     const rich = p != null && p >= +S.top;
+    if (card.t === 'B') { // battlefields share the misc box with runes and tokens, unless they're valuable
+      const ban = bannedSet.has(normName(card.n)), r = USAGE && USAGE.cur ? Math.max(rateIn(card, USAGE.cur), USAGE.prev ? rateIn(card, USAGE.prev) : 0) : null;
+      const label = 'Battlefield' + (ban ? ' · banned' : r != null ? ' · ' + pct(r) : '');
+      return rich ? { dest: 'top', label, why: `Battlefield, ${money(p)} ≥ $${S.top}` } : { dest: 'rt', label, why: ban ? 'Battlefield (banned)' : 'Battlefield' };
+    }
     if (bannedSet.has(normName(card.n))) return rich ? { dest: 'top', label: 'Banned', why: `Banned, but ${money(p)} ≥ $${S.top}` } : { dest: 'junk', label: 'Banned', why: 'Banned' };
     if (!USAGE || !USAGE.cur) return rich ? { dest: 'top', label: 'No play data', why: `${money(p)} ≥ $${S.top}` } : { dest: 'junk', label: 'No play data', why: 'Play rates not loaded', check: true };
     const cur = USAGE.cur, prev = USAGE.prev;
@@ -186,7 +192,7 @@
   const GROUPS = [
     { d: 'top', title: () => S.nTop, sub: 'Pull these: toploader.' },
     { d: 'meta', title: () => S.nMeta, sub: 'Pull these: perfect fit + outer sleeve.' },
-    { d: 'rt', title: () => S.nRt, sub: 'Pull these: tokens in a penny sleeve, Showcase runes double-sleeved, basic runes loose.' },
+    { d: 'rt', title: () => S.nRt, sub: 'Pull these: runes, tokens, and battlefields. Tokens in a penny sleeve, Showcase runes double-sleeved, basic runes loose.' },
     { d: 'junk', title: () => S.nJunk, sub: 'These stay in the box.', fold: true }
   ];
   const copies = list => list.reduce((a, r) => a + r.n, 0);
@@ -210,7 +216,7 @@
   }
   function render() {
     store.set('settings', S);
-    ui.rules.innerHTML = `<li><b>${esc(S.nRt)}:</b> every rune and token.</li>
+    ui.rules.innerHTML = `<li><b>${esc(S.nRt)}:</b> every rune, token, and battlefield (battlefields worth $${S.top} or more go to ${esc(S.nTop)}).</li>
       <li><b>${esc(S.nMeta)}:</b> played in at least ${S.play}% of tournament decks (Radiance or Vendetta), or from a set too new to have data. Up to ${+S.cap > 0 ? S.cap + ' copies per card name, foils first' : 'any number of copies'}.</li>
       <li><b>${esc(S.nTop)}:</b> anything else worth $${S.top} or more, and meta cards worth $${S.metaTop} or more${+S.metaTop > 0 ? '' : ' (off)'}.</li>
       <li><b>${esc(S.nJunk)}:</b> everything else stays in the box. Banned cards count as unplayed.</li>`;

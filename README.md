@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.12 (shown next to the title in the app).
+Version 1.14 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -141,6 +141,13 @@ top, so you can read the number off the card, then a row of sets and the keys.
   added, nothing happens: no sound, and the card panel stays as it was, so **Make foil** and the
   binder picker still work on the copy that was added. A copy that comes back later (A, B, C, then A again) is counted normally. To count a
   back-to-back copy anyway, tap **+1 again**.
+- **Battlefields:** drop them in the box upright like any other card. A battlefield's code is printed
+  along its long edge, so it ends up sideways in the top-left or bottom-right corner, depending on which
+  way round the card lands. When the normal code box finds nothing twice, the app also reads those two
+  corners, turned upright, and only accepts what it reads there if it's a battlefield. Expect a battlefield
+  to take a second or two longer than other cards. The corners are worked out from your code box, so
+  calibrate that first. If a battlefield won't read, type it in (for example SFD, then 216). To turn this
+  off, set **Battlefields (sideways code)** to Off in Settings. **Photos** also tries the sideways corners.
 - **Prices:** each card shows its TCGplayer market price. The list shows a total value.
   Cards at or above your **Flag cards worth at least** amount ($20 by default) get a gold "set it aside"
   tag and a double beep, so you know to sleeve and toploader them. Prices come from
@@ -204,7 +211,9 @@ Sort cards into binders before you import, for example **Bulk**, **Toploaders**,
   Pick one and stick with it.
 - **Back up** (near the export buttons) saves everything to a `.json` file. Save it to Files or AirDrop it
   to your Mac. **Restore** loads a backup and replaces the current list (it asks first).
-- **New session** clears the list (it asks first). Your binders and settings stay.
+- **Reset list** (the last button under the export buttons) clears the list for a new session. It asks
+  first and says whether the list is saved: exported with Export set to All binders, backed up, only
+  one binder exported, changed since the last export, or not saved at all. Your binders and settings stay.
 - The CSVs you import into riftbound.gg are the long-term record. Once a binder is imported, the phone copy
   doesn't matter.
 
@@ -274,8 +283,9 @@ If you scan a whole box into one binder, the box sorter tells you what to pull o
 2. On your computer, open `https://airehtuele-txt.github.io/rift-scanner/sort.html` and load
    the file (or drag it onto the page). Several files are added together.
 3. The page sorts every copy:
-   - **Runes & tokens:** every rune and token. Tokens go in a penny sleeve, Showcase runes
-     are double-sleeved, and basic runes stay loose.
+   - **Misc:** every rune, token, and battlefield. Tokens go in a penny sleeve, Showcase runes
+     are double-sleeved, and basic runes stay loose. A battlefield worth $20 or more goes to
+     Toploaders instead (for example the Packed Amphitheater Showcase, RAD-184).
    - **Meta 1:** played in at least 1% of tournament decks (Radiance or Vendetta), or from a
      set too new to have data. At most 3 copies per card name; foil copies are kept first,
      then the cheapest printings.
@@ -298,7 +308,8 @@ until you tap **Clear**. Hover over a card picture to see it bigger.
 - `sort.html`, `sort.js`: the box sorter for a computer (section 9).
 - `cards.json`: 1,408 printings (Origins, Proving Grounds, Spiritforged, Unleashed,
   Vendetta, Radiance), from Riot's public card gallery via
-  github.com/Dystorted888/riftbound-card-data, snapshot of 2026-10-26.
+  github.com/Dystorted888/riftbound-card-data, snapshot of 2026-10-26. The 77 battlefield
+  printings are marked `"t":"B"` (from the same data's card type).
 - `usage.json`: BoundRift play rates for the current set window and the one before (first copy taken
   2026-11-27; on GitHub it refreshes every Monday).
 - `version.json`: the version number the app compares itself against to offer an update.

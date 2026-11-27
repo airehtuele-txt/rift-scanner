@@ -85,13 +85,13 @@ if (typeof document !== 'undefined') {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
   };
-  const APP_VERSION = '1.12';
+  const APP_VERSION = '1.14';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), quickWrap: $('#quickWrap'), qOpen: $('#qOpen'), pad: $('#pad'), padBack: $('#padBack'), padZoom: $('#padZoom'), padClose: $('#padClose'), qSets: $('#qSets'), qSetShow: $('#qSetShow'), qNumShow: $('#qNumShow'), qHint: $('#qHint'), keys: $('#keys'), qHits: $('#qHits'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
     start: $('#startBtn'), foil: $('#foilBtn'), undo: $('#undoBtn'), redo: $('#redoBtn'), nextFoil: $('#nextFoilBtn'), stack: $('#stack'), redoName: $('#redoName'), scanLog: $('#scanLog'), logEmpty: $('#logEmpty'), logCount: $('#logCount'), again: $('#addAgainBtn'), outline: $('#outlineBtn'), box: $('#boxBtn'),
     photoIn: $('#photoIn'), photoLog: $('#photoLog'), camSel: $('#camSel'), resSel: $('#resSel'), needSel: $('#needSel'), moveSel: $('#moveSel'),
-    unkSel: $('#unkSel'), sndSel: $('#sndSel'), dbgSel: $('#dbgSel'), debug: $('#debug'), dbgCanvas: $('#dbgCanvas'), dbgText: $('#dbgText'),
+    unkSel: $('#unkSel'), bfSel: $('#bfSel'), sndSel: $('#sndSel'), dbgSel: $('#dbgSel'), debug: $('#debug'), dbgCanvas: $('#dbgCanvas'), dbgText: $('#dbgText'),
     dataNote: $('#dataNote'), manualIn: $('#manualIn'), manualBtn: $('#manualBtn'), cardList: $('#cardList'), cards: $('#cards'), empty: $('#emptyMsg'),
     totCards: $('#totCards'), totUnique: $('#totUnique'), totFoil: $('#totFoil'), share: $('#shareBtn'), dl: $('#dlBtn'), copy: $('#copyBtn'),
     copyTxt: $('#copyTxtBtn'), clear: $('#clearBtn'), csvOut: $('#csvOut'), dlg: $('#confirmDlg'), dlgMsg: $('#confirmMsg'), dlgPickWrap: $('#confirmPickWrap'), dlgPick: $('#confirmPick'),
@@ -105,7 +105,7 @@ if (typeof document !== 'undefined') {
 
   let IX = null, DATA = null, worker = null, stream = null, running = false;
   let ocrBusy = false, lastOcrAt = 0;
-  const settings = Object.assign({ cam: '', res: '1080', need: '2', move: '10', unk: '0', snd: '1', dbg: '0', val: '20', say: '0', junk: '1', meta: '10', auto: '1', zoom: '1' }, store.get('settings', {}));
+  const settings = Object.assign({ cam: '', res: '1080', need: '2', move: '10', unk: '0', snd: '1', dbg: '0', bf: '1', val: '20', say: '0', junk: '1', meta: '10', auto: '1', zoom: '1' }, store.get('settings', {}));
   if (!settings.valV) { if (settings.val === '5') settings.val = '20'; settings.valV = 2; store.set('settings', settings); } // 1.12: default flag $5 -> $20
   const PRICE_URL = 'https://raw.githubusercontent.com/rleutz/riftbound-prices/main/prices/riftbound_prices_updated.json';
   let PRICES = null, priceDate = '';
@@ -513,6 +513,10 @@ if (typeof document !== 'undefined') {
   }
 
   /* ---- export ---- */
+  // The last export or backup, so Reset can say whether the list is saved somewhere: {t, scope ('all' | binder | 'backup'), sig}
+  let lastExport = store.get('lastExport', null);
+  const listSig = () => Object.keys(tally).sort().map(k => k + ':' + tally[k].normal + '/' + tally[k].foil).join(',');
+  function markExported(scope) { lastExport = { t: Date.now(), scope, sig: listSig() }; store.set('lastExport', lastExport); }
   function csv() {
     const q = s => '"' + String(s).replace(/"/g, '""') + '"';
     const setName = id => (DATA && (DATA.sets.find(s => s.id === id) || {}).name) || id || '';
@@ -534,20 +538,20 @@ if (typeof document !== 'undefined') {
   }
   const fname = () => 'riftbound-' + (exportBinder === 'all' ? 'all' : exportBinder.toLowerCase().replace(/[^a-z0-9]+/g, '-')) + '-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.csv';
   async function copyText(txt, what) {
-    try { await navigator.clipboard.writeText(txt); toast(what + ' copied'); }
+    try { await navigator.clipboard.writeText(txt); markExported(exportBinder); toast(what + ' copied'); }
     catch (e) { ui.csvOut.hidden = false; ui.csvOut.value = txt; ui.csvOut.select(); toast('Select the text below and copy it'); }
   }
   ui.copy.onclick = () => copyText(csv(), 'CSV');
   ui.copyTxt.onclick = () => copyText(textList(), 'Text list');
   ui.dl.onclick = () => {
     const url = URL.createObjectURL(new Blob([csv()], { type: 'text/csv' }));
-    const a = document.createElement('a'); a.href = url; a.download = fname(); document.body.appendChild(a); a.click(); a.remove();
+    const a = document.createElement('a'); a.href = url; a.download = fname(); document.body.appendChild(a); a.click(); a.remove(); markExported(exportBinder);
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
   ui.share.onclick = async () => {
     const file = new File([csv()], fname(), { type: 'text/csv' });
     try {
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Riftbound scan' }); return; }
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Riftbound scan' }); markExported(exportBinder); return; }
     } catch (e) { if (e && e.name === 'AbortError') return; }
     ui.dl.onclick();
   };
@@ -563,8 +567,16 @@ if (typeof document !== 'undefined') {
   ui.dlgYes.onclick = () => { const f = dlgYesFn, v = ui.dlgPick.value; closeDlg(); if (f) f(v); };
   ui.clear.onclick = () => {
     const n = Object.values(tally).reduce((a, e) => a + e.normal + e.foil, 0);
-    confirmAsk(`Start a new session? This clears all ${n} cards in the list (every binder). Your binders stay. Export or back up first if you need them.`, 'Clear list',
-      () => { tally = {}; log = []; redoStack = []; lastRec = null; lastAddedId = null; save(); render(); showRead(null, 'List cleared', false, ''); ui.readImg.hidden = true; toast('List cleared'); });
+    if (!n) { toast('The list is already empty'); return; }
+    const when = lastExport ? new Date(lastExport.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+    const what = !lastExport ? '' : lastExport.scope === 'backup' ? 'backed it up' : lastExport.scope === 'all' ? 'exported all binders' : `exported only the "${lastExport.scope}" binder`;
+    let status;
+    if (!lastExport) status = `These ${n} cards haven't been exported or backed up yet.`;
+    else if (lastExport.sig !== listSig()) status = `The list changed after you last ${what} (${when}), so the newest changes aren't saved anywhere.`;
+    else if (lastExport.scope !== 'all' && lastExport.scope !== 'backup') status = `You last ${what} (${when}). Cards in your other binders aren't saved anywhere.`;
+    else status = `All ${n} cards are saved: you ${what} at ${when}.`;
+    confirmAsk(`Reset the list? This clears all ${n} cards in every binder. ${status} Your binders and settings stay.`, 'Reset',
+      () => { tally = {}; log = []; redoStack = []; lastRec = null; lastAddedId = null; lastExport = null; store.set('lastExport', null); save(); render(); showRead(null, 'List reset', false, ''); ui.readImg.hidden = true; toast('List reset'); });
   };
 
   /* ---- backup / restore (everything this page keeps on the phone) ---- */
@@ -574,9 +586,9 @@ if (typeof document !== 'undefined') {
   ui.backup.onclick = async () => {
     const name = 'rift-scanner-backup-' + new Date().toISOString().slice(0, 10) + '.json';
     const file = new File([backupJson()], name, { type: 'application/json' });
-    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Rift Scanner backup' }); return; } }
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Rift Scanner backup' }); markExported('backup'); return; } }
     catch (e) { if (e && e.name === 'AbortError') return; }
-    const url = URL.createObjectURL(file), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    const url = URL.createObjectURL(file), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); markExported('backup');
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
   ui.restoreIn.onchange = async () => {
@@ -590,6 +602,7 @@ if (typeof document !== 'undefined') {
       if (d.geom) { geom = d.geom; store.set('geom', geom); }
       if (d.settings) { Object.assign(settings, d.settings); store.set('settings', settings); }
       listBinder = 'all'; exportBinder = 'all'; lastRec = null; redoStack = [];
+      lastExport = { t: Date.parse(d.saved) || Date.now(), scope: 'backup', sig: listSig() }; store.set('lastExport', lastExport);
       saveBinders(); save(); render(); toast('Backup restored');
     });
   };
@@ -767,6 +780,20 @@ if (typeof document !== 'undefined') {
     return { x: card.x + card.w * rel.x, y: card.y + card.h * rel.y, w: card.w * rel.w, h: card.h * rel.h };
   }
   const relTo = (card, q) => ({ x: (q.x - card.x) / card.w, y: (q.y - card.y) / card.h, w: q.w / card.w, h: q.h / card.h });
+  /* Battlefields are landscape cards: their code ("SFD • 216/221") is in the bottom-left corner of the landscape card,
+     about 3.1–4.3 mm up from the long edge and 3.1–16.5 mm in (measured on Riot's card images; a normal card's code
+     sits 2.2–3.4 mm up). Dropped upright into the box, that corner lands top-left (card turned clockwise, text reads
+     downwards) or bottom-right (turned counter-clockwise, text reads upwards). These boxes are worked out from the
+     calibrated code box in millimetres (card 63 × 88 mm), so they follow the same calibration and card outline.
+     dir: -1 = turn the crop counter-clockwise to read it, 1 = clockwise. */
+  function bfRels() {
+    const r = (geom && geom.boxRel) || DEF_REL;
+    const left = Math.max(0, r.x * 63 - 0.3), right = Math.min(40, Math.max((r.x + r.w) * 63, 20));
+    const yb = Math.max(0, (1 - r.y - r.h) * 88 + 0.9), yt = Math.min(Math.max((1 - r.y) * 88 + 0.9, yb + 3), 7.6);
+    const w = (yt - yb) / 63, h = (right - left) / 88;
+    return [{ x: yb / 63, y: left / 88, w, h, dir: -1 }, { x: (63 - yt) / 63, y: (88 - right) / 88, w, h, dir: 1 }];
+  }
+  const isBattlefield = c => !!(c && c.t === 'B');
 
   /* ---- following the card: find its edges against the white box, so the outline tracks a rising stack ---- */
   const detC = document.createElement('canvas');
@@ -1038,6 +1065,15 @@ if (typeof document !== 'undefined') {
     g.putImageData(im, 20, 20);
     return work;
   }
+  // Crop a region, turn it a quarter turn (dir -1 counter-clockwise, 1 clockwise) so sideways text reads normally, then prep it.
+  const rotC = document.createElement('canvas');
+  function prepRot(src, sx, sy, sw, sh, dir, targetW) {
+    rotC.width = Math.max(1, Math.round(sh)); rotC.height = Math.max(1, Math.round(sw));
+    const g = rotC.getContext('2d'); g.save();
+    if (dir < 0) { g.translate(0, sw); g.rotate(-Math.PI / 2); } else { g.translate(sh, 0); g.rotate(Math.PI / 2); }
+    g.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh); g.restore();
+    return prep(rotC, 0, 0, rotC.width, rotC.height, targetW);
+  }
   async function ocr(canvas, psm) {
     if (psm) await worker.setParameters({ tessedit_pageseg_mode: psm });
     const r = await worker.recognize(canvas);
@@ -1054,7 +1090,10 @@ if (typeof document !== 'undefined') {
   const thumb = document.createElement('canvas'); thumb.width = 24; thumb.height = 32;
   // lastAddedId: last card in the list (for the back-to-back rule). heldId: card still sitting under the camera since it was handled.
   let prevThumb = null, lastMotion = 0, armed = true, lastAddedId = null, heldId = null, pending = null, lastAddAt = 0;
-  function resetRead() { pending = null; armed = true; heldId = null; lastAddedId = log.length ? log[log.length - 1].id : null; } // the card under the camera is never counted again just because the camera restarted or the outline changed
+  // Battlefield fallback: after 2 reads of the normal code box find nothing, also try the two sideways corners
+  // (normal, normal, then corner A, corner B, normal, ...). A corner that reads a battlefield is tried first next time.
+  let misses = 0, tryN = 0, bfSticky = null;
+  function resetRead() { pending = null; armed = true; heldId = null; misses = 0; tryN = 0; bfSticky = null; lastAddedId = log.length ? log[log.length - 1].id : null; } // the card under the camera is never counted again just because the camera restarted or the outline changed
   function motionCheck() {
     const v = ui.video; if (!v.videoWidth || !geom) return 0;
     const q = geom.card, g = thumb.getContext('2d', { willReadFrequently: true });
@@ -1073,6 +1112,7 @@ if (typeof document !== 'undefined') {
     if (diff > +settings.move) {
       lastMotion = now;
       if (!armed) { armed = true; pending = null; ui.readState.textContent = 'New card? Waiting for it to settle…'; }
+      misses = 0; tryN = 0; bfSticky = null;
     }
     drawOverlay();
     const settled = now - lastMotion > 350;
@@ -1082,17 +1122,27 @@ if (typeof document !== 'undefined') {
   }
   async function liveOCR() {
     try { followCard(); } catch (e) { /* keep the saved outline */ }
-    const v = ui.video, b = geom.box;
+    const v = ui.video;
     ocrBusy = true; lastOcrAt = performance.now();
     try {
+      // Which box to read this time: the normal code box, or a sideways battlefield corner.
+      let rot = null;
+      if (settings.bf !== '0') {
+        if (bfSticky != null) rot = bfSticky;
+        else if (misses >= 2) { const k = tryN++ % 3; rot = k < 2 ? k : null; }
+      }
+      let b = geom.box, dir = 0;
+      if (rot != null) { const r = bfRels()[rot]; b = boxFromCard(geom.card, r); dir = r.dir; }
       const sx = b.x * v.videoWidth, sy = b.y * v.videoHeight, sw = b.w * v.videoWidth, sh = b.h * v.videoHeight;
-      const canvas = prep(v, sx, sy, sw, sh);
+      const canvas = dir ? prepRot(v, sx, sy, sw, sh, dir) : prep(v, sx, sy, sw, sh);
       const text = await ocr(canvas);
       showDebug(canvas, text);
       if (performance.now() - lastMotion < 300) return; // card moved during OCR; result may be stale
-      const allowUnk = settings.unk === '1';
-      const hit = RS.parse(IX, text, allowUnk);
-      if (!hit) { if (armed) ui.readState.textContent = 'Looking for the code…'; return; }
+      const allowUnk = settings.unk === '1' && !dir;
+      let hit = RS.parse(IX, text, allowUnk);
+      if (hit && dir && !isBattlefield(hit.card)) hit = null; // a sideways read only counts if it is a battlefield
+      if (!hit) { misses++; if (bfSticky != null && misses > 3) bfSticky = null; if (armed) ui.readState.textContent = 'Looking for the code…'; return; }
+      misses = 0; bfSticky = dir ? rot : null;
       const id = hit.card ? hit.card.i : hit.unknownId;
       const need = hit.card ? +settings.need : 3;
       if (pending && pending.id === id) pending.n++; else pending = { id, n: 1 };
@@ -1201,7 +1251,7 @@ if (typeof document !== 'undefined') {
   const bind = (el, key, onchange) => { el.value = settings[key]; el.onchange = () => { settings[key] = el.value; store.set('settings', settings); if (onchange) onchange(); }; };
   bind(ui.camSel, 'cam', () => { if (running) startCam(); });
   bind(ui.resSel, 'res', () => { if (running) startCam(); });
-  bind(ui.needSel, 'need'); bind(ui.moveSel, 'move'); bind(ui.unkSel, 'unk'); bind(ui.sndSel, 'snd');
+  bind(ui.needSel, 'need'); bind(ui.moveSel, 'move'); bind(ui.unkSel, 'unk'); bind(ui.bfSel, 'bf'); bind(ui.sndSel, 'snd');
   bind(ui.valSel, 'val', () => { render(); usageNote(); });
   bind(ui.junkSel, 'junk', () => { render(); usageNote(); }); bind(ui.metaSel, 'meta', () => { render(); usageNote(); });
   bind(ui.sayName, 'say', () => { if (settings.say === '1') say('Card names on'); });
@@ -1226,12 +1276,18 @@ if (typeof document !== 'undefined') {
       if (geom) tries.push([geom.box.x * W, geom.box.y * H, geom.box.w * W, geom.box.h * H, 0]);
       tries.push([0, H * 0.82, W * 0.62, H * 0.18, 0]);           // card filling the photo
       tries.push([0, H * 0.55, W * 0.7, H * 0.45, '11']);          // card smaller in the photo
+      if (settings.bf !== '0') { // a battlefield photographed upright: its code is sideways in the top-left or bottom-right
+        if (geom) for (const r of bfRels()) { const q = boxFromCard(geom.card, r); tries.push([q.x * W, q.y * H, q.w * W, q.h * H, 0, r.dir]); }
+        tries.push([0, 0, W * 0.2, H * 0.62, 0, -1]);
+        tries.push([W * 0.8, H * 0.38, W * 0.2, H * 0.62, 0, 1]);
+      }
       let hit = null, text = '';
-      for (const [x, y, w, h, psm] of tries) {
-        const c = prep(bmp, x, y, w, h, psm ? 2200 : 1400);
+      for (const [x, y, w, h, psm, dir] of tries) {
+        const c = dir ? prepRot(bmp, x, y, w, h, dir, 1400) : prep(bmp, x, y, w, h, psm ? 2200 : 1400);
         text = await ocr(c, psm || undefined);
         showDebug(c, text);
-        hit = RS.parse(IX, text, settings.unk === '1');
+        hit = RS.parse(IX, text, settings.unk === '1' && !dir);
+        if (hit && dir && !isBattlefield(hit.card)) hit = null;
         if (hit) break;
       }
       if (bmp.close) bmp.close();
