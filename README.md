@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.8 (shown next to the title in the app).
+Version 1.10 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -72,8 +72,8 @@ and the browser won't load the reader files from a local file.
 1. Open the link in Safari and tap the yellow **camera button** in the top-left corner of the camera
    view. Allow camera access. While scanning it becomes a pause button.
 2. Optional: tap Share → **Add to Home Screen** so it opens full screen like an app.
-3. Settings → **Camera**: if your iPhone lists several back cameras, try them.
-   The telephoto camera from farther away usually stays in focus better as the stack grows.
+3. The app uses the **back ultra-wide camera** by default (it can focus closest). Settings →
+   **Camera** lists the others if you want to try one. Pinch to zoom if the card looks small.
 
 ## 3. Calibrate once for your rig
 
@@ -83,14 +83,20 @@ the card looks bigger, the outline grows with it. The outline turns **solid gree
 the card; if Auto can't find it (no white around the card, heavy glare), it quietly uses the outline
 you saved, shown dashed white. Turn Auto off if your box isn't white.
 
+**Search area (recommended):** with Auto on, the Outline button becomes **Area**. Tap it and cover
+the inside of your white box (drag the corners onto the box's floor, just inside the walls), then
+tap ✓. Auto then looks for the card only inside that area, so the table, other boxes, and anything
+else around the frame can't confuse it, and the card doesn't need to be centred. The area shows as
+a dotted gold rectangle.
+
 1. Put a card in the rig and start the camera.
 2. If the blue code box doesn't sit on the code, tap **Code box**. The box turns gold with round
    handles: drag inside it to move it, drag a corner to resize it, or drag anywhere else to draw a
    new one around just the code (the set letters and the `###/###`). Tap the green **✓** (top right)
    to save, or **✕** (top left) to cancel. The code box is stored relative to the card, so with Auto
    on it moves and scales with the card from then on.
-3. **Outline** works the same way for the card outline (useful with Auto off). The code box moves
-   with the outline.
+3. With Auto off, the same button is **Outline** and sets the card outline by hand. The code box
+   moves with the outline.
 4. Settings → **Show what the OCR sees: On**. The black-on-white picture under Settings
    is what the reader gets, and the text under it is what it read. The code should be
    sharp and fill most of the width. If it's tiny or blurry, move the phone closer, zoom in, use
@@ -107,6 +113,18 @@ the card that's already under the camera count twice.
 The outline and box are saved on the phone. **Reset** puts both back to the default.
 
 ## 4. Scan
+
+**Typing a card in:** the set picker and number box sit in the black strip at the bottom of the camera
+view (or just under it, if the picture fills the view). When a code won't
+read (glare, a bent card), look at the card and type the number as printed, e.g. `011` from
+`RAD • 011/167`.
+- With all three digits typed, it adds the card straight away when only one card has that number.
+- When there's a choice (an alt-art `030a`, a signature, a rune `R01`), buttons show every match:
+  tap the right one, or press return for the first. Typing fewer digits (`1`) shows all matches
+  too, including runes and specials.
+- The set picker follows whatever set you're scanning. A set you pick yourself stays put for 20
+  seconds so a scan can't switch it while you type.
+- A card you type in while it's still under the camera isn't counted again when the camera reads it.
 
 - Drop a card. When it's read, the phone beeps, the frame flashes, and the name shows in gold.
 - Drop the next card. The page waits for the motion to stop, then reads again.
@@ -148,7 +166,8 @@ The outline and box are saved on the phone. **Reset** puts both back to the defa
   for the kind they don't have yet. Tap it to add that kind and its full counter appears.
 - **Add by hand:** type a code or name and pick from the suggestions. Use this for promo
   cards, which aren't in the card list.
-- **Photos:** pick photos from your library instead of using the live camera.
+- **Read codes from photos** (in the Add by hand section, near the bottom): pick photos from your
+  library instead of using the live camera.
   This is slower but works anywhere.
 
 Settings:
@@ -164,7 +183,7 @@ Settings:
 Sort cards into binders before you import, for example **Bulk**, **Toploaders**, and
 **Double-sleeved**. riftbound.gg also has binders, so you can import each one separately.
 
-- **Into** (next to Photos) picks the binder new cards go into.
+- **Into** (next to Foil batch) picks the binder new cards go into.
 - After a card is added, the binder pill next to its tags moves **that copy** somewhere else.
   For example, when a card gets the gold "set it aside" tag, tap the pill and pick Toploaders.
 - Each row in the list has a binder menu that moves every copy in that row.

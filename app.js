@@ -85,10 +85,10 @@ if (typeof document !== 'undefined') {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
   };
-  const APP_VERSION = '1.8';
+  const APP_VERSION = '1.10';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
-    drawtip: $('#drawtip'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
+    drawtip: $('#drawtip'), quickWrap: $('#quickWrap'), qSet: $('#qSet'), qNum: $('#qNum'), qClear: $('#qClear'), qHits: $('#qHits'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
     start: $('#startBtn'), foil: $('#foilBtn'), undo: $('#undoBtn'), redo: $('#redoBtn'), nextFoil: $('#nextFoilBtn'), stack: $('#stack'), redoName: $('#redoName'), scanLog: $('#scanLog'), logEmpty: $('#logEmpty'), logCount: $('#logCount'), again: $('#addAgainBtn'), outline: $('#outlineBtn'), box: $('#boxBtn'),
     photoIn: $('#photoIn'), photoLog: $('#photoLog'), camSel: $('#camSel'), resSel: $('#resSel'), needSel: $('#needSel'), moveSel: $('#moveSel'),
     unkSel: $('#unkSel'), sndSel: $('#sndSel'), dbgSel: $('#dbgSel'), debug: $('#debug'), dbgCanvas: $('#dbgCanvas'), dbgText: $('#dbgText'),
@@ -613,8 +613,57 @@ if (typeof document !== 'undefined') {
   ui.manualBtn.onclick = () => {
     const c = findManual(ui.manualIn.value);
     if (!c) { toast('No card matches that. Pick one from the suggestions.'); return; }
-    const rec = addCard(c); afterAdd(c, rec, 'Added by hand'); ui.manualIn.value = '';
+    const rec = addCard(c); afterAdd(c, rec, 'Added by hand'); ui.manualIn.value = ''; markHandled(c.i);
   };
+  // A card added by hand may still be under the camera: don't let the scanner count it again.
+  function markHandled(id) { lastAddedId = id; heldId = id; armed = false; pending = null; }
+
+  /* ---- quick add by number: pick the set, type the number from the card ---- */
+  function qMatches(set, typed) {
+    const n = parseInt(typed, 10); if (!IX || !typed || isNaN(n)) return [];
+    const out = [];
+    for (const c of IX.byId.values()) {
+      if (!c.i.startsWith(set + '-')) continue;
+      const m = c.i.slice(set.length + 1).match(/^(R|SP|T)?(\d+)(a|-STAR)?$/);
+      if (!m || parseInt(m[2], 10) !== n) continue;
+      out.push({ c, pre: m[1] || '', dig: m[2], suf: m[3] || '' });
+    }
+    const rank = x => (x.pre ? 10 + ['R', 'SP', 'T'].indexOf(x.pre) * 2 : 0) + (x.suf === 'a' ? 1 : x.suf ? 1.5 : 0);
+    return out.sort((a, b) => rank(a) - rank(b));
+  }
+  const qLabel = x => [x.pre === 'R' ? 'rune' : x.pre === 'SP' ? 'special' : x.pre === 'T' ? 'token' : '', x.suf === 'a' ? 'alt art' : x.suf ? 'signature' : ''].filter(Boolean).join(' · ');
+  function qAdd(c) {
+    const rec = addCard(c); afterAdd(c, rec, 'Added by number'); markHandled(c.i);
+    ui.qNum.value = ''; qRender();
+  }
+  function qRender(auto) {
+    const typed = ui.qNum.value.replace(/\D/g, '');
+    if (typed !== ui.qNum.value) ui.qNum.value = typed;
+    ui.qClear.hidden = !typed;
+    if (!typed) { ui.qHits.hidden = true; ui.qHits.innerHTML = ''; return; }
+    const set = ui.qSet.value, hits = qMatches(set, typed);
+    // Typing all three digits as printed (e.g. 011) adds the card straight away when only one card has that number.
+    const exact = typed.length >= 3 ? hits.filter(x => !x.pre && x.dig === typed.padStart(3, '0')) : [];
+    if (auto && exact.length === 1 && !hits.some(x => x !== exact[0] && x.dig === exact[0].dig)) { qAdd(exact[0].c); return; }
+    ui.qHits.hidden = false;
+    ui.qHits.innerHTML = hits.length
+      ? hits.slice(0, 12).map((x, k) => `<button data-q="${esc(x.c.i)}"><b>${esc(x.pre + x.dig + (x.suf === 'a' ? 'a' : x.suf ? '★' : ''))}</b>${esc(x.c.n)}${qLabel(x) ? ` <small>${qLabel(x)}</small>` : ''}</button>`).join('')
+      : `<div class="none">No ${esc(set)} card numbered ${esc(typed)}.</div>`;
+  }
+  ui.qNum.addEventListener('input', () => qRender(true));
+  ui.qNum.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const b = ui.qHits.querySelector('button[data-q]'); if (b) b.click(); } });
+  ui.qHits.addEventListener('click', e => { const b = e.target.closest('button[data-q]'); if (b) { qAdd(IX.byId.get(b.dataset.q)); ui.qNum.focus(); } });
+  ui.qClear.onclick = () => { ui.qNum.value = ''; qRender(); ui.qNum.focus(); };
+  ui.qSet.onchange = () => { qSetPicked = Date.now(); qRender(true); };
+  let qSetPicked = 0;
+  function qFillSets() {
+    const order = SET_ORDER.slice().reverse(); // newest first
+    ui.qSet.innerHTML = order.map(c => `<option value="${c}">${c}</option>`).join('');
+    const last = log[log.length - 1], lc = last && IX && IX.byId.get(last.id);
+    ui.qSet.value = lc ? lc.s : order[0];
+  }
+  // The set follows whatever you're scanning, unless you're in the middle of typing.
+  function qFollow(card) { if (card && card.s && !ui.qNum.value && Date.now() - qSetPicked > 20000 && [...ui.qSet.options].some(o => o.value === card.s)) ui.qSet.value = card.s; }
   ui.manualIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ui.manualBtn.onclick(); } });
 
   /* ---- read display ---- */
@@ -652,7 +701,7 @@ if (typeof document !== 'undefined') {
     ].join('');
     showRead(card, state, true, card ? '' : rec.id, chips);
     if (rec.foil) ui.readName.insertAdjacentHTML('beforeend', `<span class="nameStar" aria-label="foil">${STAR}</span>`);
-    lastRec = rec; lastCard = card; lastState = state;
+    lastRec = rec; lastCard = card; lastState = state; qFollow(card);
     ui.lastBinderWrap.hidden = false; render();
     const canFoil = !!card && card.f === 'b';
     ui.foilLast.hidden = !canFoil;
@@ -703,20 +752,27 @@ if (typeof document !== 'undefined') {
     const sorted = Float32Array.from(L).sort(), white = sorted[Math.floor(sorted.length * 0.95)];
     if (white < 110) return null; // no bright background to measure against
     const dark = i => L[i] < white * 0.72 || S[i] > 0.3;
-    // walk in from an edge: after at least 3 white pixels, the first 2 non-white pixels in a row are the card's edge
-    const scan = (len, at) => { let wrun = 0; for (let k = 0; k < len - 1; k++) { if (!dark(at(k))) wrun++; else if (wrun >= 3 && dark(at(k + 1))) return k; else wrun = 0; } return -1; };
+    // Search area: the inside of the white box if you've set one, otherwise the whole picture.
+    const A = geom.area || { x: 0, y: 0, w: 1, h: 1 };
+    const ax0 = Math.max(0, Math.round(A.x * W)), ax1 = Math.min(W - 1, Math.round((A.x + A.w) * W) - 1);
+    const ay0 = Math.max(0, Math.round(A.y * H)), ay1 = Math.min(H - 1, Math.round((A.y + A.h) * H) - 1);
+    // walk in from the area's edge: after at least 3 white pixels, the first 2 non-white pixels in a row are the card's edge
+    const scan = (from, to, at) => { const st = from < to ? 1 : -1; let wrun = 0; for (let k = from; k !== to; k += st) { if (!dark(at(k))) wrun++; else if (wrun >= 3 && dark(at(k + st))) return k; else wrun = 0; } return -1; };
     const med = a => { a = a.filter(x => x >= 0).sort((p, q) => p - q); return a.length >= 5 ? a[a.length >> 1] : -1; };
-    const c = geom.card, fr = [0.2, 0.27, 0.34, 0.41, 0.5, 0.59, 0.66, 0.73, 0.8];
-    const ys = fr.map(f => Math.min(H - 1, Math.max(0, Math.round((c.y + c.h * f) * H))));
-    const xs = fr.map(f => Math.min(W - 1, Math.max(0, Math.round((c.x + c.w * f) * W))));
-    const left = med(ys.map(y => scan(W, k => y * W + k)));
-    const rgt = med(ys.map(y => scan(W, k => y * W + (W - 1 - k))));
-    const top = med(xs.map(x => scan(H, k => k * W + x)));
-    const bot = med(xs.map(x => scan(H, k => (H - 1 - k) * W + x)));
-    if (left < 0 || rgt < 0 || top < 0 || bot < 0) return null;
-    const q = { x: left / W, y: top / H, w: (W - rgt - left) / W, h: (H - bot - top) / H };
+    // scan lines through the middle of where the card was last seen (or the middle of the area)
+    const inA = q => q && q.x >= A.x - 0.02 && q.y >= A.y - 0.02 && q.x + q.w <= A.x + A.w + 0.02 && q.y + q.h <= A.y + A.h + 0.02;
+    const c = inA(geom.card) ? geom.card : { x: A.x + A.w * 0.2, y: A.y + A.h * 0.2, w: A.w * 0.6, h: A.h * 0.6 };
+    const fr = [0.2, 0.27, 0.34, 0.41, 0.5, 0.59, 0.66, 0.73, 0.8];
+    const ys = fr.map(f => Math.min(ay1, Math.max(ay0, Math.round((c.y + c.h * f) * H))));
+    const xs = fr.map(f => Math.min(ax1, Math.max(ax0, Math.round((c.x + c.w * f) * W))));
+    const left = med(ys.map(y => scan(ax0, ax1, k => y * W + k)));
+    const rgt = med(ys.map(y => scan(ax1, ax0, k => y * W + k)));
+    const top = med(xs.map(x => scan(ay0, ay1, k => k * W + x)));
+    const bot = med(xs.map(x => scan(ay1, ay0, k => k * W + x)));
+    if (left < 0 || rgt < 0 || top < 0 || bot < 0 || rgt <= left || bot <= top) return null;
+    const q = { x: left / W, y: top / H, w: (rgt + 1 - left) / W, h: (bot + 1 - top) / H };
     const ar = (q.w * v.videoWidth) / (q.h * v.videoHeight);
-    if (q.h < 0.25 || q.w < 0.15 || ar < 0.62 || ar > 0.82) return null; // not card-shaped: keep the saved outline
+    if (q.h < 0.12 || q.w < 0.08 || ar < 0.62 || ar > 0.82 || !inA(q)) return null; // not card-shaped: keep the saved outline
     return q;
   }
   // Called before each read: lock on when two looks in a row agree, then move the outline and code box to the card.
@@ -744,7 +800,7 @@ if (typeof document !== 'undefined') {
     const prev = zoom; zoom = z; settings.zoom = String(z); store.set('settings', settings);
     if (hwZoom && stream) {
       // the camera crops around the centre, so the outline and code box scale around the centre too (a pinch does this once at the end)
-      if (!fromPinch && geom && z !== prev) { geom.card = scaleGeom(z / prev, geom.card); geom.box = scaleGeom(z / prev, geom.box); store.set('geom', geom); }
+      if (!fromPinch && geom && z !== prev) { geom.card = scaleGeom(z / prev, geom.card); geom.box = scaleGeom(z / prev, geom.box); if (geom.area) geom.area = scaleGeom(z / prev, geom.area); store.set('geom', geom); }
       applyHw(z);
     }
     ui.video.style.transform = cssZoom() > 1 ? `scale(${cssZoom()})` : '';
@@ -782,6 +838,14 @@ if (typeof document !== 'undefined') {
     const s = Math.min(cw / vw, ch / vh) * cssZoom();
     return { s, ox: (cw - vw * s) / 2, oy: (ch - vh * s) / 2, vw, vh, cw, ch };
   }
+  // The type-in bar sits in the black strip under the picture when there's room, otherwise just below the camera view.
+  function placeQuick() {
+    const r = vidRect(), room = running ? r.ch - (r.oy + r.vh * r.s) : r.ch;
+    const inside = room >= 44;
+    if (inside && ui.quickWrap.parentNode !== ui.stage) { ui.stage.appendChild(ui.quickWrap); ui.quickWrap.classList.add('inStage'); }
+    if (!inside && ui.quickWrap.parentNode === ui.stage) { ui.stage.after(ui.quickWrap); ui.quickWrap.classList.remove('inStage'); }
+  }
+  window.addEventListener('resize', () => placeQuick());
   const toScreen = (q, r) => ({ x: r.ox + q.x * r.vw * r.s, y: r.oy + q.y * r.vh * r.s, w: q.w * r.vw * r.s, h: q.h * r.vh * r.s });
   function drawOverlay() {
     const c = ui.overlay, dpr = window.devicePixelRatio || 1, r = vidRect();
@@ -790,11 +854,13 @@ if (typeof document !== 'undefined') {
     if (!geom || !running) return;
     const rect = (q, col, dash, w) => { const a = toScreen(q, r); g.strokeStyle = col; g.lineWidth = w || 2; g.setLineDash(dash || []); g.strokeRect(a.x, a.y, a.w, a.h); return a; };
     if (!edit) {
+      if (settings.auto === '1' && geom.area) rect(geom.area, 'rgba(226,176,74,.45)', [3, 5], 1.5);
       const locked = settings.auto === '1' && performance.now() - lockedAt < 2500;
       rect(geom.card, locked ? 'rgba(95,201,138,.9)' : 'rgba(255,255,255,.55)', locked ? [] : [8, 6]); rect(geom.box, '#4fb6d8'); return;
     }
     // editing: the shape being edited in gold with corner handles; the other one faint
-    if (edit.mode === 'card') { rect(edit.q, '#e2b04a', [], 3); rect(boxFromCard(edit.q), 'rgba(79,182,216,.7)'); }
+    if (edit.mode === 'area') { rect(geom.card, 'rgba(255,255,255,.35)', [8, 6]); rect(edit.q, '#e2b04a', [], 3); }
+    else if (edit.mode === 'card') { rect(edit.q, '#e2b04a', [], 3); rect(boxFromCard(edit.q), 'rgba(79,182,216,.7)'); }
     else { rect(geom.card, 'rgba(255,255,255,.35)', [8, 6]); rect(edit.q, '#e2b04a', [], 3); }
     const a = toScreen(edit.q, r); g.setLineDash([]); g.fillStyle = '#e2b04a';
     for (const [x, y] of [[a.x, a.y], [a.x + a.w, a.y], [a.x, a.y + a.h], [a.x + a.w, a.y + a.h]]) { g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill(); }
@@ -804,8 +870,11 @@ if (typeof document !== 'undefined') {
   let edit = null, act = null; // edit: { mode, q }  act: current finger action
   function startDraw(mode) {
     if (!running) { toast('Start the camera first'); return; }
-    edit = { mode, q: Object.assign({}, mode === 'card' ? geom.card : geom.box) };
-    ui.drawTxt.textContent = mode === 'card'
+    const areaDefault = { x: Math.max(0, geom.card.x - geom.card.w * 0.2), y: Math.max(0, geom.card.y - geom.card.h * 0.15), w: Math.min(1, geom.card.w * 1.4), h: Math.min(1, geom.card.h * 1.3) };
+    edit = { mode, q: Object.assign({}, mode === 'card' ? geom.card : mode === 'area' ? (geom.area || clamp01(areaDefault)) : geom.box) };
+    ui.drawTxt.textContent = mode === 'area'
+      ? 'Search area: cover the inside of your white box. Auto looks for the card only inside it. Drag inside to move, drag a corner to resize. Tap ✓ to save.'
+      : mode === 'card'
       ? 'Card outline: drag inside to move it, drag a corner to resize, or drag anywhere else to draw a new one. Tap ✓ to save.'
       : 'Code box: drag inside to move it, drag a corner to resize, or drag anywhere else to draw a new one around the set code and number. Tap ✓ to save.';
     ui.stage.classList.add('drawing'); ui.drawtip.style.display = 'block';
@@ -816,13 +885,19 @@ if (typeof document !== 'undefined') {
     if (!edit) return;
     const q = edit.q;
     if (q.w < 0.04 || q.h < 0.02) { toast('Too small, make it bigger'); return; }
-    if (edit.mode === 'card') { geom.card = q; geom.box = boxFromCard(q); toast('Card outline saved. The code box moved with it.'); }
+    if (edit.mode === 'area') { geom.area = q; lastDet = null; toast('Search area saved. Auto looks for the card only inside it.'); }
+    else if (edit.mode === 'card') { geom.card = q; geom.box = boxFromCard(q); toast('Card outline saved. The code box moved with it.'); }
     else { geom.box = q; geom.boxRel = relTo(geom.card, q); toast('Code box saved. It will follow the card.'); }
     store.set('geom', geom); endDraw(); resetRead();
   };
   ui.drawCancel.onclick = () => { endDraw(); toast('No changes'); };
-  ui.outline.onclick = () => startDraw('card');
-  const showAuto = () => ui.autoBtn.setAttribute('aria-pressed', settings.auto === '1');
+  ui.outline.onclick = () => startDraw(settings.auto === '1' ? 'area' : 'card');
+  const showAuto = () => {
+    const on = settings.auto === '1';
+    ui.autoBtn.setAttribute('aria-pressed', on);
+    ui.outline.lastChild.textContent = on ? 'Area' : 'Outline';
+    ui.outline.title = on ? 'Set the area Auto searches: the inside of your white box' : 'Set the card outline by hand';
+  };
   ui.autoBtn.onclick = () => { settings.auto = settings.auto === '1' ? '0' : '1'; store.set('settings', settings); showAuto(); lastDet = null; lockedAt = 0;
     toast(settings.auto === '1' ? 'Auto: the outline follows the card against the white box' : 'Auto off: the outline stays where you set it'); };
   showAuto();
@@ -876,7 +951,7 @@ if (typeof document !== 'undefined') {
       const z0 = pinch.z; pinch = null;
       if (hwZoom && geom && zoom !== z0) { // scale the outline once for the whole pinch
         const k = zoom / z0;
-        geom.card = scaleGeom(k, geom.card); geom.box = scaleGeom(k, geom.box); store.set('geom', geom); if (edit) edit.q = scaleGeom(k, edit.q);
+        geom.card = scaleGeom(k, geom.card); geom.box = scaleGeom(k, geom.box); if (geom.area) geom.area = scaleGeom(k, geom.area); store.set('geom', geom); if (edit) edit.q = scaleGeom(k, edit.q);
       }
       showZoom(); drawOverlay();
     }
@@ -1009,7 +1084,7 @@ if (typeof document !== 'undefined') {
   async function listCams() {
     try {
       const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
-      ui.camSel.innerHTML = '<option value="">Back camera (default)</option>' + devs.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Camera ' + (i + 1))}</option>`).join('');
+      ui.camSel.innerHTML = '<option value="">Back ultra wide (default)</option>' + devs.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Camera ' + (i + 1))}</option>`).join('');
       ui.camSel.value = devs.some(d => d.deviceId === settings.cam) ? settings.cam : '';
     } catch (e) { /* ignore */ }
   }
@@ -1024,9 +1099,21 @@ if (typeof document !== 'undefined') {
     stopCam();
     const N = settings.res === '2160' ? 3840 : 1920;
     const res = { width: { ideal: N }, height: { ideal: N } }; // square ideal: let the phone pick its native shape, no cropping
-    const video = settings.cam ? Object.assign({ deviceId: { exact: settings.cam } }, res) : Object.assign({ facingMode: { ideal: 'environment' } }, res);
+    // Default: the back ultra-wide camera (it focuses closest). Its id is looked up once camera access is allowed.
+    const want = settings.cam || settings.uwId || '';
+    const video = want ? Object.assign({ deviceId: { exact: want } }, res) : Object.assign({ facingMode: { ideal: 'environment' } }, res);
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+      try { stream = await navigator.mediaDevices.getUserMedia({ video, audio: false }); }
+      catch (e) { if (!want || settings.cam) throw e; settings.uwId = ''; store.set('settings', settings); stream = await navigator.mediaDevices.getUserMedia({ video: Object.assign({ facingMode: { ideal: 'environment' } }, res), audio: false }); }
+      if (!settings.cam && !settings.uwId) {
+        const uw = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'videoinput' && /ultra ?wide/i.test(d.label) && !/front/i.test(d.label));
+        const cur = stream.getVideoTracks()[0];
+        if (uw) { settings.uwId = uw.deviceId; store.set('settings', settings); }
+        if (uw && cur && cur.getSettings().deviceId !== uw.deviceId) {
+          stream.getTracks().forEach(t => t.stop());
+          stream = await navigator.mediaDevices.getUserMedia({ video: Object.assign({ deviceId: { exact: uw.deviceId } }, res), audio: false });
+        }
+      }
     } catch (e) {
       setStatus('Camera blocked', 'err');
       ui.hint.innerHTML = 'Camera access was refused (' + esc(e.name || 'error') + '). In Safari, tap <b>aA</b> → Website Settings → Camera → Allow, then try again. You can still use <b>Photos</b>.';
@@ -1040,6 +1127,7 @@ if (typeof document !== 'undefined') {
     ui.hint.style.display = 'none';
     running = true; resetRead(); prevThumb = null;
     await setupZoom();
+    placeQuick();
     setStart('Pause', 'pause');
     setStatus(`Scanning · ${ui.video.videoWidth}×${ui.video.videoHeight}`, 'on');
     const tip = 'Line the card up with the dashed outline. The blue box should sit over the code.';
@@ -1050,7 +1138,7 @@ if (typeof document !== 'undefined') {
     loop();
   }
   function stopCam() {
-    running = false; if (ui.zoomPill) ui.zoomPill.hidden = true;
+    running = false; setTimeout(placeQuick, 0); if (ui.zoomPill) ui.zoomPill.hidden = true;
     if (stream) stream.getTracks().forEach(t => t.stop());
     stream = null;
     try { if (wakeLock) wakeLock.release(); } catch (e) { /* ignore */ }
@@ -1130,6 +1218,7 @@ if (typeof document !== 'undefined') {
     try {
       DATA = await (await fetch('cards.json')).json();
       IX = RS.makeIndex(DATA);
+      qFillSets(); placeQuick();
       byName = new Map(); for (const c of DATA.cards) { const k = normName(c.n); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(c); }
       usageNote(); fetchUsage();
       ui.cardList.innerHTML = DATA.cards.map(c => `<option value="${esc(c.c + ' · ' + c.n)}"></option>`).join('');
