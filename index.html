@@ -111,7 +111,8 @@ html,body{overflow-x:hidden}
 .read .code{height:1.45em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .readTxt{flex:1;min-width:0}
 /* steady layout: three fixed columns of plain text, and the two buttons always in the same place */
-.rstats{display:grid;grid-template-columns:1fr 1.25fr .7fr;gap:8px;margin-top:6px;height:20px;font-size:14px;line-height:20px}
+.rstats{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:20px 20px;column-gap:10px;row-gap:2px;margin-top:6px;height:42px;font-size:14px;line-height:20px}
+.rstats span:first-child{grid-column:1/-1}
 .rstats span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:3px}
 .rstats span:last-child{justify-content:flex-end;font-variant-numeric:tabular-nums}
 .rstats .ic{width:12px;height:12px;color:var(--acc);flex:none}
@@ -439,6 +440,6 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="app.js?v=1.14"></script>
+<script src="app.js?v=1.15"></script>
 </body>
 </html>
