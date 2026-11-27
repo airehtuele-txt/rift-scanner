@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.2 (shown next to the title in the app).
+Version 1.3 (shown next to the title in the app).
 
 A web page for your iPhone that reads the set code and collector number in the
 bottom-left corner of Riftbound cards (for example `OGN 247/298`), looks each one
@@ -92,7 +92,10 @@ The outline and box are saved on the phone. **Reset** puts both back to the defa
   name. Tap it to switch that copy to foil (it changes to **Foil ✓**; tap again to switch back).
   Rares, Epics, and Showcase cards always count as foil, because Riot prints them foil only.
   Proving Grounds (OGS) cards and tokens always count as normal, because they have no foil
-  version. **Foil batch** makes every common and uncommon foil, for scanning a pile of foils.
+  version. **Next foil** is one-shot: tap it before a foil common or uncommon and only the next card
+  that comes in foil is added as foil, then the button turns itself off (a card that only comes
+  normal, like Proving Grounds, doesn't use it up). **Foil batch** makes every common and uncommon
+  foil until you turn it off, for scanning a pile of foils.
 - **Back-to-back copies are not counted.** If the card that lands is the same as the one just
   added, nothing happens: no sound, and the card panel stays as it was, so **Make foil** and the
   binder picker still work on the copy that was added. A copy that comes back later (A, B, C, then A again) is counted normally. To count a
@@ -111,6 +114,8 @@ The outline and box are saved on the phone. **Reset** puts both back to the defa
   count updated, so **Make foil** and the binder picker apply to that card. Undoing a card while it's
   still under the camera won't make the scanner add it again; move it or swap cards first. Adding
   anything new clears Redo. **+1 again** adds another copy of the last card.
+- **Card stack:** the last three cards before the current one peek out above the card panel, fading
+  the further back they are, with ✦ on foils. Each new card pushes the previous one back.
 - **Scan log** (below the buttons) lists every copy you add in order, newest first, with its number,
   set code, foil, binder, and time. Undone copies stay in the log, greyed out and crossed off, until you
   add something new. It shows the last 60; the full list is in the Session section.
@@ -135,7 +140,7 @@ Settings:
 Sort cards into binders before you import, for example **Bulk**, **Toploaders**, and
 **Double-sleeved**. riftbound.gg also has binders, so you can import each one separately.
 
-- **Scanning into** (under the buttons) picks the binder new cards go into.
+- **Into** (next to Photos) picks the binder new cards go into.
 - After a card is added, the binder pill next to its tags moves **that copy** somewhere else.
   For example, when a card gets the gold "set it aside" tag, tap the pill and pick Toploaders.
 - Each row in the list has a binder menu that moves every copy in that row.

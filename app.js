@@ -85,11 +85,11 @@ if (typeof document !== 'undefined') {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
   };
-  const APP_VERSION = '1.2';
+  const APP_VERSION = '1.3';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
-    start: $('#startBtn'), foil: $('#foilBtn'), undo: $('#undoBtn'), redo: $('#redoBtn'), redoName: $('#redoName'), scanLog: $('#scanLog'), logEmpty: $('#logEmpty'), logCount: $('#logCount'), again: $('#addAgainBtn'), outline: $('#outlineBtn'), box: $('#boxBtn'),
+    start: $('#startBtn'), foil: $('#foilBtn'), undo: $('#undoBtn'), redo: $('#redoBtn'), nextFoil: $('#nextFoilBtn'), stack: $('#stack'), redoName: $('#redoName'), scanLog: $('#scanLog'), logEmpty: $('#logEmpty'), logCount: $('#logCount'), again: $('#addAgainBtn'), outline: $('#outlineBtn'), box: $('#boxBtn'),
     photoIn: $('#photoIn'), photoLog: $('#photoLog'), camSel: $('#camSel'), resSel: $('#resSel'), needSel: $('#needSel'), moveSel: $('#moveSel'),
     unkSel: $('#unkSel'), sndSel: $('#sndSel'), dbgSel: $('#dbgSel'), debug: $('#debug'), dbgCanvas: $('#dbgCanvas'), dbgText: $('#dbgText'),
     dataNote: $('#dataNote'), manualIn: $('#manualIn'), manualBtn: $('#manualBtn'), cardList: $('#cardList'), cards: $('#cards'), empty: $('#emptyMsg'),
@@ -233,6 +233,8 @@ if (typeof document !== 'undefined') {
     for (const r of log) { if (!r.binder || !binders.includes(r.binder)) r.binder = binders[0]; r.key = tkey(r.id, r.binder); }
   }
   let foilBatch = false;
+  let nextFoil = false; // one-shot: the next card that comes in foil is added as foil
+  let stackAnim = false; // animate the stack on the next render (a new card just came in)
 
   /* ---- helpers ---- */
   let toastT;
@@ -265,13 +267,15 @@ if (typeof document !== 'undefined') {
   function addCard(card, opts = {}) {
     const id = card ? card.i : opts.unknownId;
     if (!id) return;
-    const foil = opts.foil != null ? opts.foil : isFoil(card);
+    let foil = opts.foil != null ? opts.foil : isFoil(card);
+    if (opts.foil == null && nextFoil && card && card.f !== 'n') { foil = true; setNextFoil(false); }
     const binder = opts.binder || activeBinder, key = tkey(id, binder);
     const e = tally[key] || (tally[key] = { id, binder, name: card ? card.n : '', set: card ? card.s : (opts.set || ''), code: card ? card.c : (opts.unknownCode || id), normal: 0, foil: 0, unknown: !card });
     e[foil ? 'foil' : 'normal']++;
     e.t = Date.now();
     const rec = { key, id, foil, binder, t: Date.now() };
     log.push(rec); redoStack = [];
+    stackAnim = true;
     save(); render();
     return rec;
   }
@@ -381,6 +385,26 @@ if (typeof document !== 'undefined') {
     ui.redoName.textContent = nx ? recName(nx.rec) + (nx.rec.foil ? ' (foil)' : '') : 'nothing yet';
     ui.redo.setAttribute('aria-label', nx ? 'Redo ' + ui.redoName.textContent : 'Redo');
     renderLog();
+    renderStack();
+  }
+  // Stack above the card panel: the previous few copies, fading out the further back they are.
+  function renderStack() {
+    const prev = [];
+    for (let i = log.length - 2; i >= 0 && prev.length < 3; i--) prev.push(log[i]);
+    const star = '<svg class="ic"><use href="#i-foil"/></svg>';
+    ui.stack.innerHTML = prev.slice().reverse().map((r, j, a) => {
+      const depth = a.length - j; // 1 = right behind the panel
+      const c = IX && IX.byId.get(r.id), e = tally[r.key];
+      return `<div class="s d${depth}"><span class="nm">${esc(recName(r))}</span>${r.foil ? star : ''}<small>${esc(c ? c.c : ((e && e.code) || r.id))}</small></div>`;
+    }).join('');
+    ui.stack.hidden = !prev.length;
+    if (stackAnim && prev.length) { ui.stack.classList.remove('anim'); void ui.stack.offsetWidth; ui.stack.classList.add('anim'); }
+    stackAnim = false;
+  }
+  function setNextFoil(on) {
+    nextFoil = on;
+    ui.nextFoil.setAttribute('aria-pressed', on);
+    ui.nextFoil.querySelector('span').textContent = on ? 'Next: foil ✓' : 'Next foil';
   }
   // Running list: every copy in the order it was added, newest first. Undone copies stay greyed out until something new is added.
   function renderLog() {
@@ -884,6 +908,7 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => { if (document.hidden && running) { stopCam(); setStart('Resume camera', 'camera'); ui.start.classList.add('primary'); setStatus('Paused'); } });
 
   ui.foil.onclick = () => { foilBatch = !foilBatch; ui.foil.setAttribute('aria-pressed', foilBatch); toast(foilBatch ? 'Commons and uncommons now count as foil' : 'Commons and uncommons now count as normal'); };
+  ui.nextFoil.onclick = () => setNextFoil(!nextFoil);
   ui.undo.onclick = undo;
   ui.redo.onclick = redo;
   ui.again.onclick = () => {
