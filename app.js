@@ -85,7 +85,7 @@ if (typeof document !== 'undefined') {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
   };
-  const APP_VERSION = '1.1';
+  const APP_VERSION = '1.2';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
@@ -111,7 +111,8 @@ if (typeof document !== 'undefined') {
   const priceOf = id => { if (!PRICES || !id) return undefined; const p = PRICES[id]; return p != null ? p : PRICES[id.replace(/-STAR$/, '-SIG')]; };
   const money = v => v == null ? '' : '$' + (v >= 100 ? v.toFixed(0) : v.toFixed(2));
   let lastRec = null, lastCard = null; // the most recent copy added, for the Foil button
-  let redoStack = []; // copies taken off by Undo, newest last; cleared when something new is added
+  let redoStack = [];
+  let lastState = ''; // status line shown with the last added card, so a skipped repeat can leave the panel exactly as it was // copies taken off by Undo, newest last; cleared when something new is added
 
   /* ---- junk / meta labels ----
      Banned list: official Standard Constructed list, playriftbound.com rules hub, updated November 23, 2026.
@@ -619,7 +620,7 @@ if (typeof document !== 'undefined') {
       pr != null ? `<span class="chip${rich ? ' money' : ''}">${money(pr)}${rich ? ' · set it aside' : ''}</span>` : ''
     ].join('');
     showRead(card, state, true, card ? '' : rec.id, chips);
-    lastRec = rec; lastCard = card;
+    lastRec = rec; lastCard = card; lastState = state;
     ui.lastBinderWrap.hidden = false; render();
     const canFoil = !!card && card.f === 'b';
     ui.foilLast.hidden = !canFoil;
@@ -809,12 +810,11 @@ if (typeof document !== 'undefined') {
       if (pending && pending.id === id) pending.n++; else pending = { id, n: 1 };
       const sameStill = !armed && id === heldId;
       if (sameStill) { pending = null; return; }
-      if (pending.n < need) { showRead(hit.card, `Reading… ${pending.n}/${need}`, false, hit.unknownCode); return; }
+      if (pending.n < need) { if (id !== lastAddedId) showRead(hit.card, `Reading… ${pending.n}/${need}`, false, hit.unknownCode); return; }
       pending = null;
       armed = false; lastAddAt = performance.now(); heldId = id;
-      if (id === lastAddedId) { // same card as the one just added: a back-to-back repeat is never counted
-        showRead(hit.card, 'Same as the last card, so it was not added. Tap +1 again if it really is another copy.', false, hit.unknownCode);
-        ui.read.classList.add('dup'); beep(false);
+      if (id === lastAddedId) { // same card as the one just added: a back-to-back repeat is never counted.
+        showLast(lastState); // leave the panel as it was (Make foil and binder still apply to the last copy); no sound
         return;
       }
       lastAddedId = id;

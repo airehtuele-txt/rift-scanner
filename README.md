@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.1 (shown next to the title in the app).
+Version 1.2 (shown next to the title in the app).
 
 A web page for your iPhone that reads the set code and collector number in the
 bottom-left corner of Riftbound cards (for example `OGN 247/298`), looks each one
@@ -94,8 +94,8 @@ The outline and box are saved on the phone. **Reset** puts both back to the defa
   Proving Grounds (OGS) cards and tokens always count as normal, because they have no foil
   version. **Foil batch** makes every common and uncommon foil, for scanning a pile of foils.
 - **Back-to-back copies are not counted.** If the card that lands is the same as the one just
-  added, the page says "Same as the last card, so it was not added" and gives a low beep.
-  A copy that comes back later (A, B, C, then A again) is counted normally. To count a
+  added, nothing happens: no sound, and the card panel stays as it was, so **Make foil** and the
+  binder picker still work on the copy that was added. A copy that comes back later (A, B, C, then A again) is counted normally. To count a
   back-to-back copy anyway, tap **+1 again**.
 - **Prices:** each card shows its TCGplayer market price. The list shows a total value.
   Cards at or above your **Flag cards worth at least** amount get a gold "set it aside"
