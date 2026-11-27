@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#121418">
+<title>Rift Scanner</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%226%22 y=%222%22 width=%2220%22 height=%2228%22 rx=%223%22 fill=%22%23e2b04a%22/%3E%3C/svg%3E">
+<style>
+/*
+VOICE: a quiet bench tool: say what it saw, in big plain words, then get out of the way.
+IDEA: a card-shop counting tray: the camera is the tray, the list is the tally slip.
+PICTURE: the live camera with the card outline and the code box drawn on it.
+COLOUR and TYPE: charcoal ground so the camera reads; one warm brass accent for "added"; system type.
+LAYOUT: phone first: camera, the last read as a card, two rows of controls, then the tally.
+*/
+:root{color-scheme:dark;--bg:#121418;--panel:#1b1e24;--panel2:#22262e;--line:#2d323b;--ink:#eef0f4;--mute:#98a0ad;--acc:#e2b04a;--accdk:#3a2f12;--ok:#5fc98a;--bad:#ef6b5b;--box:#4fb6d8;--r:14px}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow-x:clip}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px 8px}
+h1{font-size:20px;margin:0;font-weight:750;letter-spacing:-.01em}
+h1 i{display:inline-block;width:12px;height:16px;border-radius:2px;background:var(--acc);margin-right:8px;vertical-align:-1px}
+.pill{margin-left:auto;font-size:13px;padding:5px 11px;border-radius:99px;background:var(--panel);border:1px solid var(--line);color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%}
+.pill.on{color:var(--ok)}.pill.err{color:var(--bad)}
+
+.stage{position:relative;height:min(56vh,560px);background:#000;overflow:hidden;touch-action:none;margin:0 10px;border-radius:18px}
+.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.stage .hint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mute)}
+.stage .flash{position:absolute;inset:0;border:5px solid var(--acc);border-radius:18px;opacity:0;pointer-events:none;transition:opacity .35s}
+.stage .flash.go{opacity:1;transition:none}
+.drawtip{position:absolute;left:10px;right:10px;top:10px;background:rgba(0,0,0,.75);padding:10px 12px;border-radius:12px;font-size:14px;display:none}
+
+.read{margin:10px 10px 0;padding:12px;display:flex;gap:12px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);min-height:118px}
+.read img{width:66px;aspect-ratio:63/88;object-fit:cover;border-radius:5px;background:#000;flex:none}
+.readTxt{flex:1}
+.read .code{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.read .name{font-size:23px;font-weight:750;line-height:1.15;margin-top:2px;min-height:1.15em;overflow-wrap:anywhere;letter-spacing:-.01em}
+.read.added .name{color:var(--acc)}
+.read.dup .name{color:var(--mute)}
+.read .state{font-size:14px;color:var(--mute);margin-top:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+#readChips{display:contents}
+.chip,button.mini{display:inline-flex;align-items:center;height:28px;min-height:28px;padding:0 10px;font-size:13px;line-height:1;border-radius:99px;white-space:nowrap}
+.chip{background:var(--panel2);border:1px solid var(--line)}
+.chip.money{background:var(--accdk);border-color:var(--acc);color:var(--acc);font-weight:700}
+.chip.copy{color:var(--box)}
+button.mini{position:relative;font-weight:600}
+button.mini::after{content:"";position:absolute;inset:-8px -2px}
+
+.controls{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:10px}
+.controls .w6{grid-column:span 6}.controls .w4{grid-column:span 4}.controls .w3{grid-column:span 3}.controls .w2{grid-column:span 2}
+button,.btn{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:15px;min-height:48px;padding:0 12px;border-radius:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center;line-height:1.15;position:relative}
+button:active,.btn:active{transform:translateY(1px)}
+button:focus-visible,input:focus-visible,select:focus-visible,.btn:focus-within{outline:2px solid var(--box);outline-offset:2px}
+button.primary{background:var(--acc);color:#1a1405;border-color:var(--acc);font-weight:700}
+button.toggle[aria-pressed=true]{background:var(--accdk);border-color:var(--acc);color:var(--acc)}
+button:disabled{opacity:.4;cursor:default}
+.btn input{position:absolute;opacity:0;width:1px;height:1px}
+.undo{flex-direction:column;gap:1px}
+.ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button.mini .ic{width:14px;height:14px}
+button.toggle[aria-pressed=true] .ic,button.mini[aria-pressed=true] .ic{fill:currentColor}
+.undo .row1{display:inline-flex;align-items:center;gap:6px}
+button,.btn{white-space:nowrap}
+.controls .w2{flex-direction:column;gap:3px;font-size:13.5px;min-height:58px;padding:4px 6px}
+.controls .w2 .ic{width:21px;height:21px}
+.controls .undo .row1{flex-direction:column;gap:3px}
+.adjust button{flex-direction:column;gap:2px;font-size:12.5px;min-height:50px;padding:4px 10px}
+@media(max-width:400px){.adjust span{display:none}.adjust{padding:6px}.adjust button{flex:1}}
+.adjust .ic{width:18px;height:18px}
+.undo small{display:block;font-size:12px;color:var(--mute);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adjust{display:flex;align-items:center;gap:8px;margin:0 10px;padding:6px 6px 6px 12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.adjust span{font-size:13px;color:var(--mute);margin-right:auto;white-space:nowrap}
+.adjust button{min-height:40px;font-size:14px;padding:0 12px;background:var(--panel2)}
+
+section{padding:4px 10px 14px}
+h2{font-size:17px;margin:16px 4px 8px;font-weight:750}
+summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);font-weight:650}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);margin-right:4px}
+details[open] summary::after{transform:rotate(-135deg)}
+details[open] summary{border-radius:var(--r) var(--r) 0 0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px}
+details .panel{border-top:0;border-radius:0 0 var(--r) var(--r)}
+.row{display:flex;gap:8px;align-items:center}
+label{font-size:14px;color:var(--mute)}
+select,input[type=text],input[type=search]{font:inherit;font-size:16px;min-height:46px;background:#0f1114;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:0 12px;width:100%}
+.set{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:10px 12px;align-items:center}
+.debug{display:none;margin-top:10px}
+.debug canvas{max-width:100%;background:#fff;border-radius:6px;display:block}
+.debug pre{white-space:pre-wrap;font-size:12px;color:var(--mute);margin:6px 0 0}
+
+.totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 10px}
+.totals div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.totals b{display:block;font-size:20px;font-variant-numeric:tabular-nums;line-height:1.2}
+.totals span{font-size:12px;color:var(--mute)}
+ul.cards{list-style:none;margin:0;padding:0}
+ul.cards li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
+ul.cards li:first-child{border-top:0;padding-top:2px}
+.cname{font-weight:600;overflow-wrap:anywhere}
+.cmeta{font-size:13px;color:var(--mute)}
+.cmeta .warn{color:var(--bad)}
+.price{font-variant-numeric:tabular-nums}
+.price.money{color:var(--acc);font-weight:700}
+.counts{display:flex;gap:8px;align-items:center;grid-row:span 2}
+.cnt{display:flex;align-items:center;gap:2px;font-variant-numeric:tabular-nums;background:var(--panel2);border-radius:12px;padding:2px}
+.cnt span{min-width:2.4em;text-align:center;font-weight:700;line-height:1.1}
+.cnt small{display:block;font-size:10px;color:var(--mute);text-align:center;font-weight:500}
+.cnt button{min-height:36px;min-width:34px;padding:0;border-radius:10px;font-size:18px;border:0;background:transparent}
+.empty{color:var(--mute);font-size:14px;padding:6px 0}
+.photos{font-size:14px;color:var(--mute);margin-top:8px}
+.photos div{padding:3px 0;border-top:1px solid var(--line)}
+.usage{margin-bottom:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;align-items:center}
+.usageTxt{font-size:13px;color:var(--mute)}
+.usageBtns{display:flex;gap:6px}
+.usageBtns button,.usageBtns .btn{min-height:40px;font-size:13px;padding:0 10px}
+.usageBtns .ic{width:16px;height:16px}
+.usageHelp{grid-column:1/-1;font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:8px}
+.usageHelp a{color:var(--box);word-break:break-all}
+.usageHelp ol{margin:6px 0 0;padding-left:20px}
+.filters{display:flex;gap:6px;margin-bottom:10px}
+.filters button{min-height:38px;font-size:14px;border-radius:99px;padding:0 14px}
+.filters b{font-weight:700;margin-left:2px}
+.chip.t-meta{color:#7fdc9f;border-color:#2f6b45}
+.chip.t-play{color:var(--box);border-color:#285a6b}
+.chip.t-junk{color:var(--bad);border-color:#6b2f2a;background:#2a1715}
+.chip.t-keep{color:var(--acc);border-color:#6b5525}
+.tag{font-weight:600}
+.tag.t-meta{color:#7fdc9f}.tag.t-play{color:var(--box)}.tag.t-junk{color:var(--bad)}.tag.t-keep{color:var(--acc)}
+@media(max-width:400px){.usage{grid-template-columns:1fr}}
+.binderPick{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px 4px 4px 12px;color:var(--ink);font-size:14px}
+.binderPick span{white-space:nowrap;color:var(--mute)}
+.binderPick select{flex:1;min-height:40px;border:0;background:var(--panel2);font-weight:600}
+.binderPill{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 4px 0 9px;border-radius:99px;background:var(--panel2);border:1px solid var(--line)}
+.binderPill .ic{width:14px;height:14px}
+.binderPill select{min-height:24px;height:24px;border:0;background:transparent;font-size:13px;padding:0 4px;width:auto;max-width:150px}
+.listHead{margin-bottom:8px}
+.listHead select{min-height:40px;font-size:15px}
+.cbind{grid-column:1/-1}
+.cbind select{min-height:34px;height:34px;font-size:13px;width:auto;max-width:100%;padding:0 8px;background:var(--panel2)}
+.exportPick{display:flex;align-items:center;gap:10px;margin-top:10px}
+.exportPick span{font-size:14px;color:var(--mute);white-space:nowrap}
+ul.binders{list-style:none;margin:0 0 10px;padding:0}
+ul.binders li{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+ul.binders li:first-child{border-top:0}
+ul.binders li span{font-weight:600;flex:1}
+ul.binders li small{color:var(--mute);font-size:13px;white-space:nowrap}
+ul.binders button{min-height:36px;font-size:13px;padding:0 10px}
+ul.binders .renameIn{flex:1;min-height:40px}
+dialog p{margin:4px 0 14px;line-height:1.4}
+dialog .row{gap:8px}
+dialog .pickRow{display:flex;flex-direction:column;gap:6px;margin:0 0 14px;font-size:14px;color:var(--mut,#9aa3b2)}
+dialog .pickRow select{min-height:44px;font-size:16px}
+.exports{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.exports .w2{grid-column:span 2}
+textarea{width:100%;min-height:120px;margin-top:8px;font:12px/1.4 ui-monospace,Menlo,monospace;background:#0f1114;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;max-width:340px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.note{font-size:13px;color:var(--mute);margin:10px 4px 0}
+.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;z-index:9;border:1px solid var(--line)}
+.toast.show{opacity:.95}
+@media(min-width:900px){main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0 12px;max-width:1240px;margin:0 auto}.stage{height:62vh}}
+@media(max-width:360px){.read .name{font-size:20px}.totals b{font-size:17px}}
+@media(prefers-reduced-motion:reduce){.stage .flash,.toast{transition:none}button:active{transform:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-foil" viewBox="0 0 24 24"><path d="M12 3l2.1 6.4L20 12l-5.9 2.6L12 21l-2.1-6.4L4 12l5.9-2.6z"/></symbol>
+    <symbol id="i-photos" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-8 8"/></symbol>
+    <symbol id="i-outline" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2" stroke-dasharray="3 2.4"/></symbol>
+    <symbol id="i-codebox" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><rect x="7.5" y="14.5" width="7" height="4" rx="1"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-binder" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M5 8H3M5 12H3M5 16H3M9 8h6M9 12h6"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+  </defs>
+</svg>
+<header>
+  <h1><i></i>Rift Scanner</h1>
+  <span class="pill" id="status">Loading…</span>
+</header>
+<main>
+<div>
+  <div class="stage" id="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <div class="hint" id="hint">Tap <b>&nbsp;Start camera&nbsp;</b> and point it at a card in your rig.</div>
+    <div class="flash" id="flash"></div>
+    <div class="drawtip" id="drawtip"></div>
+  </div>
+  <div class="read" id="read">
+    <img id="readImg" alt="" hidden>
+    <div class="readTxt">
+      <div class="code" id="readCode">No card read yet</div>
+      <div class="name" id="readName"></div>
+      <div class="chips"><span id="readChips"></span><button class="toggle mini" id="foilLastBtn" aria-pressed="false" hidden><svg class="ic"><use href="#i-foil"/></svg><span>Make foil</span></button><span class="binderPill" id="lastBinderWrap" hidden><svg class="ic"><use href="#i-binder"/></svg><select id="lastBinder" aria-label="Move this copy to binder"></select></span></div>
+      <div class="state" id="readState"></div>
+    </div>
+  </div>
+  <div class="controls">
+    <button class="primary w4" id="startBtn" disabled><svg class="ic"><use href="#i-camera"/></svg><span>Start camera</span></button>
+    <button class="undo w2" id="undoBtn" disabled><span class="row1"><svg class="ic"><use href="#i-undo"/></svg>Undo</span><small id="undoName">nothing yet</small></button>
+    <button class="w2" id="addAgainBtn" disabled title="Add another copy of the last card"><svg class="ic"><use href="#i-plus"/></svg>+1 again</button>
+    <button class="toggle w2" id="foilBtn" aria-pressed="false" title="Count every common and uncommon as foil"><svg class="ic"><use href="#i-foil"/></svg>Foil batch</button>
+    <label class="btn w2" id="photoLbl"><svg class="ic"><use href="#i-photos"/></svg>Photos<input type="file" id="photoIn" accept="image/*" multiple></label>
+    <label class="binderPick w6"><svg class="ic"><use href="#i-binder"/></svg><span>Scanning into</span><select id="activeBinder" aria-label="Binder new cards go into"></select></label>
+  </div>
+  <div class="adjust">
+    <span>Line up</span>
+    <button id="outlineBtn"><svg class="ic"><use href="#i-outline"/></svg>Outline</button>
+    <button id="boxBtn"><svg class="ic"><use href="#i-codebox"/></svg>Code box</button>
+    <button id="resetGeomBtn" title="Put the outline and code box back to the default"><svg class="ic"><use href="#i-reset"/></svg>Reset</button>
+  </div>
+  <section>
+    <h2>Binders</h2>
+    <details id="binderDetails">
+      <summary><span class="row"><svg class="ic"><use href="#i-binder"/></svg>Add, rename or delete binders</span></summary>
+      <div class="panel">
+        <ul class="binders" id="binderList"></ul>
+        <div class="row"><input type="text" id="binderName" placeholder="New binder, e.g. Trade binder" autocomplete="off"><button id="binderAdd" style="flex:none"><svg class="ic"><use href="#i-plus"/></svg>Add</button></div>
+        <p class="note">Deleting a binder asks first and lets you pick where its cards go. Make matching binders on riftbound.gg, then export and import each one.</p>
+      </div>
+    </details>
+  </section>
+  <section>
+    <h2>Settings</h2>
+    <details id="setDetails">
+      <summary><span class="row"><svg class="ic"><use href="#i-gear"/></svg>Camera, reading and sound</span></summary>
+      <div class="panel set">
+        <label for="camSel">Camera</label><select id="camSel"><option value="">Back camera</option></select>
+        <label for="resSel">Resolution</label><select id="resSel"><option value="1080">1080p (faster)</option><option value="2160">4K (sharper text)</option></select>
+        <label for="needSel">Matching reads to add</label><select id="needSel"><option value="1">1 (fastest)</option><option value="2" selected>2 (safer)</option><option value="3">3 (safest)</option></select>
+        <label for="moveSel">New-card motion sensitivity</label><select id="moveSel"><option value="16">Low</option><option value="10" selected>Medium</option><option value="6">High</option></select>
+        <label for="junkSel">Junk: played in fewer than</label><select id="junkSel"><option value="0.5">0.5% of tournament decks</option><option value="1" selected>1% of tournament decks</option><option value="2">2% of tournament decks</option></select>
+        <label for="metaSel">Meta: played in at least</label><select id="metaSel"><option value="5">5% of tournament decks</option><option value="10" selected>10% of tournament decks</option><option value="15">15% of tournament decks</option></select>
+        <label for="valSel">Flag cards worth at least</label><select id="valSel"><option value="0">Off</option><option value="2">$2</option><option value="5" selected>$5</option><option value="10">$10</option><option value="25">$25</option></select>
+        <label for="sayName">Say the card name</label><select id="sayName"><option value="0" selected>Off</option><option value="1">On</option></select>
+        <label for="sndSel">Sound</label><select id="sndSel"><option value="1" selected>Beep on add</option><option value="0">Off</option></select>
+        <label for="unkSel">Codes not in card list</label><select id="unkSel"><option value="0" selected>Ignore</option><option value="1">Add (after 3 reads)</option></select>
+        <label for="dbgSel">Show what the OCR sees</label><select id="dbgSel"><option value="0" selected>Off</option><option value="1">On</option></select>
+      </div>
+      <div class="debug panel" id="debug"><canvas id="dbgCanvas"></canvas><pre id="dbgText"></pre></div>
+      <p class="note" id="dataNote"></p>
+    </details>
+  </section>
+</div>
+<div>
+  <section>
+    <h2>Add by hand</h2>
+    <div class="row">
+      <input type="search" id="manualIn" list="cardList" placeholder="Code or name, e.g. OGN-247 or Kai'Sa" autocomplete="off">
+      <datalist id="cardList"></datalist>
+      <button id="manualBtn" style="flex:none"><svg class="ic"><use href="#i-plus"/></svg>Add</button>
+    </div>
+    <div class="photos" id="photoLog"></div>
+  </section>
+  <section>
+    <h2>This session</h2>
+    <div class="totals">
+      <div><b id="totCards">0</b><span>cards</span></div>
+      <div><b id="totUnique">0</b><span>different</span></div>
+      <div><b id="totFoil">0</b><span>foil</span></div>
+      <div><b id="totValue">–</b><span>value</span></div>
+    </div>
+    <div class="usage panel">
+      <div class="usageTxt" id="usageNote">Play rates: loading…</div>
+      <div class="usageBtns">
+        <button id="usageRefresh"><svg class="ic"><use href="#i-reset"/></svg>Refresh</button>
+        <label class="btn" id="usageFileLbl"><svg class="ic"><use href="#i-download"/></svg>Load file<input type="file" id="usageFile" accept=".json,.txt,application/json,text/plain" multiple></label>
+      </div>
+      <div class="usageHelp" id="usageHelp" hidden></div>
+    </div>
+    <div class="listHead">
+      <select id="listBinder" aria-label="Show binder"></select>
+    </div>
+    <div class="filters" role="group" aria-label="Show">
+      <button class="toggle" data-f="all" aria-pressed="true">All</button>
+      <button class="toggle" data-f="junk" aria-pressed="false">Junk <b id="nJunk">0</b></button>
+      <button class="toggle" data-f="keep" aria-pressed="false">Keep <b id="nKeep">0</b></button>
+    </div>
+    <div class="panel"><ul class="cards" id="cards"></ul><div class="empty" id="emptyMsg">Scanned cards show up here, newest first.</div></div>
+    <label class="exportPick"><span>Export</span><select id="exportBinder" aria-label="Binder to export"></select></label>
+    <div class="exports">
+      <button class="primary w2" id="shareBtn"><svg class="ic"><use href="#i-share"/></svg>Share CSV for riftbound.gg</button>
+      <button id="dlBtn"><svg class="ic"><use href="#i-download"/></svg>Download CSV</button>
+      <button id="copyBtn"><svg class="ic"><use href="#i-copy"/></svg>Copy CSV</button>
+      <button id="copyTxtBtn"><svg class="ic"><use href="#i-list"/></svg>Copy text list</button>
+      <button id="backupBtn"><svg class="ic"><use href="#i-download"/></svg>Back up</button>
+      <label class="btn" id="restoreLbl"><svg class="ic"><use href="#i-reset"/></svg>Restore<input type="file" id="restoreIn" accept=".json,application/json"></label>
+      <button class="w2" id="clearBtn"><svg class="ic"><use href="#i-trash"/></svg>New session</button>
+    </div>
+    <textarea id="csvOut" readonly hidden></textarea>
+    <p class="note" id="priceNote">Prices: loading…</p>
+    <p class="note"><b>Where your list lives:</b> only on this phone, in this browser's storage. It stays until you clear it, but Safari can delete storage for sites you haven't opened in a while, and the Home Screen app keeps a separate copy from a Safari tab. Tap <b>Back up</b> after big scanning sessions.</p>
+    <p class="note">CSV columns are <code>CardId,Normal,Foil,Name,Set</code>, the format riftbound.gg's collection import reads. The text list (<code>3 Name (ID)</code>) has no foil counts.</p>
+  </section>
+</div>
+</main>
+<dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
+<div class="toast" id="toast"></div>
+<script src="tess/tesseract.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

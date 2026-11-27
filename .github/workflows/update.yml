@@ -1,0 +1,47 @@
+# Publishes Rift Scanner to GitHub Pages, and refreshes BoundRift play rates every Monday.
+name: Publish site and refresh play rates
+
+on:
+  push:
+    branches: [main]          # any change you upload goes live
+  schedule:
+    - cron: '17 14 * * 1'     # Mondays 14:17 UTC (6:17 or 7:17 am in LA)
+  workflow_dispatch:          # "Run workflow" button on the Actions tab
+
+permissions:
+  contents: write             # to save the new usage.json into the repository
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Refresh play rates from BoundRift
+        if: github.event_name != 'push'
+        continue-on-error: true   # if BoundRift is down or blocks us, the site still publishes
+        run: |
+          python3 tools/update_usage.py usage.json
+          if ! git diff --quiet -- usage.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add usage.json
+            git commit -m "Refresh BoundRift play rates"
+            git push
+          fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: '.'
+      - id: deployment
+        uses: actions/deploy-pages@v5

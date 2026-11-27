@@ -1,0 +1,218 @@
+# Rift Scanner
+
+A web page for your iPhone that reads the set code and collector number in the
+bottom-left corner of Riftbound cards (for example `OGN 247/298`), looks each one
+up in the card list, keeps a running tally, and exports a CSV that riftbound.gg's
+collection import reads (`CardId,Normal,Foil,Name,Set`).
+
+Everything runs on the phone. No account and no server, and the cards are never
+uploaded anywhere.
+
+## 1. Put it online (needed for the camera)
+
+Safari only lets a web page use the camera over **https://**, so the folder has to
+be hosted. Pick one of these. Both are free.
+
+**Option A: GitHub Pages** (permanent link, and play rates refresh themselves every Monday)
+
+GitHub is free for this as long as the repository is **public**. Only the app's files are public; your
+card list never leaves your phone. Do this on your laptop.
+
+1. **Make an account** at github.com (free plan).
+2. **Make the repository:** click **+** (top right) → **New repository**. Name it `rift-scanner`,
+   choose **Public**, leave everything else unchecked, and click **Create repository**.
+3. **Turn on Pages first:** in the repository, go to **Settings → Pages**. Under "Build and
+   deployment" → "Source", choose **GitHub Actions**.
+4. **Upload the app:** go back to the **Code** tab and click **uploading an existing file**. Open
+   the unzipped `scanner` folder, select everything inside it (`index.html`, `app.js`, `cards.json`,
+   `usage.json`, `README.md`, and the `tess` and `tools` folders), drag it onto the page, and click
+   **Commit changes**.
+5. **Add the robot:** click **Add file → Create new file**. In the name box, type exactly
+   `.github/workflows/update.yml` (the slashes make folders). Open `tools/update.yml` from the zip in
+   TextEdit, copy all of it, paste it into the big box, and click **Commit changes**.
+   (This is a separate step because Finder hides folders whose names start with a dot, so they
+   don't get dragged in step 4.)
+6. **Watch it publish:** open the **Actions** tab. A run called "Publish site and refresh play
+   rates" starts. When it has a green check (a minute or two), the app is live at
+   `https://YOUR-USERNAME.github.io/rift-scanner/`.
+7. **Test the play-rate refresh once:** on the **Actions** tab, click "Publish site and refresh play
+   rates" in the left list → **Run workflow** → **Run workflow**. When it's done, click the run →
+   **deploy** → open the "Refresh play rates from BoundRift" step. "Updated: …" or "Play rates
+   unchanged" means it works. An error there means BoundRift turned GitHub away. The site still
+   publishes, and you can fall back to **Load file** in the app.
+
+**After that:**
+- Every Monday, GitHub downloads fresh play rates, saves them as `usage.json`, and republishes. Phones
+  pick them up the next time the app opens.
+- To change a file later (for example, a new `cards.json` when a set comes out), click it on the
+  **Code** tab → pencil icon, or use **Add file → Upload files** to replace it. The site republishes
+  by itself.
+- GitHub pauses scheduled runs in a public repository after 60 days with no activity. The weekly
+  update counts as activity when the numbers change. If it ever pauses, the Actions tab shows a button
+  to turn it back on.
+- **Changing site address loses your phone list.** Each site keeps its own storage. If you already
+  scanned on another address, tap **Back up** there first, then **Restore** on the new one.
+
+**Option B: Netlify Drop** (fastest, but play rates don't refresh themselves)
+1. Go to https://app.netlify.com/drop on your Mac.
+2. Drag this whole folder onto the page. You get an `https://….netlify.app` link.
+3. Sign up (free) when it asks, or the site is deleted after a short time.
+
+Opening `index.html` straight from Files or Finder will **not** work: the camera needs https,
+and the browser won't load the reader files from a local file.
+
+## 2. Set it up on the phone
+
+1. Open the link in Safari and tap **Start camera**. Allow camera access.
+2. Optional: tap Share → **Add to Home Screen** so it opens full screen like an app.
+3. Settings → **Camera**: if your iPhone lists several back cameras, try them.
+   The telephoto camera from farther away usually stays in focus better as the stack grows.
+
+## 3. Calibrate once for your rig
+
+1. Put a card in the rig.
+2. Under the camera, tap **Outline** and drag from one corner of the card to the opposite corner
+   on the camera view. The blue code box moves to the card's bottom-left corner.
+3. If the blue box doesn't cover the code, tap **Code box** and drag a box around
+   just the code (the set letters and the `###/###`).
+4. Settings → **Show what the OCR sees: On**. The black-on-white picture under Settings
+   is what the reader gets, and the text under it is what it read. The code should be
+   sharp and fill most of the width. If it's tiny or blurry, move the phone closer, use
+   a different camera, or set Resolution to 4K.
+
+The outline and box are saved on the phone. **Reset** puts both back to the default.
+
+## 4. Scan
+
+- Drop a card. When it's read, the phone beeps, the frame flashes, and the name shows in gold.
+- Drop the next card. The page waits for the motion to stop, then reads again.
+- **Make foil:** after a common or uncommon is added, a **Make foil** button shows next to its
+  name. Tap it to switch that copy to foil (it changes to **Foil ✓**; tap again to switch back).
+  Rares, Epics, and Showcase cards always count as foil, because Riot prints them foil only.
+  Proving Grounds (OGS) cards and tokens always count as normal, because they have no foil
+  version. **Foil batch** makes every common and uncommon foil, for scanning a pile of foils.
+- **Back-to-back copies are not counted.** If the card that lands is the same as the one just
+  added, the page says "Same as the last card, so it was not added" and gives a low beep.
+  A copy that comes back later (A, B, C, then A again) is counted normally. To count a
+  back-to-back copy anyway, tap **+1 again**.
+- **Prices:** each card shows its TCGplayer market price. The list shows a total value.
+  Cards at or above your **Flag cards worth at least** amount get a gold "set it aside"
+  tag and a double beep, so you know to sleeve and toploader them. Prices come from
+  github.com/rleutz/riftbound-prices, a public file that is updated daily. It has one price
+  per card, so a foil common may be worth more than shown. If it can't load, scanning
+  still works.
+- The read panel shows the card's picture (from Riot's card gallery) so you can check the
+  read at a glance. It also shows the card's domain, to help you sort piles, and which copy
+  this is. **Say the card name** reads each one out loud.
+- **Undo** removes the last card added. The button shows which card that is. **+1 again** adds another copy of it.
+- Each row in the list has − and + buttons for normal and foil counts.
+- **Add by hand:** type a code or name and pick from the suggestions. Use this for promo
+  cards, which aren't in the card list.
+- **Photos:** pick photos from your library instead of using the live camera.
+  This is slower but works anywhere.
+
+Settings:
+- **Matching reads to add:** how many identical reads it needs before adding a card.
+  2 is the default. 1 is faster but more likely to add a misread.
+- **New-card motion sensitivity:** raise it if new cards aren't being noticed. Lower it if
+  the same card gets counted twice when nothing moved.
+- **Codes not in card list:** "Add" will also add well-formed codes it doesn't recognise,
+  for example cards from a set newer than the card list. These are flagged in the list.
+
+## 5. Binders
+
+Sort cards into binders before you import, for example **Bulk**, **Toploaders**, and
+**Double-sleeved**. riftbound.gg also has binders, so you can import each one separately.
+
+- **Scanning into** (under the buttons) picks the binder new cards go into.
+- After a card is added, the binder pill next to its tags moves **that copy** somewhere else.
+  For example, when a card gets the gold "set it aside" tag, tap the pill and pick Toploaders.
+- Each row in the list has a binder menu that moves every copy in that row.
+- The menu above the list shows one binder or all of them.
+- **Export** (above the export buttons) picks which binder the CSV and text list cover.
+  To import: make the same binders on riftbound.gg, switch to one, and import its CSV.
+  Repeat for each binder.
+- **Binders** section: add, rename, or delete binders. **Rename** turns the row into a text box: type the new
+  name and tap **Save**. **Delete** asks for confirmation first and lets you pick which binder its cards move to.
+
+## 6. Where your data is kept, and backups
+
+- Your list, binders, settings, and code box are saved **only on this phone**, in the browser's storage for
+  this page. Nothing is uploaded. Closing the page or restarting the phone doesn't lose it.
+- **It isn't permanent.** Clearing Safari's website data deletes it. Safari can also delete storage for sites
+  you haven't used for a while, and the Home Screen app and a Safari tab each keep their **own separate copy**.
+  Pick one and stick with it.
+- **Back up** (near the export buttons) saves everything to a `.json` file. Save it to Files or AirDrop it
+  to your Mac. **Restore** loads a backup and replaces the current list (it asks first).
+- **New session** clears the list (it asks first). Your binders and settings stay.
+- The CSVs you import into riftbound.gg are the long-term record. Once a binder is imported, the phone copy
+  doesn't matter.
+
+## 7. Junk, meta, and banned labels
+
+Each card gets a label in the read panel and in the list:
+
+- **Meta · 15%:** played in at least 10% of recent tournament decks.
+- **Playable · 3%:** played in 1–10% (this set's window or the one before).
+- **Junk · 0.4%:** under 1% in both the current set's window and the one before, and worth less
+  than your "set it aside" amount ($5 by default).
+- **Junk · banned:** on the official Standard Constructed ban list (15 cards and 7 battlefields,
+  updated November 23, 2026). Banned cards are still fine at home, and in an unchanged
+  precon at casual events.
+- **Valuable cards always show whether they're meta:** for example **Meta · 22% · valuable**,
+  **Playable · 3% · valuable**, **Not meta · 0.2% · valuable, not junk**, or
+  **Banned · valuable, not junk**. **Expensive cards are never junk.**
+- **Rune**, **Token**: never junk.
+- **New set, not enough data:** a set too new for the play rates to mean anything yet.
+
+The filter buttons above the list (**All / Junk / Keep**) show only junk or only keepers, with counts.
+You can change both cutoffs in Settings.
+
+**Where play rates come from:** BoundRift's free public card stats (boundrift.com), which count the
+share of tournament decklists that run each card. They count the main deck, champion,
+battlefields, and runes, but not sideboards, so a sideboard-only card can look like junk. All printings
+of a card share one rate.
+
+BoundRift doesn't let other websites read its data, so the app can't download it by itself. Instead,
+the app comes with a copy (`usage.json`) and uses that automatically. On GitHub Pages it refreshes
+every Monday (section 1); on Netlify it stays as of November 27, 2026. The
+"Play rates" line says which copy it's using.
+
+**Two windows:** the app reads the current set's window (Radiance: decks played since Radiance came
+out, using cards from every set) and the one before it (Vendetta). The current window decides
+**Meta**. A card that's played in either window counts as **Playable**, so a card isn't called junk
+just because Radiance's data is still thin. Older windows are formats nobody plays anymore, so the
+app ignores them.
+
+**To refresh the numbers yourself** (optional; meta shifts slowly between sets):
+1. In Safari, open `https://boundrift.com/api/stats/cards` and
+   `https://boundrift.com/api/stats/cards?set=Vendetta`.
+2. On each, tap Share → Save to Files.
+3. Tap **Load file** in the app and pick both files.
+
+When a new set comes out, use its name in place of `Vendetta` for the older window.
+The banned list is built into the app, so it needs an update when Riot changes it.
+
+## 8. Export to riftbound.gg
+
+Tap **Share CSV** and save the file to Files or AirDrop it to your Mac. Then import it in
+riftbound.gg's collection page. **Copy text list** gives the `3 Name (ID)` format instead.
+riftbound.gg drops foil counts from text imports, so use the CSV when you have foils.
+
+The CSV uses riftbound.gg-style IDs: `OGN-247`, alt art `OGN-030a`, signature
+`OGN-299-STAR`, runes `RAD-R01`, specials `RAD-SP4`. I worked these out from
+riftbound.gg's collection page and a developer's notes on its importer. riftbound.gg
+hasn't published the format. Test with a few cards before scanning everything. If some
+cards don't match, the importer lists them so you can fix them by hand.
+
+## Files
+
+- `index.html`, `app.js`: the app.
+- `cards.json`: 1,408 printings (Origins, Proving Grounds, Spiritforged, Unleashed,
+  Vendetta, Radiance), from Riot's public card gallery via
+  github.com/Dystorted888/riftbound-card-data, snapshot of 2026-10-26.
+- `usage.json`: BoundRift play rates for the current set window and the one before (first copy taken
+  2026-11-27; on GitHub it refreshes every Monday).
+- `tools/update.yml`: the GitHub workflow (goes at `.github/workflows/update.yml`, see section 1).
+- `tools/update_usage.py`: the script the workflow runs to download play rates.
+- `tess/`: the Tesseract.js 6.0.1 text reader (Apache-2.0 license, included), plus English data.

@@ -1,0 +1,927 @@
+/* Rift Scanner: reads the set code and collector number printed in the
+   bottom-left corner of a Riftbound card, looks it up in the card list,
+   and keeps a tally that exports as a riftbound.gg collection CSV. */
+
+/* ---------- Code parsing (pure functions, also used by tests) ---------- */
+const RS = (() => {
+  const DIG = { O: '0', D: '0', Q: '0', U: '0', I: '1', L: '1', l: '1', '|': '1', J: '1', Z: '2', S: '5', B: '8', G: '6', T: '7', A: '4' };
+  const LET = { '0': 'O', '1': 'I', '5': 'S', '8': 'B', '2': 'Z', '6': 'G', '7': 'T', '4': 'A' };
+  const toDigits = s => s.replace(/[ODQUILlJ|ZSBGTA]/g, c => DIG[c] || c);
+  const toLetters = s => s.toUpperCase().replace(/[0-9]/g, c => LET[c] || c);
+  function dist(a, b) { // Levenshtein, short strings only
+    const m = a.length, n = b.length, d = [];
+    for (let i = 0; i <= m; i++) { d[i] = [i]; }
+    for (let j = 1; j <= n; j++) d[0][j] = j;
+    for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[m][n];
+  }
+  function makeIndex(data) {
+    const byCode = new Map(), byId = new Map(), totals = new Map();
+    for (const c of data.cards) { byCode.set(c.c, c); byId.set(c.i, c); }
+    for (const s of data.sets) totals.set(String(s.max).padStart(3, '0'), s.id);
+    return { byCode, byId, totals, setIds: data.sets.map(s => s.id) };
+  }
+  // Candidate sets for an OCR'd set code and/or total.
+  function setCandidates(ix, setRaw, total) {
+    const out = [];
+    if (setRaw) {
+      const s = toLetters(setRaw);
+      for (const id of ix.setIds) { const k = dist(s, id); if (k <= 1) out.push([id, k]); }
+    }
+    if (total && ix.totals.has(total) && !out.some(o => o[0] === ix.totals.get(total))) out.push([ix.totals.get(total), 1.5]);
+    if (!setRaw && !total) return [];
+    return out.sort((a, b) => a[1] - b[1]).map(o => o[0]);
+  }
+  const NUMCH = '[0-9ODQUILlJ|ZSBGTA]';
+  const RE_MAIN = new RegExp('(?:([A-Z0-9]{3})[^A-Za-z0-9/]{0,4})?(?<![0-9])(SP' + NUMCH + '|' + NUMCH + '{3})(a|\\*)?\\s*[/\\\\]\\s*(' + NUMCH + '{3})', 'g');
+  const RE_RT = new RegExp('([A-Z0-9]{3})[^A-Za-z0-9/]{0,4}([RT])(' + NUMCH + '{2})(a)?(?![0-9])', 'g');
+  // Returns {card, raw, unknownId?} or null.
+  function parse(ix, text, allowUnknown) {
+    if (!text) return null;
+    const t = text.replace(/[\r\n]+/g, '  ');
+    const hits = [];
+    let m;
+    RE_MAIN.lastIndex = 0;
+    while ((m = RE_MAIN.exec(t))) {
+      const setRaw = m[1] || '', numRaw = m[2], suf = m[3] || '', total = toDigits(m[4]);
+      const num = /^SP/.test(numRaw) ? 'SP' + toDigits(numRaw.slice(2)) : toDigits(numRaw);
+      if (!/^(SP\d|\d{3})$/.test(num) || !/^\d{3}$/.test(total)) continue;
+      const sets = setCandidates(ix, setRaw, num.startsWith('SP') ? '' : total);
+      let found = null;
+      for (const s of sets) {
+        const code = `${s}-${num}${suf}/${total}`;
+        if (ix.byCode.has(code)) { found = ix.byCode.get(code); break; }
+        if (suf === '' && ix.byCode.has(`${s}-${num}*/${total}`)) { /* unstarred read of a signature: leave alone */ }
+      }
+      if (found) hits.push({ card: found, raw: m[0], score: 0 });
+      else if (allowUnknown && sets.length) {
+        const s = sets[0];
+        hits.push({ card: null, raw: m[0], unknownId: `${s}-${num}${suf === '*' ? '-STAR' : suf}`, unknownCode: `${s}-${num}${suf}/${total}`, set: s, score: 1 });
+      }
+    }
+    RE_RT.lastIndex = 0;
+    while ((m = RE_RT.exec(t))) {
+      const sets = setCandidates(ix, m[1], '');
+      const code0 = `${m[2]}${toDigits(m[3])}${m[4] || ''}`;
+      for (const s of sets) {
+        const code = `${s}-${code0}`;
+        if (ix.byCode.has(code)) { hits.push({ card: ix.byCode.get(code), raw: m[0], score: 0.5 }); break; }
+      }
+    }
+    if (!hits.length) return null;
+    hits.sort((a, b) => a.score - b.score);
+    return hits[0];
+  }
+  return { parse, makeIndex, toDigits, toLetters, dist };
+})();
+if (typeof module !== 'undefined') module.exports = RS;
+
+/* ---------- App ---------- */
+if (typeof document !== 'undefined') {
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
+  };
+  const ui = {
+    status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
+    drawtip: $('#drawtip'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
+    start: $('#startBtn'), foil: $('#foilBtn'), undo: $('#undoBtn'), again: $('#addAgainBtn'), outline: $('#outlineBtn'), box: $('#boxBtn'),
+    photoIn: $('#photoIn'), photoLog: $('#photoLog'), camSel: $('#camSel'), resSel: $('#resSel'), needSel: $('#needSel'), moveSel: $('#moveSel'),
+    unkSel: $('#unkSel'), sndSel: $('#sndSel'), dbgSel: $('#dbgSel'), debug: $('#debug'), dbgCanvas: $('#dbgCanvas'), dbgText: $('#dbgText'),
+    dataNote: $('#dataNote'), manualIn: $('#manualIn'), manualBtn: $('#manualBtn'), cardList: $('#cardList'), cards: $('#cards'), empty: $('#emptyMsg'),
+    totCards: $('#totCards'), totUnique: $('#totUnique'), totFoil: $('#totFoil'), share: $('#shareBtn'), dl: $('#dlBtn'), copy: $('#copyBtn'),
+    copyTxt: $('#copyTxtBtn'), clear: $('#clearBtn'), csvOut: $('#csvOut'), dlg: $('#confirmDlg'), dlgMsg: $('#confirmMsg'), dlgPickWrap: $('#confirmPickWrap'), dlgPick: $('#confirmPick'),
+    dlgYes: $('#confirmYes'), dlgNo: $('#confirmNo'), toast: $('#toast'),
+    readImg: $('#readImg'), readChips: $('#readChips'), foilLast: $('#foilLastBtn'), undoName: $('#undoName'), resetGeom: $('#resetGeomBtn'),
+    valSel: $('#valSel'), sayName: $('#sayName'), totValue: $('#totValue'), priceNote: $('#priceNote'),
+    junkSel: $('#junkSel'), metaSel: $('#metaSel'), usageNote: $('#usageNote'), usageHelp: $('#usageHelp'), usageRefresh: $('#usageRefresh'),
+    usageFile: $('#usageFile'), backup: $('#backupBtn'), restoreIn: $('#restoreIn'), activeBinder: $('#activeBinder'), listBinder: $('#listBinder'), exportBinder: $('#exportBinder'),
+    lastBinder: $('#lastBinder'), lastBinderWrap: $('#lastBinderWrap'), binderList: $('#binderList'), binderName: $('#binderName'), binderAdd: $('#binderAdd'), nJunk: $('#nJunk'), nKeep: $('#nKeep'), filters: document.querySelectorAll('.filters button')
+  };
+
+  let IX = null, DATA = null, worker = null, stream = null, running = false;
+  let ocrBusy = false, lastOcrAt = 0;
+  const settings = Object.assign({ cam: '', res: '1080', need: '2', move: '10', unk: '0', snd: '1', dbg: '0', val: '5', say: '0', junk: '1', meta: '10' }, store.get('settings', {}));
+  const PRICE_URL = 'https://raw.githubusercontent.com/rleutz/riftbound-prices/main/prices/riftbound_prices_updated.json';
+  let PRICES = null, priceDate = '';
+  const priceOf = id => { if (!PRICES || !id) return undefined; const p = PRICES[id]; return p != null ? p : PRICES[id.replace(/-STAR$/, '-SIG')]; };
+  const money = v => v == null ? '' : '$' + (v >= 100 ? v.toFixed(0) : v.toFixed(2));
+  let lastRec = null, lastCard = null; // the most recent copy added, for the Foil button
+
+  /* ---- junk / meta labels ----
+     Banned list: official Standard Constructed list, playriftbound.com rules hub, updated November 23, 2026.
+     Play rates: BoundRift's public card stats (share of tournament decklists that run the card, main deck +
+     champion + battlefields + runes, not sideboards), for the current set's window and the one before. */
+  const BANNED = ['Called Shot', 'Ekko, Recurrent', 'Draven, Vanquisher', 'Fight or Flight', 'Scrapheap', 'Stealthy Pursuer', 'Stacked Deck',
+    'Riven, Broken Blade', "Zhonya's Hourglass", 'Stellacorn Herder', 'Nocturne, Horrifying', 'Rhasa the Sunderer', 'Brynhir Thundersong',
+    'Dazzling Aurora', 'Baited Hook', "The Arena's Greatest", "Aspirant's Climb", 'Dreaming Tree', 'Obelisk of Power', "Reaver's Row",
+    'Star Spring', "Emperor's Dais"];
+  const SET_ORDER = ['OGN', 'OGS', 'SFD', 'UNL', 'VEN', 'RAD']; // release order
+  const SET_NAMES = { OGN: 'Origins', OGS: 'Proving Grounds', SFD: 'Spiritforged', UNL: 'Unleashed', VEN: 'Vendetta', RAD: 'Radiance' };
+  const USAGE_URL = 'https://boundrift.com/api/stats/cards';
+  const normName = s => String(s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim().replace(/^the /, '');
+  const bannedSet = new Set(BANNED.map(normName));
+  let USAGE = store.get('usage', null), byName = null, filter = 'all';
+  const uKey = c => { const m = c.c.match(/^([A-Z]{3})-([A-Z]*\d+)[a-z*]*(?:\/(\d{3}))?$/); return m ? (m[1] + '-' + m[2] + (m[3] ? '-' + m[3] : '')).toLowerCase() : ''; };
+  const pct = v => !v ? '0%' : (v >= 10 ? Math.round(v) : v >= 1 ? v.toFixed(1).replace(/\.0$/, '') : v.toFixed(2).replace(/0$/, '')) + '%';
+  function rateIn(card, w) { // highest play rate among all printings with this card's name
+    let best = 0;
+    for (const c of byName.get(normName(card.n)) || [card]) { const v = w.rates[uKey(c)]; if (v > best) best = v; }
+    return best;
+  }
+  // Returns {k, label, junk}. k: meta | play | junk | keep | info. Valuable cards are never junk.
+  function classify(card) {
+    if (!card) return null;
+    if (/-T\d\d/.test(card.i)) return { k: 'info', label: 'Token' };
+    if (/ Rune$/.test(card.n) || /-R\d\d/.test(card.i)) return { k: 'info', label: 'Rune' };
+    const pr = priceOf(card.i), flag = +settings.val, rich = !!(flag && pr != null && pr >= flag);
+    if (bannedSet.has(normName(card.n))) return rich ? { k: 'keep', label: 'Banned · valuable, not junk' } : { k: 'junk', label: 'Junk · banned', junk: true };
+    if (!USAGE || !USAGE.cur || !byName) return null;
+    const cur = USAGE.cur, prev = USAGE.prev;
+    const curIdx = cur.code ? SET_ORDER.indexOf(cur.code) : SET_ORDER.length;
+    const first = Math.min(...(byName.get(normName(card.n)) || [card]).map(c => SET_ORDER.indexOf(c.s)).filter(i => i >= 0));
+    if (first > curIdx || (first === curIdx && cur.decks < 300)) return { k: 'info', label: 'New set, not enough data' };
+    const rc = rateIn(card, cur), rp = prev ? rateIn(card, prev) : 0, r = Math.max(rc, rp);
+    const v = rich ? ' · valuable' : '';
+    if (rc >= +settings.meta) return { k: 'meta', label: 'Meta · ' + pct(rc) + v };
+    if (r >= +settings.junk) return { k: 'play', label: 'Playable · ' + pct(r) + v };
+    if (rich) return { k: 'keep', label: 'Not meta · ' + pct(r) + ' · valuable, not junk' };
+    return { k: 'junk', label: 'Junk · ' + pct(r), junk: true };
+  }
+  function usageNote(extra) {
+    if (USAGE && USAGE.cur) {
+      const w = x => `${x.set} (${(x.decks || 0).toLocaleString()} decks)`;
+      ui.usageNote.textContent = `Play rates: ${w(USAGE.cur)}${USAGE.prev ? ' and ' + w(USAGE.prev) : ''}, BoundRift, ${USAGE.src || ''} ${USAGE.at || ''}. ` +
+        `Junk = under ${settings.junk}% in both and not worth $${settings.val}+. Meta = ${settings.meta}%+ now. Banned list of Nov 23, 2026.` + (extra ? ' ' + extra : '');
+    } else ui.usageNote.textContent = 'Play rates: not loaded. Banned cards are still marked. ' + (extra || '');
+  }
+  function showUsageHelp(show) {
+    ui.usageHelp.hidden = !show;
+    if (!show) return;
+    const prevName = SET_NAMES.VEN;
+    ui.usageHelp.innerHTML = `Couldn't load play rates from BoundRift on this page. Load them by hand (about once a week):<ol>
+      <li>Open <a href="${USAGE_URL}">${USAGE_URL}</a> and <a href="${USAGE_URL}?set=${prevName}">${USAGE_URL}?set=${prevName}</a> in Safari.</li>
+      <li>On each, tap Share → Save to Files.</li>
+      <li>Tap <b>Load file</b> here and pick both files.</li></ol>`;
+  }
+  function parseUsage(json) {
+    if (!json || !Array.isArray(json.cards)) throw new Error('not a BoundRift card stats file');
+    const rates = {};
+    for (const c of json.cards) if (c && c.cardId) rates[String(c.cardId).toLowerCase()] = +c.playRatePct || 0;
+    const first = String(json.setName || '').split(' ')[0].toLowerCase();
+    const code = Object.keys(SET_NAMES).find(k => SET_NAMES[k].toLowerCase() === first) || null;
+    return { set: json.setName || '?', code, decks: +json.totalDecks || 0, rates };
+  }
+  const setRank = u => u.code ? SET_ORDER.indexOf(u.code) : SET_ORDER.length;
+  async function fetchUsage() {
+    ui.usageNote.textContent = 'Play rates: loading from BoundRift…';
+    try {
+      const cur = parseUsage(await (await fetch(USAGE_URL, { cache: 'no-cache' })).json());
+      const ci = setRank(cur);
+      const prevCode = SET_ORDER.slice(0, ci).reverse().find(c => c !== 'OGS');
+      let prev = null;
+      if (prevCode) { try { prev = parseUsage(await (await fetch(USAGE_URL + '?set=' + encodeURIComponent(SET_NAMES[prevCode]), { cache: 'no-cache' })).json()); } catch (e) { /* current window alone */ } }
+      USAGE = { cur, prev, src: 'loaded', at: new Date().toLocaleDateString(), day: new Date().toISOString().slice(0, 10) };
+      store.set('usage', USAGE); showUsageHelp(false); usageNote();
+    } catch (e) {
+      // BoundRift doesn't allow other sites to read its data, so on a hosted page this nearly always fails.
+      // Fall back to the copy that ships with the app (usage.json), unless what's saved is newer.
+      let used = false;
+      try {
+        const snap = await (await fetch('usage.json', { cache: 'no-cache' })).json();
+        const snapAt = String(snap.fetched || '');
+        if (!USAGE || !USAGE.day || USAGE.day < snapAt) {
+          USAGE = { cur: parseUsage(snap.cur), prev: snap.prev ? parseUsage(snap.prev) : null, src: 'built-in copy from', at: snapAt, day: snapAt };
+          store.set('usage', USAGE); used = true;
+        }
+      } catch (e2) { /* no snapshot */ }
+      usageNote(used ? '' : USAGE ? '(BoundRift blocks direct loading, so these are the saved rates.)' : '');
+      showUsageHelp(!USAGE);
+    }
+    render();
+  }
+  ui.usageRefresh.onclick = fetchUsage;
+  ui.usageFile.onchange = async () => {
+    const files = [...ui.usageFile.files]; ui.usageFile.value = '';
+    const got = [];
+    for (const f of files) { try { got.push(parseUsage(JSON.parse(await f.text()))); } catch (e) { toast(f.name + ': ' + e.message); } }
+    if (!got.length) return;
+    got.sort((a, b) => setRank(b) - setRank(a));
+    USAGE = { cur: got[0], prev: got[1] || (USAGE && USAGE.prev && setRank(USAGE.prev) < setRank(got[0]) ? USAGE.prev : null), src: 'file', at: new Date().toLocaleDateString(), day: new Date().toISOString().slice(0, 10) };
+    store.set('usage', USAGE); showUsageHelp(false); usageNote(); render(); toast('Play rates loaded');
+  };
+  ui.filters.forEach(b => b.onclick = () => { filter = b.dataset.f; ui.filters.forEach(x => x.setAttribute('aria-pressed', x === b)); render(); });
+  let geom = store.get('geom', null); // {card:{x,y,w,h}, box:{x,y,w,h}} in video-normalized units
+  let tally = store.get('tally', {}); // id -> {id,name,set,code,normal,foil,t,unknown}
+  let log = store.get('log', []);     // [{key, id, foil, binder}]
+  // Binders: where each copy is going (riftbound.gg has binders too, so each can be exported and imported separately).
+  let binders = store.get('binders', ['Bulk', 'Toploaders', 'Double-sleeved']);
+  if (!Array.isArray(binders) || !binders.length) binders = ['Bulk'];
+  let activeBinder = store.get('activeBinder', binders[0]); if (!binders.includes(activeBinder)) activeBinder = binders[0];
+  let listBinder = 'all', exportBinder = 'all', editingBinder = null;
+  const tkey = (id, b) => id + '@' + b;
+  { // older saves had no binders: put them in the first binder
+    const t2 = {};
+    for (const e of Object.values(tally)) { e.binder = e.binder && binders.includes(e.binder) ? e.binder : binders[0]; t2[tkey(e.id, e.binder)] = e; }
+    tally = t2;
+    for (const r of log) { if (!r.binder || !binders.includes(r.binder)) r.binder = binders[0]; r.key = tkey(r.id, r.binder); }
+  }
+  let foilBatch = false;
+
+  /* ---- helpers ---- */
+  let toastT;
+  function toast(msg) { ui.toast.textContent = msg; ui.toast.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => ui.toast.classList.remove('show'), 2200); }
+  function setStatus(txt, cls) { ui.status.textContent = txt; ui.status.className = 'pill' + (cls ? ' ' + cls : ''); }
+  function save() { store.set('tally', tally); store.set('log', log.slice(-500)); }
+  let actx = null;
+  function beep(ok, twice) {
+    if (settings.snd !== '1') return;
+    if (twice) setTimeout(() => beep(ok), 160);
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.frequency.value = ok ? 1175 : 330; o.type = 'sine';
+      g.gain.setValueAtTime(0.0001, actx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.25, actx.currentTime + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + (ok ? 0.12 : 0.3));
+      o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.32);
+    } catch (e) { /* no audio */ }
+  }
+  function flash() { ui.flash.classList.add('go'); requestAnimationFrame(() => requestAnimationFrame(() => ui.flash.classList.remove('go'))); }
+
+  /* ---- tally ---- */
+  function isFoil(card) {
+    if (!card) return foilBatch;
+    if (card.f === 'f') return true;
+    if (card.f === 'n') return false;
+    return foilBatch;
+  }
+  function addCard(card, opts = {}) {
+    const id = card ? card.i : opts.unknownId;
+    if (!id) return;
+    const foil = opts.foil != null ? opts.foil : isFoil(card);
+    const binder = opts.binder || activeBinder, key = tkey(id, binder);
+    const e = tally[key] || (tally[key] = { id, binder, name: card ? card.n : '', set: card ? card.s : (opts.set || ''), code: card ? card.c : (opts.unknownCode || id), normal: 0, foil: 0, unknown: !card });
+    e[foil ? 'foil' : 'normal']++;
+    e.t = Date.now();
+    const rec = { key, id, foil, binder };
+    log.push(rec);
+    save(); render();
+    return rec;
+  }
+  function setFoil(rec, foil) { // change one added copy between normal and foil
+    if (!rec || rec.foil === foil) return;
+    const e = tally[rec.key]; if (!e) return;
+    const from = rec.foil ? 'foil' : 'normal', to = foil ? 'foil' : 'normal';
+    if (e[from] > 0) { e[from]--; e[to]++; }
+    rec.foil = foil; save(); render();
+  }
+  function moveCopy(rec, binder) { // move one added copy to another binder
+    if (!rec || rec.binder === binder) return;
+    const src = tally[rec.key], k = rec.foil ? 'foil' : 'normal';
+    if (!src || src[k] < 1) return;
+    src[k]--; if (!src.normal && !src.foil) delete tally[rec.key];
+    const key = tkey(rec.id, binder);
+    const dst = tally[key] || (tally[key] = Object.assign({}, src, { binder, normal: 0, foil: 0 }));
+    dst[k]++; dst.t = Date.now();
+    rec.binder = binder; rec.key = key; save(); render();
+  }
+  function moveRow(key, binder) { // move every copy in a list row to another binder
+    const src = tally[key]; if (!src || src.binder === binder) return;
+    const nk = tkey(src.id, binder);
+    const dst = tally[nk] || (tally[nk] = Object.assign({}, src, { binder, normal: 0, foil: 0 }));
+    dst.normal += src.normal; dst.foil += src.foil; dst.t = Date.now();
+    delete tally[key];
+    for (const r of log) if (r.key === key) { r.key = nk; r.binder = binder; }
+    save(); render(); toast(`Moved ${src.name || src.id} to ${binder}`);
+  }
+  function undo() {
+    const last = log.pop();
+    if (!last) return;
+    if (last === lastRec) { lastRec = null; ui.foilLast.hidden = true; ui.lastBinderWrap.hidden = true; }
+    const e = tally[last.key];
+    if (e) { e[last.foil ? 'foil' : 'normal'] = Math.max(0, e[last.foil ? 'foil' : 'normal'] - 1); if (!e.normal && !e.foil) delete tally[last.key]; }
+    save(); render();
+    toast('Removed one ' + (e && e.name ? e.name : (IX && IX.byId.get(last.id) ? IX.byId.get(last.id).n : last.id)) + (last.foil ? ' (foil)' : ''));
+  }
+  function render() {
+    const keys = Object.keys(tally).sort((a, b) => (tally[b].t || 0) - (tally[a].t || 0));
+    const inList = k => listBinder === 'all' || tally[k].binder === listBinder;
+    const rows = keys.filter(inList).map(k => tally[k]);
+    const perBinder = {}; for (const e of Object.values(tally)) perBinder[e.binder] = (perBinder[e.binder] || 0) + e.normal + e.foil;
+    renderBinders(perBinder);
+    let tot = 0, foil = 0, value = 0, priced = 0, nJunk = 0, nKeep = 0;
+    const flag = +settings.val;
+    const opts = b => binders.map(x => `<option${x === b ? ' selected' : ''}>${esc(x)}</option>`).join('');
+    ui.cards.innerHTML = rows.map(e => {
+      const k = tkey(e.id, e.binder);
+      tot += e.normal + e.foil; foil += e.foil;
+      const pr = priceOf(e.id);
+      if (pr != null) { value += pr * (e.normal + e.foil); priced++; }
+      const card = IX && IX.byId.get(e.id);
+      const fo = card ? card.f : 'b';
+      const cl = classify(card);
+      if (cl && cl.junk) nJunk += e.normal + e.foil; else nKeep += e.normal + e.foil;
+      if ((filter === 'junk' && !(cl && cl.junk)) || (filter === 'keep' && cl && cl.junk)) return '';
+      const meta = `${cl ? `<span class="tag t-${cl.k}">${esc(cl.label)}</span> · ` : ''}${esc(e.code)}${card ? ' · ' + esc(card.r) : ''}${pr != null ? ` · <span class="price${flag && pr >= flag ? ' money' : ''}">${money(pr)}</span>` : ''}${e.unknown ? ' · <span class="warn">not in card list</span>' : ''}`;
+      const nCtl = fo === 'f' ? '' : `<div class="cnt"><button data-a="n-" data-k="${esc(k)}" aria-label="One less normal">−</button><span>${e.normal}<small>normal</small></span><button data-a="n+" data-k="${esc(k)}" aria-label="One more normal">+</button></div>`;
+      const fCtl = fo === 'n' ? '' : `<div class="cnt"><button data-a="f-" data-k="${esc(k)}" aria-label="One less foil">−</button><span>${e.foil}<small>foil</small></span><button data-a="f+" data-k="${esc(k)}" aria-label="One more foil">+</button></div>`;
+      const bSel = `<select class="rowBinder" data-k="${esc(k)}" aria-label="Binder for ${esc(e.name || e.id)}">${opts(e.binder)}</select>`;
+      return `<li><div class="cname">${esc(e.name || e.id)}</div><div class="counts">${nCtl}${fCtl}</div><div class="cmeta">${meta}</div><div class="cbind">${bSel}</div></li>`;
+    }).join('');
+    ui.empty.style.display = rows.length ? 'none' : '';
+    ui.nJunk.textContent = nJunk; ui.nKeep.textContent = nKeep;
+    if (rows.length && !ui.cards.children.length) { ui.empty.style.display = ''; ui.empty.textContent = filter === 'junk' ? 'No junk in this session.' : 'Nothing to keep yet.'; }
+    else ui.empty.textContent = 'Scanned cards show up here, newest first.';
+    ui.totCards.textContent = tot; ui.totUnique.textContent = new Set(rows.map(e => e.id)).size; ui.totFoil.textContent = foil;
+    ui.totValue.textContent = PRICES ? money(value) : '–';
+    ui.undo.disabled = !log.length;
+    ui.again.disabled = !log.length;
+    const last = log[log.length - 1];
+    if (last) {
+      const le = tally[last.key], lc = IX && IX.byId.get(last.id);
+      ui.undoName.textContent = ((le && le.name) || (lc && lc.n) || last.id) + (last.foil ? ' (foil)' : '');
+    } else ui.undoName.textContent = 'nothing yet';
+    ui.undo.setAttribute('aria-label', last ? 'Undo ' + ui.undoName.textContent : 'Undo');
+  }
+  ui.cards.addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-a]'); if (!b) return;
+    const key = b.dataset.k, e = tally[key]; if (!e) return;
+    const k = b.dataset.a[0] === 'n' ? 'normal' : 'foil';
+    if (b.dataset.a[1] === '+') { e[k]++; log.push({ key, id: e.id, foil: k === 'foil', binder: e.binder }); }
+    else { e[k] = Math.max(0, e[k] - 1); }
+    if (!e.normal && !e.foil) delete tally[key];
+    save(); render();
+  });
+  ui.cards.addEventListener('change', ev => { const s = ev.target.closest('select.rowBinder'); if (s) moveRow(s.dataset.k, s.value); });
+
+  /* ---- binders UI ---- */
+  function saveBinders() { store.set('binders', binders); store.set('activeBinder', activeBinder); }
+  function renderBinders(perBinder) {
+    const o = (sel, withAll, counts) => (withAll ? `<option value="all"${sel === 'all' ? ' selected' : ''}>All binders${counts ? ' (' + Object.values(perBinder).reduce((a, b) => a + b, 0) + ')' : ''}</option>` : '') +
+      binders.map(b => `<option value="${esc(b)}"${b === sel ? ' selected' : ''}>${esc(b)}${counts ? ' (' + (perBinder[b] || 0) + ')' : ''}</option>`).join('');
+    ui.activeBinder.innerHTML = o(activeBinder, false, false);
+    ui.listBinder.innerHTML = o(listBinder, true, true);
+    ui.exportBinder.innerHTML = o(exportBinder, true, true);
+    if (editingBinder == null) ui.binderList.innerHTML = binders.map((b, i) => `<li><span>${esc(b)}</span><small>${perBinder[b] || 0} cards</small>` +
+      `<button data-r="${i}" aria-label="Rename ${esc(b)}">Rename</button>${binders.length > 1 ? `<button data-d="${i}" aria-label="Delete ${esc(b)}">Delete</button>` : ''}</li>`).join('');
+    if (lastRec && ui.lastBinder) { ui.lastBinder.innerHTML = o(lastRec.binder, false, false); }
+  }
+  ui.activeBinder.onchange = () => { activeBinder = ui.activeBinder.value; saveBinders(); toast('New cards go to ' + activeBinder); };
+  ui.listBinder.onchange = () => { listBinder = ui.listBinder.value; render(); };
+  ui.exportBinder.onchange = () => { exportBinder = ui.exportBinder.value; render(); };
+  ui.lastBinder.onchange = () => { if (lastRec) { moveCopy(lastRec, ui.lastBinder.value); toast('Moved to ' + ui.lastBinder.value); } };
+  ui.binderAdd.onclick = () => {
+    const name = ui.binderName.value.trim();
+    if (!name) { toast('Type a binder name first'); return; }
+    if (binders.includes(name)) { toast('There is already a binder called ' + name); return; }
+    binders.push(name); ui.binderName.value = ''; saveBinders(); render(); toast('Added ' + name);
+  };
+  ui.binderName.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ui.binderAdd.onclick(); } });
+  function startRename(i) {
+    editingBinder = i;
+    const li = ui.binderList.children[i];
+    li.innerHTML = `<input type="text" class="renameIn" value="${esc(binders[i])}" aria-label="New name for ${esc(binders[i])}" autocomplete="off">` +
+      `<button data-save="${i}" class="primary">Save</button><button data-cancel="1">Cancel</button>`;
+    const inp = li.querySelector('input'); inp.focus(); inp.select();
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); finishRename(i, inp.value); } if (e.key === 'Escape') { editingBinder = null; render(); } });
+  }
+  function finishRename(i, val) {
+    const old = binders[i], name = String(val || '').trim();
+    if (!name) { toast('Type a name'); return; }
+    if (name === old) { editingBinder = null; render(); return; }
+    if (binders.includes(name)) { toast('There is already a binder called ' + name); return; }
+    editingBinder = null;
+    renameBinder(i, old, name);
+  }
+  ui.binderList.addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.cancel != null) { editingBinder = null; render(); return; }
+    if (b.dataset.save != null) { const i = +b.dataset.save; finishRename(i, b.parentElement.querySelector('input').value); return; }
+    if (b.dataset.r != null) { if (editingBinder != null) { editingBinder = null; render(); } startRename(+b.dataset.r); return; }
+    if (b.dataset.d != null) {
+      const i = +b.dataset.d, old = binders[i], others = binders.filter((x, j) => j !== i);
+      const n = Object.values(tally).filter(e => e.binder === old).reduce((a, e) => a + e.normal + e.foil, 0);
+      if (n) confirmAsk(`Delete the binder "${old}"? It has ${n} card${n === 1 ? '' : 's'}.`, 'Delete binder', to => deleteBinder(i, to), others);
+      else confirmAsk(`Delete the binder "${old}"? It has no cards.`, 'Delete binder', () => deleteBinder(i, others[0]));
+    }
+  });
+  function renameBinder(i, old, name) {
+    {
+      binders[i] = name;
+      const t2 = {}; for (const e of Object.values(tally)) { if (e.binder === old) e.binder = name; t2[tkey(e.id, e.binder)] = e; } tally = t2;
+      for (const r of log) if (r.binder === old) { r.binder = name; r.key = tkey(r.id, name); }
+      if (activeBinder === old) activeBinder = name; if (listBinder === old) listBinder = name; if (exportBinder === old) exportBinder = name;
+      saveBinders(); save(); render(); toast(`Renamed ${old} to ${name}`);
+    }
+  }
+  function deleteBinder(i, dest) {
+    {
+      const old = binders[i];
+      binders.splice(i, 1);
+      const to = binders.includes(dest) ? dest : binders[0];
+      for (const k of Object.keys(tally)) if (tally[k].binder === old) moveRow(k, to);
+      for (const r of log) if (r.binder === old) { r.binder = to; r.key = tkey(r.id, to); }
+      if (activeBinder === old) activeBinder = to; if (listBinder === old) listBinder = 'all'; if (exportBinder === old) exportBinder = 'all';
+      saveBinders(); save(); render(); toast(`Deleted ${old}. Its cards moved to ${to}.`);
+    }
+  }
+
+  /* ---- export ---- */
+  function csv() {
+    const q = s => '"' + String(s).replace(/"/g, '""') + '"';
+    const setName = id => (DATA && (DATA.sets.find(s => s.id === id) || {}).name) || id || '';
+    const rows = exportRows();
+    return ['CardId,Normal,Foil,Name,Set'].concat(rows.map(e => [e.id, e.normal, e.foil, q(e.name || ''), q(setName(e.set))].join(','))).join('\n') + '\n';
+  }
+  function exportRows() { // one row per card for the chosen binder (or all binders added together)
+    const m = {};
+    for (const e of Object.values(tally)) {
+      if (exportBinder !== 'all' && e.binder !== exportBinder) continue;
+      const r = m[e.id] || (m[e.id] = Object.assign({}, e, { normal: 0, foil: 0 }));
+      r.normal += e.normal; r.foil += e.foil;
+    }
+    return Object.values(m).sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
+  }
+  function textList() {
+    return exportRows()
+      .map(e => `${e.normal + e.foil} ${e.name || e.id} (${e.id})`).join('\n') + '\n';
+  }
+  const fname = () => 'riftbound-' + (exportBinder === 'all' ? 'all' : exportBinder.toLowerCase().replace(/[^a-z0-9]+/g, '-')) + '-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.csv';
+  async function copyText(txt, what) {
+    try { await navigator.clipboard.writeText(txt); toast(what + ' copied'); }
+    catch (e) { ui.csvOut.hidden = false; ui.csvOut.value = txt; ui.csvOut.select(); toast('Select the text below and copy it'); }
+  }
+  ui.copy.onclick = () => copyText(csv(), 'CSV');
+  ui.copyTxt.onclick = () => copyText(textList(), 'Text list');
+  ui.dl.onclick = () => {
+    const url = URL.createObjectURL(new Blob([csv()], { type: 'text/csv' }));
+    const a = document.createElement('a'); a.href = url; a.download = fname(); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+  ui.share.onclick = async () => {
+    const file = new File([csv()], fname(), { type: 'text/csv' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Riftbound scan' }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    ui.dl.onclick();
+  };
+  let dlgYesFn = null;
+  function confirmAsk(msg, yesLabel, onYes, pick) {
+    ui.dlgMsg.textContent = msg; ui.dlgYes.textContent = yesLabel; dlgYesFn = onYes;
+    ui.dlgPickWrap.hidden = !pick;
+    if (pick) ui.dlgPick.innerHTML = pick.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('');
+    if (ui.dlg.showModal) ui.dlg.showModal(); else ui.dlg.setAttribute('open', '');
+  }
+  const closeDlg = () => { try { ui.dlg.close(); } catch (e) { ui.dlg.removeAttribute('open'); } dlgYesFn = null; };
+  ui.dlgNo.onclick = closeDlg;
+  ui.dlgYes.onclick = () => { const f = dlgYesFn, v = ui.dlgPick.value; closeDlg(); if (f) f(v); };
+  ui.clear.onclick = () => {
+    const n = Object.values(tally).reduce((a, e) => a + e.normal + e.foil, 0);
+    confirmAsk(`Start a new session? This clears all ${n} cards in the list (every binder). Your binders stay. Export or back up first if you need them.`, 'Clear list',
+      () => { tally = {}; log = []; lastRec = null; save(); render(); toast('List cleared'); });
+  };
+
+  /* ---- backup / restore (everything this page keeps on the phone) ---- */
+  function backupJson() {
+    return JSON.stringify({ app: 'rift-scanner', version: 1, saved: new Date().toISOString(), tally, log, binders, activeBinder, settings, geom }, null, 1);
+  }
+  ui.backup.onclick = async () => {
+    const name = 'rift-scanner-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    const file = new File([backupJson()], name, { type: 'application/json' });
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Rift Scanner backup' }); return; } }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+    const url = URL.createObjectURL(file), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+  ui.restoreIn.onchange = async () => {
+    const f = ui.restoreIn.files[0]; ui.restoreIn.value = ''; if (!f) return;
+    let d; try { d = JSON.parse(await f.text()); } catch (e) { toast("That file isn't a Rift Scanner backup"); return; }
+    if (!d || d.app !== 'rift-scanner' || typeof d.tally !== 'object') { toast("That file isn't a Rift Scanner backup"); return; }
+    const n = Object.values(d.tally).reduce((a, e) => a + (e.normal || 0) + (e.foil || 0), 0);
+    confirmAsk(`Restore the backup from ${String(d.saved || '').slice(0, 10)}? It has ${n} cards in ${(d.binders || []).length} binders and replaces the current list.`, 'Restore', () => {
+      tally = d.tally; log = Array.isArray(d.log) ? d.log : []; binders = Array.isArray(d.binders) && d.binders.length ? d.binders : ['Bulk'];
+      activeBinder = binders.includes(d.activeBinder) ? d.activeBinder : binders[0];
+      if (d.geom) { geom = d.geom; store.set('geom', geom); }
+      if (d.settings) { Object.assign(settings, d.settings); store.set('settings', settings); }
+      listBinder = 'all'; exportBinder = 'all'; lastRec = null;
+      saveBinders(); save(); render(); toast('Backup restored');
+    });
+  };
+
+  /* ---- manual add ---- */
+  function findManual(v) {
+    v = v.trim(); if (!v || !IX) return null;
+    const code = v.split(' · ')[0].trim();
+    if (IX.byCode.has(code)) return IX.byCode.get(code);
+    const up = code.toUpperCase();
+    if (IX.byId.has(code)) return IX.byId.get(code);
+    for (const c of DATA.cards) if (c.i.toUpperCase() === up) return c;
+    const p = RS.parse(IX, up.replace(/-/, ' '), false) || RS.parse(IX, up, false);
+    if (p && p.card) return p.card;
+    const low = v.toLowerCase();
+    const byName = DATA.cards.filter(c => c.n.toLowerCase() === low);
+    if (!byName.length) return null;
+    const pick = byName.find(c => c.r !== 'Showcase') || byName[0];
+    if (byName.length > 1) toast(`Added the ${pick.c} printing. Pick from the suggestions for another.`);
+    return pick;
+  }
+  ui.manualBtn.onclick = () => {
+    const c = findManual(ui.manualIn.value);
+    if (!c) { toast('No card matches that. Pick one from the suggestions.'); return; }
+    const rec = addCard(c); afterAdd(c, rec, 'Added by hand'); ui.manualIn.value = '';
+  };
+  ui.manualIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ui.manualBtn.onclick(); } });
+
+  /* ---- read display ---- */
+  function showRead(card, state, added, code, chips) {
+    ui.readCode.textContent = card ? `${card.c} · ${card.r}` : (code || '');
+    ui.readName.textContent = card ? card.n : (code ? 'Code not in card list' : '');
+    ui.readState.textContent = state || '';
+    ui.read.classList.toggle('added', !!added);
+    ui.read.classList.remove('dup');
+    ui.readChips.innerHTML = chips || '';
+    if (!added) { ui.foilLast.hidden = true; ui.lastBinderWrap.hidden = true; }
+    if (card && DATA && DATA.img && card.m) {
+      const full = DATA.img + card.m;
+      ui.readImg.onerror = () => { ui.readImg.onerror = () => { ui.readImg.hidden = true; }; ui.readImg.src = full; };
+      ui.readImg.src = full + '?w=240'; ui.readImg.alt = card.n; ui.readImg.hidden = false;
+    } else if (!card) { ui.readImg.hidden = true; }
+  }
+  function say(txt) {
+    if (settings.say !== '1' || !window.speechSynthesis) return;
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt); u.rate = 1.15; speechSynthesis.speak(u); } catch (e) { /* no speech */ }
+  }
+  // Everything that happens after a card goes into the list: read panel, value flag, sound, speech, Foil button.
+  function afterAdd(card, rec, state, quiet) {
+    if (!rec) return;
+    const copies = Object.values(tally).filter(x => x.id === rec.id).reduce((a, x) => a + x.normal + x.foil, 0) || 1;
+    const pr = card ? priceOf(card.i) : undefined, flag = +settings.val, rich = flag && pr != null && pr >= flag;
+    const cl = classify(card);
+    const chips = [
+      cl ? `<span class="chip t-${cl.k}">${esc(cl.label)}</span>` : card ? '<span class="chip">Meta: no play-rate data</span>' : '',
+      rec.foil && !(card && card.f === 'b') ? '<span class="chip">Foil</span>' : '',
+      card && card.d ? `<span class="chip">${esc(card.d)}</span>` : '',
+      copies > 1 ? `<span class="chip copy">Copy ${copies}</span>` : '',
+      pr != null ? `<span class="chip${rich ? ' money' : ''}">${money(pr)}${rich ? ' · set it aside' : ''}</span>` : ''
+    ].join('');
+    showRead(card, state, true, card ? '' : rec.id, chips);
+    lastRec = rec; lastCard = card;
+    ui.lastBinderWrap.hidden = false; render();
+    const canFoil = !!card && card.f === 'b';
+    ui.foilLast.hidden = !canFoil;
+    ui.foilLast.setAttribute('aria-pressed', rec.foil);
+    ui.foilLast.querySelector('span').textContent = rec.foil ? 'Foil ✓' : 'Make foil';
+    if (quiet) return;
+    beep(!!card, rich); flash();
+    say((card ? card.n : 'Unknown code') + (rich ? ', worth ' + Math.round(pr) + ' dollars' : ''));
+  }
+  // Foil button in the read panel: switches the copy that was just added between normal and foil.
+  ui.foilLast.onclick = () => {
+    if (!lastRec || !lastCard) return;
+    setFoil(lastRec, !lastRec.foil);
+    afterAdd(lastCard, lastRec, lastRec.foil ? 'Changed to foil' : 'Changed to normal', true);
+  };
+
+  /* ---- geometry ---- */
+  function defaultGeom(vw, vh) {
+    const A = 63 / 88;
+    let gh = 0.86 * vh, gw = gh * A;
+    if (gw > 0.9 * vw) { gw = 0.9 * vw; gh = gw / A; }
+    const gx = (vw - gw) / 2, gy = (vh - gh) / 2;
+    const card = { x: gx / vw, y: gy / vh, w: gw / vw, h: gh / vh };
+    return { card, box: boxFromCard(card) };
+  }
+  function boxFromCard(card) { // bottom-left strip of the card, where set code and number are printed
+    return { x: card.x + card.w * 0.02, y: card.y + card.h * 0.88, w: card.w * 0.56, h: card.h * 0.115 };
+  }
+  function vidRect() { // where the video frame sits inside the stage (object-fit: contain)
+    const v = ui.video, cw = ui.stage.clientWidth, ch = ui.stage.clientHeight;
+    const vw = v.videoWidth || 1, vh = v.videoHeight || 1;
+    const s = Math.min(cw / vw, ch / vh);
+    return { s, ox: (cw - vw * s) / 2, oy: (ch - vh * s) / 2, vw, vh, cw, ch };
+  }
+  function drawOverlay() {
+    const c = ui.overlay, dpr = window.devicePixelRatio || 1, r = vidRect();
+    if (c.width !== Math.round(r.cw * dpr) || c.height !== Math.round(r.ch * dpr)) { c.width = Math.round(r.cw * dpr); c.height = Math.round(r.ch * dpr); }
+    const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, r.cw, r.ch);
+    if (!geom || !running) return;
+    const rect = (q, col, dash) => { g.strokeStyle = col; g.lineWidth = 2; g.setLineDash(dash || []); g.strokeRect(r.ox + q.x * r.vw * r.s, r.oy + q.y * r.vh * r.s, q.w * r.vw * r.s, q.h * r.vh * r.s); };
+    rect(geom.card, 'rgba(255,255,255,.55)', [8, 6]);
+    rect(geom.box, '#4fb6d8');
+    if (drag) rect(drag.q, '#e2b04a');
+  }
+
+  /* ---- drawing the outline / code box ---- */
+  let drawMode = null, drag = null;
+  function startDraw(mode) {
+    if (!running) { toast('Start the camera first'); return; }
+    drawMode = mode;
+    ui.drawtip.style.display = 'block';
+    ui.drawtip.textContent = mode === 'card' ? 'Drag from one corner of the card to the opposite corner.' : 'Drag a box around the set code and number (bottom left of the card, e.g. "OGN 247/298").';
+  }
+  ui.outline.onclick = () => startDraw('card');
+  ui.resetGeom.onclick = () => {
+    const v = ui.video;
+    if (running && v.videoWidth) { geom = defaultGeom(v.videoWidth, v.videoHeight); geom.ar = +(v.videoWidth / v.videoHeight).toFixed(3); }
+    else geom = null; // rebuilt from the default when the camera starts
+    store.set('geom', geom); drawMode = null; drag = null; ui.drawtip.style.display = 'none';
+    resetRead(); toast('Card outline and code box reset');
+  };
+  ui.box.onclick = () => startDraw('box');
+  function toVideo(ev) {
+    const r = vidRect(), b = ui.stage.getBoundingClientRect();
+    const x = (ev.clientX - b.left - r.ox) / (r.vw * r.s), y = (ev.clientY - b.top - r.oy) / (r.vh * r.s);
+    return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
+  }
+  ui.stage.addEventListener('pointerdown', ev => {
+    if (!drawMode) return;
+    const p = toVideo(ev); drag = { p, q: { x: p.x, y: p.y, w: 0, h: 0 } };
+    ui.stage.setPointerCapture(ev.pointerId);
+  });
+  ui.stage.addEventListener('pointermove', ev => {
+    if (!drag) return;
+    const p = toVideo(ev);
+    drag.q = { x: Math.min(p.x, drag.p.x), y: Math.min(p.y, drag.p.y), w: Math.abs(p.x - drag.p.x), h: Math.abs(p.y - drag.p.y) };
+  });
+  ui.stage.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const q = drag.q; drag = null;
+    if (q.w < 0.02 || q.h < 0.01) { toast('Too small, try again'); return; }
+    if (drawMode === 'card') { geom.card = q; geom.box = boxFromCard(q); toast('Card outline saved. Code box moved to its bottom-left corner.'); }
+    else { geom.box = q; toast('Code box saved'); }
+    store.set('geom', geom); drawMode = null; ui.drawtip.style.display = 'none';
+    resetRead();
+  });
+
+  /* ---- OCR ---- */
+  async function initOCR() {
+    const base = new URL('tess/', location.href).href;
+    worker = await Tesseract.createWorker('eng', 1, {
+      workerPath: base + 'worker.min.js', corePath: base, langPath: base.replace(/\/$/, ''),
+      workerBlobURL: false, gzip: true
+    });
+    await worker.setParameters({
+      tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/*a ',
+      tessedit_pageseg_mode: '6',
+      preserve_interword_spaces: '1'
+    });
+    const warm = document.createElement('canvas'); warm.width = 200; warm.height = 60;
+    const wg = warm.getContext('2d'); wg.fillStyle = '#fff'; wg.fillRect(0, 0, 200, 60); wg.fillStyle = '#000'; wg.font = 'bold 28px sans-serif'; wg.fillText('OGN 001/298', 8, 40);
+    await worker.recognize(warm); // first recognize is slow; do it before the first card
+  }
+  const work = document.createElement('canvas');
+  // Crop a region, scale it so the text is a comfortable size, grayscale, stretch contrast,
+  // and invert when the text is light on a dark background.
+  function prep(src, sx, sy, sw, sh, targetW) {
+    const scale = Math.min(4, Math.max(1, (targetW || 1400) / sw));
+    const w = Math.max(1, Math.round(sw * scale)), h = Math.max(1, Math.round(sh * scale));
+    work.width = w + 40; work.height = h + 40;
+    const g = work.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(src, sx, sy, sw, sh, 20, 20, w, h);
+    const im = g.getImageData(20, 20, w, h), d = im.data, n = w * h;
+    const hist = new Uint32Array(256); const gray = new Uint8Array(n);
+    for (let i = 0, j = 0; i < n; i++, j += 4) { const v = (d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114) | 0; gray[i] = v; hist[v]++; }
+    // stretch between the darkest and brightest 0.1% (text is often a tiny share of the box)
+    let lo = 0, hi = 255, acc = 0;
+    for (; lo < 255; lo++) { acc += hist[lo]; if (acc > n * 0.001) break; }
+    acc = 0; for (; hi > 0; hi--) { acc += hist[hi]; if (acc > n * 0.001) break; }
+    let med = 0; acc = 0; for (; med < 255; med++) { acc += hist[med]; if (acc > n / 2) break; }
+    const inv = med < (lo + hi) / 2, span = Math.max(1, hi - lo);
+    for (let i = 0, j = 0; i < n; i++, j += 4) {
+      let v = ((gray[i] - lo) * 255 / span); v = v < 0 ? 0 : v > 255 ? 255 : v; if (inv) v = 255 - v;
+      d[j] = d[j + 1] = d[j + 2] = v; d[j + 3] = 255;
+    }
+    g.fillStyle = '#fff'; g.fillRect(0, 0, work.width, work.height);
+    g.putImageData(im, 20, 20);
+    return work;
+  }
+  async function ocr(canvas, psm) {
+    if (psm) await worker.setParameters({ tessedit_pageseg_mode: psm });
+    const r = await worker.recognize(canvas);
+    if (psm) await worker.setParameters({ tessedit_pageseg_mode: '6' });
+    return r.data.text || '';
+  }
+  function showDebug(canvas, text) {
+    if (settings.dbg !== '1') return;
+    const d = ui.dbgCanvas; d.width = canvas.width; d.height = canvas.height; d.getContext('2d').drawImage(canvas, 0, 0);
+    ui.dbgText.textContent = 'OCR text: ' + JSON.stringify(text.trim());
+  }
+
+  /* ---- live loop ---- */
+  const thumb = document.createElement('canvas'); thumb.width = 24; thumb.height = 32;
+  let prevThumb = null, lastMotion = 0, armed = true, lastAddedId = null, pending = null, lastAddAt = 0;
+  function resetRead() { pending = null; armed = true; lastAddedId = null; }
+  function motionCheck() {
+    const v = ui.video; if (!v.videoWidth || !geom) return 0;
+    const q = geom.card, g = thumb.getContext('2d', { willReadFrequently: true });
+    g.drawImage(v, q.x * v.videoWidth, q.y * v.videoHeight, q.w * v.videoWidth, q.h * v.videoHeight, 0, 0, 24, 32);
+    const d = g.getImageData(0, 0, 24, 32).data, cur = new Uint8Array(24 * 32);
+    for (let i = 0, j = 0; i < cur.length; i++, j += 4) cur[i] = (d[j] + d[j + 1] + d[j + 2]) / 3;
+    let diff = 0;
+    if (prevThumb) { for (let i = 0; i < cur.length; i++) diff += Math.abs(cur[i] - prevThumb[i]); diff /= cur.length; }
+    prevThumb = cur;
+    return diff;
+  }
+  function loop() {
+    if (!running) return;
+    const now = performance.now();
+    const diff = motionCheck();
+    if (diff > +settings.move) {
+      lastMotion = now;
+      if (!armed) { armed = true; pending = null; ui.readState.textContent = 'New card? Waiting for it to settle…'; ui.read.classList.remove('added'); }
+    }
+    drawOverlay();
+    const settled = now - lastMotion > 350;
+    const idleWait = (!armed && lastAddedId) ? 1200 : 0; // same card sitting there: check less often
+    if (settled && !ocrBusy && worker && !drawMode && now - lastOcrAt > idleWait) liveOCR();
+    setTimeout(() => requestAnimationFrame(loop), 60);
+  }
+  async function liveOCR() {
+    const v = ui.video, b = geom.box;
+    ocrBusy = true; lastOcrAt = performance.now();
+    try {
+      const sx = b.x * v.videoWidth, sy = b.y * v.videoHeight, sw = b.w * v.videoWidth, sh = b.h * v.videoHeight;
+      const canvas = prep(v, sx, sy, sw, sh);
+      const text = await ocr(canvas);
+      showDebug(canvas, text);
+      if (performance.now() - lastMotion < 300) return; // card moved during OCR; result may be stale
+      const allowUnk = settings.unk === '1';
+      const hit = RS.parse(IX, text, allowUnk);
+      if (!hit) { if (armed) ui.readState.textContent = 'Looking for the code…'; return; }
+      const id = hit.card ? hit.card.i : hit.unknownId;
+      const need = hit.card ? +settings.need : 3;
+      if (pending && pending.id === id) pending.n++; else pending = { id, n: 1 };
+      const sameStill = !armed && id === lastAddedId;
+      if (sameStill) { pending = null; return; }
+      if (pending.n < need) { showRead(hit.card, `Reading… ${pending.n}/${need}`, false, hit.unknownCode); return; }
+      pending = null;
+      armed = false; lastAddAt = performance.now();
+      if (id === lastAddedId) { // same card as the one just added: a back-to-back repeat is never counted
+        showRead(hit.card, 'Same as the last card, so it was not added. Tap +1 again if it really is another copy.', false, hit.unknownCode);
+        ui.read.classList.add('dup'); beep(false);
+        return;
+      }
+      lastAddedId = id;
+      const rec = addCard(hit.card, { unknownId: hit.unknownId, unknownCode: hit.unknownCode, set: hit.set });
+      afterAdd(hit.card, rec, hit.card ? 'Added. Drop the next card.' : 'Added a code that is not in the card list. Check it.');
+    } catch (e) {
+      console.error(e); ui.readState.textContent = 'OCR error: ' + (e && e.message || e);
+    } finally { ocrBusy = false; }
+  }
+
+  /* ---- camera ---- */
+  async function listCams() {
+    try {
+      const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+      ui.camSel.innerHTML = '<option value="">Back camera (default)</option>' + devs.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Camera ' + (i + 1))}</option>`).join('');
+      ui.camSel.value = devs.some(d => d.deviceId === settings.cam) ? settings.cam : '';
+    } catch (e) { /* ignore */ }
+  }
+  function setStart(label, icon) { ui.start.innerHTML = `<svg class="ic"><use href="#i-${icon}"/></svg><span>${label}</span>`; }
+  let wakeLock = null;
+  async function startCam() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus('No camera here', 'err');
+      ui.hint.innerHTML = 'This page can\'t use the camera here. Open it from its <b>https://</b> address in Safari, or use <b>Photos</b>.';
+      return;
+    }
+    stopCam();
+    const N = settings.res === '2160' ? 3840 : 1920;
+    const res = { width: { ideal: N }, height: { ideal: N } }; // square ideal: let the phone pick its native shape, no cropping
+    const video = settings.cam ? Object.assign({ deviceId: { exact: settings.cam } }, res) : Object.assign({ facingMode: { ideal: 'environment' } }, res);
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+    } catch (e) {
+      setStatus('Camera blocked', 'err');
+      ui.hint.innerHTML = 'Camera access was refused (' + esc(e.name || 'error') + '). In Safari, tap <b>aA</b> → Website Settings → Camera → Allow, then try again. You can still use <b>Photos</b>.';
+      return;
+    }
+    ui.video.srcObject = stream;
+    try { await ui.video.play(); } catch (e) { /* autoplay */ }
+    await new Promise(r => { if (ui.video.videoWidth) r(); else ui.video.onloadedmetadata = () => r(); });
+    const ar = +(ui.video.videoWidth / ui.video.videoHeight).toFixed(3);
+    if (!geom || geom.ar !== ar) { geom = defaultGeom(ui.video.videoWidth, ui.video.videoHeight); geom.ar = ar; store.set('geom', geom); }
+    ui.hint.style.display = 'none';
+    running = true; resetRead(); prevThumb = null;
+    setStart('Pause', 'pause'); ui.start.classList.remove('primary');
+    setStatus(`Scanning · ${ui.video.videoWidth}×${ui.video.videoHeight}`, 'on');
+    showRead(null, 'Line the card up with the dashed outline. The blue box should sit over the code.', false);
+    ui.readCode.textContent = 'Ready';
+    try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
+    listCams();
+    loop();
+  }
+  function stopCam() {
+    running = false;
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    try { if (wakeLock) wakeLock.release(); } catch (e) { /* ignore */ }
+    wakeLock = null;
+  }
+  ui.start.onclick = () => {
+    if (settings.say === '1' && window.speechSynthesis) { try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch (e) { /* ignore */ } }
+    if (actx && actx.state === 'suspended') actx.resume();
+    if (!actx && settings.snd === '1') { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* ignore */ } }
+    if (running) { stopCam(); setStart('Resume camera', 'camera'); ui.start.classList.add('primary'); setStatus('Paused'); drawOverlay(); }
+    else startCam();
+  };
+  document.addEventListener('visibilitychange', () => { if (document.hidden && running) { stopCam(); setStart('Resume camera', 'camera'); ui.start.classList.add('primary'); setStatus('Paused'); } });
+
+  ui.foil.onclick = () => { foilBatch = !foilBatch; ui.foil.setAttribute('aria-pressed', foilBatch); toast(foilBatch ? 'Commons and uncommons now count as foil' : 'Commons and uncommons now count as normal'); };
+  ui.undo.onclick = undo;
+  ui.again.onclick = () => {
+    const last = log[log.length - 1]; if (!last) return;
+    const card = IX.byId.get(last.id);
+    if (card) { const rec = addCard(card, { foil: last.foil, binder: last.binder }); afterAdd(card, rec, 'Added another copy', true); }
+    else { const e = tally[last.key]; if (e) { e[last.foil ? 'foil' : 'normal']++; log.push(Object.assign({}, last)); save(); render(); } }
+  };
+
+  /* ---- settings ---- */
+  const bind = (el, key, onchange) => { el.value = settings[key]; el.onchange = () => { settings[key] = el.value; store.set('settings', settings); if (onchange) onchange(); }; };
+  bind(ui.camSel, 'cam', () => { if (running) startCam(); });
+  bind(ui.resSel, 'res', () => { if (running) startCam(); });
+  bind(ui.needSel, 'need'); bind(ui.moveSel, 'move'); bind(ui.unkSel, 'unk'); bind(ui.sndSel, 'snd');
+  bind(ui.valSel, 'val', () => { render(); usageNote(); });
+  bind(ui.junkSel, 'junk', () => { render(); usageNote(); }); bind(ui.metaSel, 'meta', () => { render(); usageNote(); });
+  bind(ui.sayName, 'say', () => { if (settings.say === '1') say('Card names on'); });
+  bind(ui.dbgSel, 'dbg', () => { ui.debug.style.display = settings.dbg === '1' ? 'block' : 'none'; });
+  ui.debug.style.display = settings.dbg === '1' ? 'block' : 'none';
+
+  /* ---- photos ---- */
+  ui.photoIn.onchange = async () => {
+    const files = [...ui.photoIn.files]; ui.photoIn.value = '';
+    if (!files.length) return;
+    if (!worker) { toast('Still loading the reader, try again in a moment'); return; }
+    const wasRunning = running; if (running) { stopCam(); }
+    ui.photoLog.innerHTML = `<div>Reading ${files.length} photo${files.length > 1 ? 's' : ''}…</div>`;
+    const lines = [];
+    let ok = 0;
+    for (const f of files) {
+      let bmp;
+      try { bmp = await createImageBitmap(f, { imageOrientation: 'from-image' }); }
+      catch (e) { try { bmp = await createImageBitmap(f); } catch (e2) { lines.push(`<div>${esc(f.name)}: can't open this image</div>`); continue; } }
+      const W = bmp.width, H = bmp.height;
+      const tries = [];
+      if (geom) tries.push([geom.box.x * W, geom.box.y * H, geom.box.w * W, geom.box.h * H, 0]);
+      tries.push([0, H * 0.82, W * 0.62, H * 0.18, 0]);           // card filling the photo
+      tries.push([0, H * 0.55, W * 0.7, H * 0.45, '11']);          // card smaller in the photo
+      let hit = null, text = '';
+      for (const [x, y, w, h, psm] of tries) {
+        const c = prep(bmp, x, y, w, h, psm ? 2200 : 1400);
+        text = await ocr(c, psm || undefined);
+        showDebug(c, text);
+        hit = RS.parse(IX, text, settings.unk === '1');
+        if (hit) break;
+      }
+      if (bmp.close) bmp.close();
+      if (hit) { const rec = addCard(hit.card, { unknownId: hit.unknownId, unknownCode: hit.unknownCode, set: hit.set }); afterAdd(hit.card, rec, 'Added from a photo', true); ok++; lines.push(`<div>${esc(f.name)}: <b>${esc(hit.card ? hit.card.n : hit.unknownId)}</b> (${esc(hit.card ? hit.card.c : hit.unknownCode)})</div>`); }
+      else lines.push(`<div>${esc(f.name)}: no code found. Add it by hand.</div>`);
+      ui.photoLog.innerHTML = `<div>Read ${lines.length} of ${files.length}…</div>` + lines.join('');
+    }
+    ui.photoLog.innerHTML = `<div>Done: found ${ok} of ${files.length}.</div>` + lines.join('');
+    if (ok) beep(true);
+    if (wasRunning) startCam();
+  };
+
+  /* ---- boot ---- */
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* optional */ }
+  (async () => {
+    render();
+    try {
+      DATA = await (await fetch('cards.json')).json();
+      IX = RS.makeIndex(DATA);
+      byName = new Map(); for (const c of DATA.cards) { const k = normName(c.n); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(c); }
+      usageNote(); fetchUsage();
+      ui.cardList.innerHTML = DATA.cards.map(c => `<option value="${esc(c.c + ' · ' + c.n)}"></option>`).join('');
+      ui.dataNote.textContent = `Card list: ${DATA.cards.length} printings from ${DATA.sets.map(s => s.name).join(', ')} (${DATA.source}, ${DATA.fetched}). Promo cards are not in it; add those by hand.`;
+      render();
+    } catch (e) { setStatus('Card list failed to load', 'err'); return; }
+    try {
+      setStatus('Loading reader…');
+      await initOCR();
+      setStatus('Ready');
+      ui.start.disabled = false;
+    } catch (e) {
+      console.error(e); setStatus('Reader failed to load', 'err');
+      ui.hint.textContent = 'The text reader could not load: ' + (e && e.message || e);
+    }
+    window.addEventListener('resize', drawOverlay);
+  })();
+  (async () => { // prices: TCGplayer market prices, refreshed daily in a public file
+    let d = null;
+    try { const r = await fetch(PRICE_URL, { cache: 'no-cache' }); if (r.ok) { d = await r.json(); store.set('prices', { updated: d.updated, prices: d.prices }); } } catch (e) { /* offline */ }
+    if (!d) d = store.get('prices', null);
+    if (d && d.prices) {
+      PRICES = d.prices; priceDate = d.updated || '';
+      ui.priceNote.textContent = `Prices: TCGplayer market prices from ${priceDate}, via github.com/rleutz/riftbound-prices. One price per card, so foil commons may be worth more than shown.`;
+    } else ui.priceNote.textContent = 'Prices: could not load (no connection). Scanning still works.';
+    render();
+  })();
+
+  window.__rs = { prep, ocr, settings, get prices() { return PRICES; }, get worker() { return worker; }, get tally() { return tally; }, get log() { return log; }, csv, textList, RS, get IX() { return IX; }, get geom() { return geom; }, set geom(g) { geom = g; } };
+}
