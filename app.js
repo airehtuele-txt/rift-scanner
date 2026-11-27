@@ -85,7 +85,7 @@ if (typeof document !== 'undefined') {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
   };
-  const APP_VERSION = '1.5';
+  const APP_VERSION = '1.7';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
@@ -392,14 +392,21 @@ if (typeof document !== 'undefined') {
     const prev = [];
     for (let i = log.length - 2; i >= 0 && prev.length < 3; i--) prev.push(log[i]);
     const star = '<svg class="ic"><use href="#i-foil"/></svg>';
-    ui.stack.innerHTML = prev.slice().reverse().map((r, j, a) => {
+    const html = prev.slice().reverse().map((r, j, a) => {
       const depth = a.length - j; // 1 = right behind the panel
       const c = IX && IX.byId.get(r.id), e = tally[r.key];
       return `<div class="s d${depth}"><span class="nm">${esc(recName(r))}</span>${r.foil ? star : ''}<small>${esc(c ? c.c : ((e && e.code) || r.id))}</small></div>`;
     }).join('');
+    const animate = stackAnim; stackAnim = false;
+    if (html === ui.stack.dataset.html) return; // nothing changed: leave it alone (no re-animation)
+    ui.stack.dataset.html = html;
+    ui.stack.classList.remove('anim');
+    ui.stack.innerHTML = html;
     ui.stack.hidden = !prev.length;
-    if (stackAnim && prev.length) { ui.stack.classList.remove('anim'); void ui.stack.offsetWidth; ui.stack.classList.add('anim'); }
-    stackAnim = false;
+    if (animate && prev.length) {
+      void ui.stack.offsetWidth; ui.stack.classList.add('anim');
+      clearTimeout(renderStack.t); renderStack.t = setTimeout(() => ui.stack.classList.remove('anim'), 450);
+    }
   }
   function setNextFoil(on) {
     nextFoil = on;
@@ -632,17 +639,19 @@ if (typeof document !== 'undefined') {
   // Everything that happens after a card goes into the list: read panel, value flag, sound, speech, Foil button.
   function afterAdd(card, rec, state, quiet) {
     if (!rec) return;
-    const copies = Object.values(tally).filter(x => x.id === rec.id).reduce((a, x) => a + x.normal + x.foil, 0) || 1;
+    const rows = Object.values(tally).filter(x => x.id === rec.id);
+    const haveN = rows.reduce((a, x) => a + x.normal, 0), haveF = rows.reduce((a, x) => a + x.foil, 0);
+    const STAR = '<svg class="ic"><use href="#i-foil"/></svg>';
+    const have = [haveN ? `${haveN} normal` : '', haveF ? `${STAR}${haveF} foil` : ''].filter(Boolean).join(' · ');
     const pr = card ? priceOf(card.i) : undefined, flag = +settings.val, rich = flag && pr != null && pr >= flag;
     const cl = classify(card);
     const chips = [
       cl ? `<span class="chip t-${cl.k}">${esc(cl.label)}</span>` : card ? '<span class="chip">Meta: no play-rate data</span>' : '',
-      rec.foil && !(card && card.f === 'b') ? '<span class="chip">Foil</span>' : '',
-      card && card.d ? `<span class="chip">${esc(card.d)}</span>` : '',
-      copies > 1 ? `<span class="chip copy">Copy ${copies}</span>` : '',
+      have ? `<span class="chip have">Have ${have}</span>` : '',
       pr != null ? `<span class="chip${rich ? ' money' : ''}">${money(pr)}${rich ? ' · set it aside' : ''}</span>` : ''
     ].join('');
     showRead(card, state, true, card ? '' : rec.id, chips);
+    if (rec.foil) ui.readName.insertAdjacentHTML('beforeend', `<span class="nameStar" aria-label="foil">${STAR}</span>`);
     lastRec = rec; lastCard = card; lastState = state;
     ui.lastBinderWrap.hidden = false; render();
     const canFoil = !!card && card.f === 'b';
@@ -808,7 +817,7 @@ if (typeof document !== 'undefined') {
     const diff = motionCheck();
     if (diff > +settings.move) {
       lastMotion = now;
-      if (!armed) { armed = true; pending = null; ui.readState.textContent = 'New card? Waiting for it to settle…'; ui.read.classList.remove('added'); }
+      if (!armed) { armed = true; pending = null; ui.readState.textContent = 'New card? Waiting for it to settle…'; }
     }
     drawOverlay();
     const settled = now - lastMotion > 350;
@@ -833,7 +842,7 @@ if (typeof document !== 'undefined') {
       if (pending && pending.id === id) pending.n++; else pending = { id, n: 1 };
       const sameStill = !armed && id === heldId;
       if (sameStill) { pending = null; return; }
-      if (pending.n < need) { if (id !== lastAddedId) showRead(hit.card, `Reading… ${pending.n}/${need}`, false, hit.unknownCode); return; }
+      if (pending.n < need) { if (id !== lastAddedId) ui.readState.textContent = `Reading ${hit.card ? hit.card.n : hit.unknownCode}… ${pending.n}/${need}`; return; }
       pending = null;
       armed = false; lastAddAt = performance.now(); heldId = id;
       if (id === lastAddedId) { // same card as the one just added: a back-to-back repeat is never counted.
@@ -884,8 +893,9 @@ if (typeof document !== 'undefined') {
     running = true; resetRead(); prevThumb = null;
     setStart('Pause', 'pause');
     setStatus(`Scanning · ${ui.video.videoWidth}×${ui.video.videoHeight}`, 'on');
-    showRead(null, 'Line the card up with the dashed outline. The blue box should sit over the code.', false);
-    ui.readCode.textContent = 'Ready';
+    const tip = 'Line the card up with the dashed outline. The blue box should sit over the code.';
+    if (lastRec) ui.readState.textContent = tip; // keep showing the last card
+    else { showRead(null, tip, false); ui.readCode.textContent = 'Ready'; }
     try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
     listCams();
     loop();

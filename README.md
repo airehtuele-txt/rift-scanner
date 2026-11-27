@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.5 (shown next to the title in the app).
+Version 1.7 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -113,10 +113,11 @@ The outline and box are saved on the phone. **Reset** puts both back to the defa
   per card, so a foil common may be worth more than shown. If it can't load, scanning
   still works.
 - The read panel shows the card's picture (from Riot's card gallery) so you can check the
-  read at a glance. It also shows the card's domain, to help you sort piles, and which copy
-  this is. **Say the card name** reads each one out loud.
+  read at a glance. A ✦ next to the name means this copy went in as foil (foil-only cards
+  included). **Have** shows how many of this card are in your list across all binders, split into
+  normal and ✦ foil. **Say the card name** reads each one out loud.
 - **Undo** removes the last card added, and **Redo** puts it back. Each button shows which card it will
-  act on. After either one, the card panel switches to whatever is now the last card, with its Copy
+  act on. After either one, the card panel switches to whatever is now the last card, with its Have
   count updated, so **Make foil** and the binder picker apply to that card. Undoing a card while it's
   still under the camera won't make the scanner add it again; move it or swap cards first. Adding
   anything new clears Redo. **+1 again** adds another copy of the last card.
