@@ -85,6 +85,7 @@ if (typeof document !== 'undefined') {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
   };
+  const APP_VERSION = '1.1';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
@@ -351,8 +352,12 @@ if (typeof document !== 'undefined') {
       if (cl && cl.junk) nJunk += e.normal + e.foil; else nKeep += e.normal + e.foil;
       if ((filter === 'junk' && !(cl && cl.junk)) || (filter === 'keep' && cl && cl.junk)) return '';
       const meta = `${cl ? `<span class="tag t-${cl.k}">${esc(cl.label)}</span> · ` : ''}${esc(e.code)}${card ? ' · ' + esc(card.r) : ''}${pr != null ? ` · <span class="price${flag && pr >= flag ? ' money' : ''}">${money(pr)}</span>` : ''}${e.unknown ? ' · <span class="warn">not in card list</span>' : ''}`;
-      const nCtl = fo === 'f' ? '' : `<div class="cnt"><button data-a="n-" data-k="${esc(k)}" aria-label="One less normal">−</button><span>${e.normal}<small>normal</small></span><button data-a="n+" data-k="${esc(k)}" aria-label="One more normal">+</button></div>`;
-      const fCtl = fo === 'n' ? '' : `<div class="cnt"><button data-a="f-" data-k="${esc(k)}" aria-label="One less foil">−</button><span>${e.foil}<small>foil</small></span><button data-a="f+" data-k="${esc(k)}" aria-label="One more foil">+</button></div>`;
+      // Compact counters: a pill for each kind the row has; a small add button for the other kind when the card comes both ways.
+      const star = '<svg class="ic"><use href="#i-foil"/></svg>';
+      const pill = (kk, n, foilKind) => `<div class="cnt${foilKind ? ' f' : ''}"><button data-a="${kk}-" data-k="${esc(k)}" aria-label="One less ${foilKind ? 'foil' : 'normal'}">−</button><span aria-label="${n} ${foilKind ? 'foil' : 'normal'}">${foilKind ? star : ''}${n}</span><button data-a="${kk}+" data-k="${esc(k)}" aria-label="One more ${foilKind ? 'foil' : 'normal'}">+</button></div>`;
+      const addBtn = (kk, foilKind) => `<button class="cntAdd${foilKind ? ' f' : ''}" data-a="${kk}+" data-k="${esc(k)}" aria-label="Add a ${foilKind ? 'foil' : 'normal'} copy">+${foilKind ? star : 'N'}</button>`;
+      const nCtl = fo === 'f' ? '' : (e.normal || fo === 'n' || !e.foil) ? pill('n', e.normal, false) : addBtn('n', false);
+      const fCtl = fo === 'n' ? '' : (e.foil || fo === 'f') ? pill('f', e.foil, true) : addBtn('f', true);
       const bSel = `<select class="rowBinder" data-k="${esc(k)}" aria-label="Binder for ${esc(e.name || e.id)}">${opts(e.binder)}</select>`;
       return `<li><div class="cname">${esc(e.name || e.id)}</div><div class="counts">${nCtl}${fCtl}</div><div class="cmeta">${meta}</div><div class="cbind">${bSel}</div></li>`;
     }).join('');
@@ -969,6 +974,7 @@ if (typeof document !== 'undefined') {
     } else ui.priceNote.textContent = 'Prices: could not load (no connection). Scanning still works.';
     render();
   })();
+  const verEl = document.getElementById('appVer'); if (verEl) verEl.textContent = 'v' + APP_VERSION;
 
   window.__rs = { prep, ocr, settings, get prices() { return PRICES; }, get worker() { return worker; }, get tally() { return tally; }, get log() { return log; }, csv, textList, RS, get IX() { return IX; }, get geom() { return geom; }, set geom(g) { geom = g; } };
 }

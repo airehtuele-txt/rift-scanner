@@ -27,6 +27,7 @@ html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-s
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow-x:clip}
 header{display:flex;align-items:center;gap:10px;padding:10px 14px 8px}
 h1{font-size:20px;margin:0;font-weight:750;letter-spacing:-.01em}
+h1 .ver{font-size:11px;font-weight:500;color:var(--mute);margin-left:6px;letter-spacing:0;vertical-align:2px}
 h1 i{display:inline-block;width:12px;height:16px;border-radius:2px;background:var(--acc);margin-right:8px;vertical-align:-1px}
 .pill{margin-left:auto;font-size:13px;padding:5px 11px;border-radius:99px;background:var(--panel);border:1px solid var(--line);color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%}
 .pill.on{color:var(--ok)}.pill.err{color:var(--bad)}
@@ -111,11 +112,14 @@ ul.cards li:first-child{border-top:0;padding-top:2px}
 .cmeta .warn{color:var(--bad)}
 .price{font-variant-numeric:tabular-nums}
 .price.money{color:var(--acc);font-weight:700}
-.counts{display:flex;gap:8px;align-items:center;grid-row:span 2}
-.cnt{display:flex;align-items:center;gap:2px;font-variant-numeric:tabular-nums;background:var(--panel2);border-radius:12px;padding:2px}
-.cnt span{min-width:2.4em;text-align:center;font-weight:700;line-height:1.1}
-.cnt small{display:block;font-size:10px;color:var(--mute);text-align:center;font-weight:500}
-.cnt button{min-height:36px;min-width:34px;padding:0;border-radius:10px;font-size:18px;border:0;background:transparent}
+.counts{display:flex;gap:6px;align-items:center;grid-row:span 2}
+.cnt{display:flex;align-items:center;font-variant-numeric:tabular-nums;background:var(--panel2);border-radius:10px;padding:1px;border:1px solid transparent}
+.cnt.f{border-color:rgba(227,177,74,.45)}
+.cnt span{display:flex;align-items:center;justify-content:center;gap:2px;min-width:1.6em;font-weight:700;font-size:15px}
+.cnt span .ic,.cntAdd .ic{width:13px;height:13px;color:var(--acc)}
+.cnt button{min-height:32px;min-width:28px;padding:0;border-radius:8px;font-size:17px;border:0;background:transparent}
+.cntAdd{min-height:32px;min-width:34px;padding:0 6px;border-radius:10px;font-size:13px;font-weight:600;color:var(--mute);display:flex;align-items:center;gap:1px}
+.cntAdd.f{border-color:rgba(227,177,74,.35)}
 .empty{color:var(--mute);font-size:14px;padding:6px 0}
 .ic.flip{transform:scaleX(-1)}
 .logCount{font-weight:400;color:var(--mute);font-size:13px;margin-left:6px}
@@ -205,7 +209,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   </defs>
 </svg>
 <header>
-  <h1><i></i>Rift Scanner</h1>
+  <h1><i></i>Rift Scanner<small class="ver" id="appVer"></small></h1>
   <span class="pill" id="status">Loading…</span>
 </header>
 <main>
@@ -333,6 +337,6 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=1.1"></script>
 </body>
 </html>

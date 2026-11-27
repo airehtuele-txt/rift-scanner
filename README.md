@@ -1,5 +1,7 @@
 # Rift Scanner
 
+Version 1.1 (shown next to the title in the app).
+
 A web page for your iPhone that reads the set code and collector number in the
 bottom-left corner of Riftbound cards (for example `OGN 247/298`), looks each one
 up in the card list, keeps a running tally, and exports a CSV that riftbound.gg's
@@ -112,7 +114,9 @@ The outline and box are saved on the phone. **Reset** puts both back to the defa
 - **Scan log** (below the buttons) lists every copy you add in order, newest first, with its number,
   set code, foil, binder, and time. Undone copies stay in the log, greyed out and crossed off, until you
   add something new. It shows the last 60; the full list is in the Session section.
-- Each row in the list has − and + buttons for normal and foil counts.
+- Each row in the list has a compact counter: **− 2 +** for normal copies, and a gold-edged one with a
+  ✦ for foil copies. Commons and uncommons, which come both ways, show a small **+✦** (or **+N**) button
+  for the kind they don't have yet. Tap it to add that kind and its full counter appears.
 - **Add by hand:** type a code or name and pick from the suggestions. Use this for promo
   cards, which aren't in the card list.
 - **Photos:** pick photos from your library instead of using the live camera.
