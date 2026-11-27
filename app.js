@@ -85,10 +85,10 @@ if (typeof document !== 'undefined') {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
   };
-  const APP_VERSION = '1.10';
+  const APP_VERSION = '1.11';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
-    drawtip: $('#drawtip'), quickWrap: $('#quickWrap'), qSet: $('#qSet'), qNum: $('#qNum'), qClear: $('#qClear'), qHits: $('#qHits'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
+    drawtip: $('#drawtip'), quickWrap: $('#quickWrap'), qOpen: $('#qOpen'), pad: $('#pad'), padBack: $('#padBack'), padZoom: $('#padZoom'), padClose: $('#padClose'), qSets: $('#qSets'), qSetShow: $('#qSetShow'), qNumShow: $('#qNumShow'), qHint: $('#qHint'), keys: $('#keys'), qHits: $('#qHits'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
     start: $('#startBtn'), foil: $('#foilBtn'), undo: $('#undoBtn'), redo: $('#redoBtn'), nextFoil: $('#nextFoilBtn'), stack: $('#stack'), redoName: $('#redoName'), scanLog: $('#scanLog'), logEmpty: $('#logEmpty'), logCount: $('#logCount'), again: $('#addAgainBtn'), outline: $('#outlineBtn'), box: $('#boxBtn'),
     photoIn: $('#photoIn'), photoLog: $('#photoLog'), camSel: $('#camSel'), resSel: $('#resSel'), needSel: $('#needSel'), moveSel: $('#moveSel'),
     unkSel: $('#unkSel'), sndSel: $('#sndSel'), dbgSel: $('#dbgSel'), debug: $('#debug'), dbgCanvas: $('#dbgCanvas'), dbgText: $('#dbgText'),
@@ -632,38 +632,71 @@ if (typeof document !== 'undefined') {
     return out.sort((a, b) => rank(a) - rank(b));
   }
   const qLabel = x => [x.pre === 'R' ? 'rune' : x.pre === 'SP' ? 'special' : x.pre === 'T' ? 'token' : '', x.suf === 'a' ? 'alt art' : x.suf ? 'signature' : ''].filter(Boolean).join(' · ');
+  // Keypad (not the phone keyboard): no autofill bar, no page jump, and an 'a' key for alt arts.
+  let qSet = 'RAD', qTyped = '', padRaf = 0;
   function qAdd(c) {
     const rec = addCard(c); afterAdd(c, rec, 'Added by number'); markHandled(c.i);
-    ui.qNum.value = ''; qRender();
+    closePad();
   }
   function qRender(auto) {
-    const typed = ui.qNum.value.replace(/\D/g, '');
-    if (typed !== ui.qNum.value) ui.qNum.value = typed;
-    ui.qClear.hidden = !typed;
-    if (!typed) { ui.qHits.hidden = true; ui.qHits.innerHTML = ''; return; }
-    const set = ui.qSet.value, hits = qMatches(set, typed);
-    // Typing all three digits as printed (e.g. 011) adds the card straight away when only one card has that number.
-    const exact = typed.length >= 3 ? hits.filter(x => !x.pre && x.dig === typed.padStart(3, '0')) : [];
-    if (auto && exact.length === 1 && !hits.some(x => x !== exact[0] && x.dig === exact[0].dig)) { qAdd(exact[0].c); return; }
-    ui.qHits.hidden = false;
+    ui.qSetShow.textContent = qSet;
+    ui.qNumShow.textContent = qTyped;
+    ui.qHint.textContent = qTyped ? '' : 'type the number on the card';
+    [...ui.qSets.children].forEach(b => b.setAttribute('aria-pressed', b.dataset.s === qSet));
+    if (!qTyped) { ui.qHits.innerHTML = ''; return; }
+    const alt = qTyped.endsWith('a'), digits = qTyped.replace(/a$/, '');
+    let hits = qMatches(qSet, digits);
+    if (alt) hits = hits.filter(x => x.suf === 'a');
+    // Three digits typed: add straight away only when exactly one card has that number and it has no alt-art or signature version.
+    if (auto && digits.length >= 3) {
+      const same = hits.filter(x => !x.pre && x.dig === digits.padStart(3, '0'));
+      if (same.length === 1) { qAdd(same[0].c); return; }
+    }
     ui.qHits.innerHTML = hits.length
-      ? hits.slice(0, 12).map((x, k) => `<button data-q="${esc(x.c.i)}"><b>${esc(x.pre + x.dig + (x.suf === 'a' ? 'a' : x.suf ? '★' : ''))}</b>${esc(x.c.n)}${qLabel(x) ? ` <small>${qLabel(x)}</small>` : ''}</button>`).join('')
-      : `<div class="none">No ${esc(set)} card numbered ${esc(typed)}.</div>`;
+      ? hits.slice(0, 12).map(x => `<button data-q="${esc(x.c.i)}"><b>${esc(x.pre + x.dig + (x.suf === 'a' ? 'a' : x.suf ? '★' : ''))}</b>${esc(x.c.n)}${qLabel(x) ? ` <small>${qLabel(x)}</small>` : ''}</button>`).join('')
+      : `<div class="none">No ${esc(qSet)} card numbered ${esc(qTyped)}.</div>`;
   }
-  ui.qNum.addEventListener('input', () => qRender(true));
-  ui.qNum.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const b = ui.qHits.querySelector('button[data-q]'); if (b) b.click(); } });
-  ui.qHits.addEventListener('click', e => { const b = e.target.closest('button[data-q]'); if (b) { qAdd(IX.byId.get(b.dataset.q)); ui.qNum.focus(); } });
-  ui.qClear.onclick = () => { ui.qNum.value = ''; qRender(); ui.qNum.focus(); };
-  ui.qSet.onchange = () => { qSetPicked = Date.now(); qRender(true); };
+  ui.keys.addEventListener('click', e => {
+    const b = e.target.closest('button[data-k]'); if (!b) return;
+    const k = b.dataset.k;
+    if (k === 'del') qTyped = qTyped.slice(0, -1);
+    else if (k === 'a') { if (/^\d+$/.test(qTyped)) qTyped += 'a'; }
+    else if (!qTyped.endsWith('a') && qTyped.length < 4) qTyped += k;
+    qRender(k !== 'del');
+  });
+  ui.qHits.addEventListener('click', e => { const b = e.target.closest('button[data-q]'); if (b) qAdd(IX.byId.get(b.dataset.q)); });
+  ui.qSets.addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; qSet = b.dataset.s; qSetPicked = Date.now(); qRender(true); });
   let qSetPicked = 0;
+  // Live, magnified view of the blue code box above the keys, so you can read the number off the card.
+  function padZoomFrame() {
+    if (ui.pad.hidden) return;
+    const v = ui.video, c = ui.padZoom;
+    if (running && v.videoWidth && geom) {
+      const b = geom.box, mx = b.w * 0.08, my = b.h * 0.25;
+      const sx = Math.max(0, (b.x - mx) * v.videoWidth), sy = Math.max(0, (b.y - my) * v.videoHeight);
+      const sw = Math.min(v.videoWidth - sx, (b.w + 2 * mx) * v.videoWidth), sh = Math.min(v.videoHeight - sy, (b.h + 2 * my) * v.videoHeight);
+      const W = Math.min(1100, Math.round(sw * 2)), H = Math.round(W * sh / sw);
+      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+      c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, W, H);
+      c.hidden = false;
+    } else c.hidden = true;
+    padRaf = requestAnimationFrame(padZoomFrame);
+  }
+  function openPad() {
+    qTyped = ''; ui.pad.hidden = false; ui.padBack.hidden = false; qRender(); padZoomFrame();
+  }
+  function closePad() { ui.pad.hidden = true; ui.padBack.hidden = true; cancelAnimationFrame(padRaf); qTyped = ''; }
+  ui.qOpen.onclick = openPad;
+  ui.padClose.onclick = closePad;
+  ui.padBack.onclick = closePad;
   function qFillSets() {
     const order = SET_ORDER.slice().reverse(); // newest first
-    ui.qSet.innerHTML = order.map(c => `<option value="${c}">${c}</option>`).join('');
+    ui.qSets.innerHTML = order.map(c => `<button data-s="${c}">${c}</button>`).join('');
     const last = log[log.length - 1], lc = last && IX && IX.byId.get(last.id);
-    ui.qSet.value = lc ? lc.s : order[0];
+    qSet = lc ? lc.s : order[0];
   }
-  // The set follows whatever you're scanning, unless you're in the middle of typing.
-  function qFollow(card) { if (card && card.s && !ui.qNum.value && Date.now() - qSetPicked > 20000 && [...ui.qSet.options].some(o => o.value === card.s)) ui.qSet.value = card.s; }
+  // The set follows whatever you're scanning, unless you picked one yourself in the last 20 seconds.
+  function qFollow(card) { if (card && card.s && ui.pad.hidden && Date.now() - qSetPicked > 20000 && SET_ORDER.includes(card.s)) qSet = card.s; }
   ui.manualIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ui.manualBtn.onclick(); } });
 
   /* ---- read display ---- */
@@ -673,8 +706,7 @@ if (typeof document !== 'undefined') {
     ui.readState.textContent = state || '';
     ui.read.classList.toggle('added', !!added);
     ui.read.classList.remove('dup');
-    ui.readChips.innerHTML = chips || '';
-    if (!added) { ui.foilLast.hidden = true; ui.lastBinderWrap.hidden = true; }
+    ui.readChips.innerHTML = chips || '<span></span><span></span><span></span>';
     if (card && DATA && DATA.img && card.m) {
       const full = DATA.img + card.m;
       ui.readImg.onerror = () => { ui.readImg.onerror = () => { ui.readImg.hidden = true; }; ui.readImg.src = full; };
@@ -691,22 +723,22 @@ if (typeof document !== 'undefined') {
     const rows = Object.values(tally).filter(x => x.id === rec.id);
     const haveN = rows.reduce((a, x) => a + x.normal, 0), haveF = rows.reduce((a, x) => a + x.foil, 0);
     const STAR = '<svg class="ic"><use href="#i-foil"/></svg>';
-    const have = [haveN ? `${haveN} normal` : '', haveF ? `${STAR}${haveF} foil` : ''].filter(Boolean).join(' · ');
+    const have = haveN && haveF ? `${haveN} · ${STAR}${haveF}` : haveF ? `${STAR}${haveF} foil` : haveN ? `${haveN} normal` : '';
     const pr = card ? priceOf(card.i) : undefined, flag = +settings.val, rich = flag && pr != null && pr >= flag;
     const cl = classify(card);
     const chips = [
-      cl ? `<span class="chip t-${cl.k}">${esc(cl.label)}</span>` : card ? '<span class="chip">Meta: no play-rate data</span>' : '',
-      have ? `<span class="chip have">Have ${have}</span>` : '',
-      pr != null ? `<span class="chip${rich ? ' money' : ''}">${money(pr)}${rich ? ' · set it aside' : ''}</span>` : ''
+      cl ? `<span class="t-${cl.k}">${esc(cl.label)}</span>` : `<span class="t-none">${card ? 'No play data' : ''}</span>`,
+      `<span>${have ? 'Have ' + have : ''}</span>`,
+      `<span${rich ? ' class="money"' : ''}>${pr != null ? money(pr) + (rich ? ' ★' : '') : ''}</span>`
     ].join('');
     showRead(card, state, true, card ? '' : rec.id, chips);
     if (rec.foil) ui.readName.insertAdjacentHTML('beforeend', `<span class="nameStar" aria-label="foil">${STAR}</span>`);
     lastRec = rec; lastCard = card; lastState = state; qFollow(card);
-    ui.lastBinderWrap.hidden = false; render();
+    render();
     const canFoil = !!card && card.f === 'b';
-    ui.foilLast.hidden = !canFoil;
-    ui.foilLast.setAttribute('aria-pressed', rec.foil);
-    ui.foilLast.querySelector('span').textContent = rec.foil ? 'Foil ✓' : 'Make foil';
+    ui.foilLast.disabled = !canFoil;
+    ui.foilLast.setAttribute('aria-pressed', !!rec.foil);
+    ui.foilLast.querySelector('span').textContent = canFoil ? (rec.foil ? 'Foil ✓' : 'Make foil') : card && card.f === 'f' ? 'Foil only' : 'No foil';
     if (quiet) return;
     beep(!!card, rich); flash();
     say((card ? card.n : 'Unknown code') + (rich ? ', worth ' + Math.round(pr) + ' dollars' : ''));
@@ -1044,7 +1076,7 @@ if (typeof document !== 'undefined') {
     drawOverlay();
     const settled = now - lastMotion > 350;
     const idleWait = (!armed && heldId) ? 1200 : 0; // same card sitting there: check less often
-    if (settled && !ocrBusy && worker && !edit && now - lastOcrAt > idleWait) liveOCR();
+    if (settled && !ocrBusy && worker && !edit && ui.pad.hidden && now - lastOcrAt > idleWait) liveOCR();
     setTimeout(() => requestAnimationFrame(loop), 60);
   }
   async function liveOCR() {

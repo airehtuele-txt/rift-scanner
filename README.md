@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.10 (shown next to the title in the app).
+Version 1.11 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -114,16 +114,16 @@ The outline and box are saved on the phone. **Reset** puts both back to the defa
 
 ## 4. Scan
 
-**Typing a card in:** the set picker and number box sit in the black strip at the bottom of the camera
-view (or just under it, if the picture fills the view). When a code won't
-read (glare, a bent card), look at the card and type the number as printed, e.g. `011` from
-`RAD • 011/167`.
-- With all three digits typed, it adds the card straight away when only one card has that number.
-- When there's a choice (an alt-art `030a`, a signature, a rune `R01`), buttons show every match:
-  tap the right one, or press return for the first. Typing fewer digits (`1`) shows all matches
-  too, including runes and specials.
-- The set picker follows whatever set you're scanning. A set you pick yourself stays put for 20
-  seconds so a scan can't switch it while you type.
+**Typing a card in:** tap **Type the card number** (in the black strip at the bottom of the camera
+view, or just under it). A keypad slides up with a magnified live view of the blue code box at the
+top, so you can read the number off the card, then a row of sets and the keys.
+- The set follows whatever you're scanning; tap another set to switch (your pick sticks for 20 s).
+- Type the number as printed, e.g. `011` from `RAD • 011/167`. When only one card has that number,
+  it's added as soon as you type the third digit and the keypad closes.
+- When there's an alt art or signature version, nothing is added automatically: tap **a** for the alt
+  art (`030a`), or tap the matching button. Typing fewer digits (`1`) shows runes and specials too.
+- The app's own keypad is used instead of the phone keyboard, so there's no autofill bar and the page
+  doesn't jump. The camera stops reading while the keypad is open.
 - A card you type in while it's still under the camera isn't counted again when the camera reads it.
 
 - Drop a card. When it's read, the phone beeps, the frame flashes, and the name shows in gold.
@@ -147,10 +147,11 @@ read (glare, a bent card), look at the card and type the number as printed, e.g.
   github.com/rleutz/riftbound-prices, a public file that is updated daily. It has one price
   per card, so a foil common may be worth more than shown. If it can't load, scanning
   still works.
-- The read panel shows the card's picture (from Riot's card gallery) so you can check the
-  read at a glance. A ✦ next to the name means this copy went in as foil (foil-only cards
-  included). **Have** shows how many of this card are in your list across all binders, split into
-  normal and ✦ foil. **Say the card name** reads each one out loud.
+- The card panel has a fixed layout so nothing jumps around: picture, code and rarity, name (✦ after it
+  if this copy is foil, foil-only cards included), then one line with the play-rate label, **Have**
+  (copies in your list across all binders: `2 normal`, `✦1 foil`, or `2 · ✦1`), and the price, then
+  the **Make foil** button (it reads **Foil only** or **No foil** when the card only comes one way)
+  and the binder picker. **Say the card name** reads each one out loud.
 - **Undo** removes the last card added, and **Redo** puts it back. Each button shows which card it will
   act on. After either one, the card panel switches to whatever is now the last card, with its Have
   count updated, so **Make foil** and the binder picker apply to that card. Undoing a card while it's

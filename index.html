@@ -72,35 +72,58 @@ html,body{overflow-x:hidden}
 @keyframes stackInFront{from{transform:translateY(30px) scale(1.04);opacity:1}to{transform:none}}
 .stack:not([hidden])+.read{margin-top:0;position:relative;z-index:1}
 .quickWrap{margin:8px 10px 0}
-.quick{display:flex;gap:6px;align-items:center}
-.quickWrap.inStage{position:absolute;left:8px;right:8px;bottom:4px;margin:0;z-index:3;display:flex;flex-direction:column-reverse}
-.quickWrap.inStage .qHits{margin:0 0 6px}
-.quickWrap.inStage select,.quickWrap.inStage input,.quickWrap.inStage .quick button{background:rgba(15,17,20,.88)}
-.quickWrap.inStage select,.quickWrap.inStage input,.quickWrap.inStage .quick button{min-height:38px;height:38px}
-.quickWrap.inStage .quick button{width:38px}
+.quickWrap.inStage{position:absolute;left:8px;right:8px;bottom:4px;margin:0;z-index:3}
 .stage.drawing .quickWrap{display:none}
-.quick select{width:auto;flex:none;min-height:42px;font-weight:700;padding:0 8px;font-size:16px}
-.quick input{flex:1;min-height:42px;font-size:16px;font-variant-numeric:tabular-nums}
-.quick button{flex:none;min-height:42px;width:42px;padding:0;display:grid;place-items:center}
-.quick button .ic{width:18px;height:18px}
-.qHits{display:flex;gap:6px;overflow-x:auto;margin:6px 0 0;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+.qOpen{width:100%;min-height:38px;height:38px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;color:var(--mute);background:rgba(15,17,20,.88)}
+.qOpen .ic{width:20px;height:20px}
+.padBack{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:40}
+.pad{position:fixed;left:0;right:0;bottom:0;z-index:41;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:8px}
+.padZoom{width:100%;height:auto;max-height:130px;object-fit:contain;border-radius:10px;background:#000;border:2px solid var(--box)}
+.padZoom[hidden]{display:none}
+.padSets{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.padSets button{min-height:34px;padding:0;font-size:13px;font-weight:700;border-radius:9px}
+.padSets button[aria-pressed=true]{background:var(--acc);color:#1a1404;border-color:var(--acc)}
+.padShow{display:flex;align-items:baseline;gap:10px;height:40px;padding:0 4px}
+.padSet{font-weight:700;color:var(--mute);font-size:18px}
+.padNum{font-size:30px;font-weight:750;letter-spacing:.06em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.padHint{color:var(--mute);font-size:14px}
+.qHits{display:flex;gap:6px;overflow-x:auto;height:42px;align-items:center;-webkit-overflow-scrolling:touch}
 .qHits button{flex:none;min-height:40px;padding:0 12px;font-size:14px;display:flex;align-items:center;gap:6px;white-space:nowrap;border-radius:12px}
+.qHits button:first-child{border-color:var(--acc)}
 .qHits button b{font-variant-numeric:tabular-nums;color:var(--acc)}
 .qHits button small{color:var(--mute);font-size:12px}
 .qHits .none{color:var(--mute);font-size:14px;padding:8px 4px}
-.read{margin:10px 10px 0;padding:12px;display:flex;gap:12px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);min-height:118px}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.keys button{min-height:50px;font-size:24px;font-weight:600;border-radius:12px;background:var(--panel2)}
+.keys button.alt{color:var(--acc)}
+.padClose{min-height:40px;font-size:15px}
+.read{margin:10px 10px 0;padding:12px;display:flex;gap:12px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);height:162px;overflow:hidden}
 .read img{width:66px;aspect-ratio:63/88;object-fit:cover;border-radius:5px;background:#000;flex:none}
 .readTxt{flex:1}
 .read .code{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
-.read .name{font-size:23px;font-weight:750;line-height:1.15;margin-top:2px;min-height:1.15em;overflow-wrap:anywhere;letter-spacing:-.01em}
+.read .name{font-size:21px;font-weight:750;line-height:1.2;height:1.2em;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}
 .read .name{color:var(--acc)}
 .read .nameStar{display:inline-block;margin-left:7px;vertical-align:1px}
 .read .nameStar .ic{width:.8em;height:.8em;color:var(--acc)}
 .chip.have{display:inline-flex;align-items:center;gap:4px}
 .chip.have .ic{width:13px;height:13px;color:var(--acc)}
-.read .state{font-size:14px;color:var(--mute);margin-top:6px}
+.read .state{font-size:14px;color:var(--mute);margin-top:6px;height:1.45em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.read .code{height:1.45em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.readTxt{flex:1;min-width:0}
+/* steady layout: three fixed columns of plain text, and the two buttons always in the same place */
+.rstats{display:grid;grid-template-columns:1fr 1.25fr .7fr;gap:8px;margin-top:6px;height:20px;font-size:14px;line-height:20px}
+.rstats span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:3px}
+.rstats span:last-child{justify-content:flex-end;font-variant-numeric:tabular-nums}
+.rstats .ic{width:12px;height:12px;color:var(--acc);flex:none}
+.rstats .t-meta{color:#7fdc9f}.rstats .t-play{color:var(--box)}.rstats .t-junk{color:var(--bad)}.rstats .t-keep{color:var(--acc)}.rstats .t-none{color:var(--mute)}
+.rstats .money{color:var(--acc);font-weight:700}
+.acts{display:flex;gap:6px;margin-top:8px;height:28px;align-items:center}
+.acts .mini{width:118px;justify-content:center;flex:none}
+.acts .binderPill{flex:1;min-width:0}
+.acts .binderPill select{max-width:none;flex:1;min-width:0}
+.read:not(.added) .acts{visibility:hidden}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
-#readChips{display:contents}
+
 .chip,button.mini{display:inline-flex;align-items:center;height:28px;min-height:28px;padding:0 10px;font-size:13px;line-height:1;border-radius:99px;white-space:nowrap}
 .chip{background:var(--panel2);border:1px solid var(--line)}
 .chip.money{background:var(--accdk);border-color:var(--acc);color:var(--acc);font-weight:700}
@@ -120,6 +143,7 @@ button:disabled{opacity:.4;cursor:default}
 .undo{flex-direction:column;gap:1px}
 .ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 button.mini .ic{width:14px;height:14px}
+button.mini:disabled{opacity:.55}
 button.toggle[aria-pressed=true] .ic,button.mini[aria-pressed=true] .ic{fill:currentColor}
 .undo .row1{display:inline-flex;align-items:center;gap:6px}
 button,.btn{white-space:nowrap}
@@ -280,12 +304,21 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <button class="zoomPill" id="zoomPill" hidden aria-label="Zoom. Tap to go back to 1×">1.0×</button>
   </div>
   <div class="quickWrap" id="quickWrap">
-  <div class="quick" id="quick">
-    <select id="qSet" aria-label="Set for the number you type"></select>
-    <input id="qNum" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="Type the card number" autocomplete="off" autocorrect="off" aria-label="Card number">
-    <button id="qClear" aria-label="Clear" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+  <button class="qOpen" id="qOpen"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg><span>Type the card number</span></button>
   </div>
-  <div class="qHits" id="qHits" hidden></div>
+  <div class="padBack" id="padBack" hidden></div>
+  <div class="pad" id="pad" hidden role="dialog" aria-label="Type the card number">
+    <canvas class="padZoom" id="padZoom" aria-hidden="true"></canvas>
+    <div class="padSets" id="qSets"></div>
+    <div class="padShow"><span class="padSet" id="qSetShow">RAD</span><span class="padNum" id="qNumShow"></span><span class="padHint" id="qHint">type the number on the card</span></div>
+    <div class="qHits" id="qHits"></div>
+    <div class="keys" id="keys">
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button data-k="a" class="alt">a</button><button data-k="0">0</button><button data-k="del" class="alt" aria-label="Delete">⌫</button>
+    </div>
+    <button class="padClose" id="padClose">Close</button>
   </div>
   <div class="stack" id="stack" hidden aria-label="Previous cards"></div>
   <div class="read" id="read">
@@ -293,7 +326,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <div class="readTxt">
       <div class="code" id="readCode">No card read yet</div>
       <div class="name" id="readName"></div>
-      <div class="chips"><span id="readChips"></span><button class="toggle mini" id="foilLastBtn" aria-pressed="false" hidden><svg class="ic"><use href="#i-foil"/></svg><span>Make foil</span></button><span class="binderPill" id="lastBinderWrap" hidden><svg class="ic"><use href="#i-binder"/></svg><select id="lastBinder" aria-label="Move this copy to binder"></select></span></div>
+      <div class="rstats" id="readChips"><span></span><span></span><span></span></div>
+      <div class="acts"><button class="toggle mini" id="foilLastBtn" aria-pressed="false"><svg class="ic"><use href="#i-foil"/></svg><span>Make foil</span></button><span class="binderPill" id="lastBinderWrap"><svg class="ic"><use href="#i-binder"/></svg><select id="lastBinder" aria-label="Move this copy to binder"></select></span></div>
       <div class="state" id="readState"></div>
     </div>
   </div>
@@ -403,6 +437,6 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="app.js?v=1.10"></script>
+<script src="app.js?v=1.11"></script>
 </body>
 </html>
