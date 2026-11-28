@@ -41,7 +41,19 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px;margin-top:10px}
 .sum{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:12px;padding:10px 14px;color:var(--ink);text-decoration:none}
 .sum span{font-size:13px;color:var(--mute)}.sum b{font-size:26px;line-height:1.15}.sum small{color:var(--mute)}
 .s-top,.g-top{--c:var(--acc)}.s-meta,.g-meta{--c:var(--ok)}.s-rt,.g-rt{--c:var(--rt)}.s-junk,.g-junk{--c:#6c7380}.g-check{--c:var(--bad)}
-.tools{display:flex;gap:10px;align-items:center;margin:0 0 12px;flex-wrap:wrap}
+.bar{position:sticky;top:0;z-index:4;background:var(--bg);padding:10px 0 8px;margin:0 0 6px;border-bottom:1px solid var(--line)}
+.tools{display:flex;gap:10px;align-items:center;margin:0 0 8px;flex-wrap:wrap}
+.ticks{display:flex;align-items:center;gap:10px;position:relative}
+.ticks .last{flex:1;min-width:0;display:flex;align-items:center;gap:10px;font-size:13.5px}
+.ticks .lt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ticks .lt small,.logBox small{color:var(--mute);font-variant-numeric:tabular-nums;margin-right:6px}
+.ticks #logBtn{min-height:30px;font-size:13px}
+.logBox{position:absolute;right:0;top:36px;width:min(520px,92vw);max-height:60vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px #000a;padding:10px 14px;z-index:6}
+.logBox h4{margin:2px 0 8px;font-size:13px;color:var(--mute);font-weight:600}
+.logBox ol{list-style:none;margin:0;padding:0}
+.logBox li{display:flex;align-items:baseline;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:13.5px}
+.logBox li:first-child{border-top:0}
+.logBox li span{flex:1}
 .tools input[type=search]{flex:1;min-width:200px}
 .tools label{color:var(--mute);font-size:13px;display:flex;align-items:center;gap:6px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
@@ -57,7 +69,9 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px;margin-top:10px}
 .tile .badge{position:absolute;top:6px;right:6px;background:rgba(10,12,15,.85);color:var(--ink);font-weight:800;font-size:13px;padding:2px 7px;border-radius:99px}
 .tile .tfoil{position:absolute;top:6px;left:6px;background:rgba(10,12,15,.85);color:var(--acc);font-size:12px;padding:2px 6px;border-radius:99px}
 .tile .tick{position:absolute;inset:0;display:grid;place-items:center;font-size:54px;font-weight:900;color:var(--ok);background:rgba(10,12,15,.55)}
-.tile.done .pic img{filter:grayscale(.8)}
+.tile.done .pic img{filter:grayscale(1);opacity:.35}
+.tile.done .tn,.tile.done .tc{opacity:.35;filter:grayscale(1)}
+.tile.done:hover .tn,.tile.done:hover .tc{opacity:.7}
 .tile.part{border-color:var(--ok)}.tile.part .badge{background:var(--ok);color:#06210f}
 .tile.ovr{border-color:var(--acc)}
 .tile.stay{cursor:default}
@@ -99,7 +113,8 @@ td.to{width:176px;padding-right:14px}
 td.to select{width:100%;min-height:28px}
 .tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);white-space:nowrap}
 .t-meta{color:var(--ok);border-color:#2e5a40}.t-playable{color:#9fd4b4}.t-junk,.t-banned{color:#c7a29d}.t-not{color:var(--acc)}.t-rune,.t-token,.t-battlefield{color:var(--rt)}.t-new{color:var(--box)}.t-unknown{color:var(--bad)}
-tr.done td{opacity:.42}tr.done td.nm b{text-decoration:line-through}tr.done td.ck,tr.done td.qty{opacity:1}
+tr.done td{opacity:.28;filter:grayscale(1)}tr.done td.nm b{text-decoration:line-through}tr.done td.ck{opacity:.8}tr.done td.qty{opacity:.6}
+tr.done:hover td{opacity:.5}
 tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 .mute{color:var(--mute)}
 .empty{border:2px dashed var(--line);border-radius:14px;padding:34px;text-align:center;color:var(--mute)}
@@ -152,12 +167,16 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
   </div>
 
   <div class="summary" id="summary"></div>
+  <div class="bar">
   <div class="tools">
     <input type="search" id="search" placeholder="Find a card by name or ID, then Enter to mark one pulled">
     <div class="seg" role="group" aria-label="View"><button data-view="list">List</button><button data-view="grid">Grid</button></div>
     <label><input type="checkbox" id="hideDone"> Hide pulled</label>
     <label>Order <select id="sortSel"><option value="set">Set and number</option><option value="name">Name</option><option value="price">Price, highest first</option></select></label>
     <button class="primary" id="allBtn">Download all CSVs</button>
+  </div>
+  <div class="ticks"><div class="last" id="lastTick"></div><button id="logBtn">Log (0)</button>
+    <div class="logBox" id="logBox" hidden><h4>What you ticked, newest first</h4><ol id="logList"></ol></div></div>
   </div>
   <div class="empty" id="empty">No cards loaded yet. Load the CSV or backup from the app.</div>
   <div id="groups"></div>
@@ -167,6 +186,6 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="sort.js?v=1.21"></script>
+<script src="sort.js?v=1.22"></script>
 </body>
 </html>

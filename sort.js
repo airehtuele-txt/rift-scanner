@@ -38,9 +38,10 @@
   function rateIn(card, w) { let best = 0; for (const c of byName.get(normName(card.n)) || [card]) { const v = w.rates[uKey(c)]; if (v > best) best = v; } return best; }
 
   /* ---- settings ---- */
-  const DEF = { top: 20, metaTop: 50, play: 1, meta: 10, cap: 3, nTop: 'Toploaders', nMeta: 'Meta 1', nRt: 'Misc', nJunk: 'Junk 1', sort: 'set', view: 'list', hideDone: false };
+  const DEF = { top: 20, metaTop: 50, play: 1, meta: 10, cap: 0, nTop: 'Toploaders', nMeta: 'Meta 1', nRt: 'Misc', nJunk: 'Junk 1', sort: 'set', view: 'list', hideDone: false };
   const S = Object.assign({}, DEF, store.get('settings', {}));
   if (S.nRt === 'Runes & tokens') S.nRt = 'Misc'; // 1.14: the runes & tokens box also holds battlefields now
+  if (!S.capV) { if (+S.cap === 3) S.cap = 0; S.capV = 2; } // 1.22: Meta keeps every copy by default (trade box)
   const DESTS = ['top', 'meta', 'rt', 'junk'];
   const dName = d => ({ top: S.nTop, meta: S.nMeta, rt: S.nRt, junk: S.nJunk }[d]);
 
@@ -103,7 +104,7 @@
     }
     if (errs.length) toast(errs.join(' · '), 6000);
     if (!got.length) return;
-    if (!add) { input = []; files = []; over = {}; pulled = {}; }
+    if (!add) { input = []; files = []; over = {}; pulled = {}; tickLog = []; store.set('ticklog', tickLog); }
     input = merge(input, got); files = files.concat(names);
     saveList(); build(); render();
     toast(`Loaded ${names.reduce((a, x) => a + x.copies, 0)} cards from ${names.length} file${names.length > 1 ? 's' : ''}`);
@@ -178,7 +179,7 @@
   const ui = {
     load: $('#loadIn'), add: $('#addIn'), clear: $('#clearBtn'), files: $('#fileNote'), data: $('#dataNote'), summary: $('#summary'),
     groups: $('#groups'), empty: $('#empty'), search: $('#search'), sort: $('#sortSel'), allBtn: $('#allBtn'), toast: $('#toast'),
-    prev: $('#preview'), rules: $('#rulesText'), drop: $('#drop')
+    prev: $('#preview'), rules: $('#rulesText'), drop: $('#drop'), lastTick: $('#lastTick'), logBtn: $('#logBtn'), logBox: $('#logBox'), logList: $('#logList')
   };
   let toastT = 0;
   function toast(msg, ms) { ui.toast.textContent = msg; ui.toast.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => ui.toast.classList.remove('on'), ms || 2600); }
@@ -231,7 +232,7 @@
   function render() {
     store.set('settings', S);
     ui.rules.innerHTML = `<li><b>${esc(S.nRt)}:</b> every rune, token, and battlefield (banned battlefields go to ${esc(S.nJunk)}; battlefields worth $${S.top} or more go to ${esc(S.nTop)}).</li>
-      <li><b>${esc(S.nMeta)}:</b> played in at least ${S.play}% of tournament decks (Radiance or Vendetta), or from a set too new to have data. Up to ${+S.cap > 0 ? S.cap + ' copies per card name, foils first' : 'any number of copies'}.</li>
+      <li><b>${esc(S.nMeta)}:</b> played in at least ${S.play}% of tournament decks (Radiance or Vendetta), or from a set too new to have data. ${+S.cap > 0 ? 'Up to ' + S.cap + ' copies per card name, foils first.' : 'Every copy goes here (no copy limit).'}</li>
       <li><b>${esc(S.nTop)}:</b> anything else worth $${S.top} or more, and meta cards worth $${S.metaTop} or more${+S.metaTop > 0 ? '' : ' (off)'}.</li>
       <li><b>${esc(S.nJunk)}:</b> everything else stays in the box, including every banned card (battlefields too) unless it's worth $${S.top} or more.</li>`;
     ui.files.textContent = files.length ? 'Loaded: ' + files.map(f => `${f.name} (${f.copies})`).join(', ') : '';
@@ -249,11 +250,12 @@
       html += `<section class="grp g-${g.d}" id="g-${g.d}"><header>
         <h2>${esc(g.title())} <b>${n}</b>${g.fold ? '' : `<span class="prog">${np} of ${n} pulled</span>`}</h2>
         <p>${esc(g.sub)}</p>
-        <div class="gbtns">${!g.fold && n ? `<button class="tickAll" data-d="${g.d}">${np >= n ? 'Untick all' : 'Tick all'}</button>` : ''}${g.fold && list.length ? `<button class="fold">${open ? 'Hide' : 'Show'} ${list.length} rows</button>` : ''}<button class="dl" data-d="${g.d}"${n ? '' : ' disabled'}>Download ${esc(g.title())} CSV</button></div>
+        <div class="gbtns">${!g.fold && n ? `<button class="tickAll" data-d="${g.d}">${np >= n ? 'Untick all' : 'Tick all'}</button>` : ''}${g.fold && list.length ? `<button class="fold">${open ? 'Hide' : 'Show'} ${list.length} ${S.view === 'grid' ? 'cards' : 'rows'}</button>` : ''}<button class="dl" data-d="${g.d}"${n ? '' : ' disabled'}>Download ${esc(g.title())} CSV</button></div>
       </header>${open ? (list.length ? (S.view === 'grid' ? `<div class="tiles">${list.map(tileHtml).join('')}</div>` : `<table>${list.map(rowHtml).join('')}</table>`) : `<p class="none">${q ? 'No matches.' : S.hideDone && n ? 'All pulled.' : 'Nothing here.'}</p>`) : ''}</section>`;
     }
     ui.groups.innerHTML = rows.length ? html : '';
     ui.groups.querySelectorAll('input.pull[data-part]').forEach(el => { el.indeterminate = true; });
+    renderLog();
   }
 
   /* ---- events ---- */
@@ -267,25 +269,55 @@
   // one you clicked and this one in the same group; "Tick all" does the whole group.
   let lastTick = null;
   const setPulled = (r, v) => { v = Math.max(0, Math.min(v === true ? r.n : +v || 0, r.n)); if (v) pulled[r.key] = v; else delete pulled[r.key]; };
+  /* Tick log: each action is one entry {t, label, changes:[{key, from, to}]}, newest first, kept with the list. */
+  let tickLog = store.get('ticklog', []);
+  const cardLabel = r => `${r.name}${r.foil ? ' ✦' : ''}`;
+  function tick(changes, label) { // changes: [{r, to}]
+    const done = [];
+    for (const { r, to } of changes) { const from = pulledOf(r); setPulled(r, to); const now = pulledOf(r); if (now !== from) done.push({ r, from, to: now }); }
+    if (!done.length) { render(); return; }
+    if (!label) {
+      const d = done[0], up = d.to > d.from;
+      label = done.length === 1
+        ? `${up ? 'Pulled' : 'Put back'} ${cardLabel(d.r)}${d.r.n > 1 ? ` (${d.to}/${d.r.n})` : ''} → ${dName(d.r.dest)}`
+        : `${done.every(x => x.to > x.from) ? 'Pulled' : done.every(x => x.to < x.from) ? 'Put back' : 'Changed'} ${done.length} cards: ${done.slice(0, 3).map(x => cardLabel(x.r)).join(', ')}${done.length > 3 ? '…' : ''}`;
+    }
+    tickLog.unshift({ t: Date.now(), label, changes: done.map(x => ({ key: x.r.key, from: x.from, to: x.to })) });
+    tickLog = tickLog.slice(0, 300); store.set('ticklog', tickLog);
+    saveList(); render();
+  }
+  function undoTick(i) {
+    const e = tickLog[i]; if (!e) return;
+    for (const c of e.changes) { const r = rows.find(x => x.key === c.key); if (r) setPulled(r, c.from); else if (c.from) pulled[c.key] = c.from; else delete pulled[c.key]; }
+    tickLog.splice(i, 1); store.set('ticklog', tickLog); saveList(); render(); toast('Undone: ' + e.label);
+  }
+  const clock = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  function renderLog() {
+    const last = tickLog[0];
+    ui.lastTick.innerHTML = last ? `<span class="lt"><small>${clock(last.t)}</small> ${esc(last.label)}</span><button class="link" data-undo="0">Undo</button>` : '<span class="lt mute">Ticks you make show up here.</span>';
+    ui.logBtn.textContent = `Log (${tickLog.length})`; ui.logBtn.disabled = !tickLog.length;
+    ui.logList.innerHTML = tickLog.map((e, i) => `<li><small>${clock(e.t)}</small><span>${esc(e.label)}</span><button class="link" data-undo="${i}">Undo</button></li>`).join('') || '<li class="mute">Nothing ticked yet.</li>';
+  }
   ui.groups.addEventListener('click', e => {
     const t = e.target, tr = t.closest('[data-key]');
     const pm = t.closest('.pm');
-    if (pm && tr) { const r = rowOf(t); if (r) { setPulled(r, pulledOf(r) + +pm.dataset.s); lastTick = r.key; saveList(); render(); } return; }
+    if (pm && tr) { const r = rowOf(t); if (r) { lastTick = r.key; tick([{ r, to: pulledOf(r) + +pm.dataset.s }]); } return; }
     if (tr && !t.closest('select, button, a') && (t.classList.contains('pull') || !t.closest('input'))) {
       const r = rowOf(t); if (!r || r.dest === 'junk') return;
       // checkbox = all or none; clicking the row adds one copy (after the last one it goes back to none)
       const now = pulledOf(r), next = t.classList.contains('pull') ? (t.checked ? r.n : 0) : (now >= r.n ? 0 : now + 1);
       const keys = [...tr.closest('table, .tiles').querySelectorAll('[data-key]')].map(x => x.dataset.key);
       if (e.shiftKey && lastTick && keys.includes(lastTick)) {
-        const a = keys.indexOf(lastTick), b = keys.indexOf(r.key), all = next > 0;
-        for (const k of keys.slice(Math.min(a, b), Math.max(a, b) + 1)) { const x = rows.find(y => y.key === k); if (x) setPulled(x, all ? x.n : 0); }
+        const a = keys.indexOf(lastTick), b = keys.indexOf(r.key), all = next > 0, ch = [];
+        for (const k of keys.slice(Math.min(a, b), Math.max(a, b) + 1)) { const x = rows.find(y => y.key === k); if (x && x.dest !== 'junk') ch.push({ r: x, to: all ? x.n : 0 }); }
         window.getSelection && window.getSelection().removeAllRanges();
-      } else setPulled(r, next);
-      lastTick = r.key; saveList(); render(); return;
+        lastTick = r.key; tick(ch); return;
+      }
+      lastTick = r.key; tick([{ r, to: next }]); return;
     }
     if (t.classList.contains('tickAll')) {
       const list = rows.filter(r => r.dest === t.dataset.d), on = !list.every(r => pulledOf(r) >= r.n);
-      for (const r of list) setPulled(r, on ? r.n : 0); saveList(); render(); return;
+      tick(list.map(r => ({ r, to: on ? r.n : 0 })), `${on ? 'Ticked' : 'Unticked'} all of ${dName(t.dataset.d)}`); return;
     }
     if (t.classList.contains('reset')) { const r = rowOf(t); delete over[r.key]; r.dest = r.auto; saveList(); render(); }
     else if (t.classList.contains('fold')) { openJunk = !openJunk; store.set('openJunk', openJunk); render(); }
@@ -297,6 +329,11 @@
     ui.prev.src = img.dataset.big; ui.prev.hidden = false;
   });
   ui.groups.addEventListener('mouseleave', () => { ui.prev.hidden = true; });
+  ui.logBtn.onclick = () => { ui.logBox.hidden = !ui.logBox.hidden; };
+  document.addEventListener('click', e => {
+    const u = e.target.closest('[data-undo]'); if (u) { undoTick(+u.dataset.undo); return; }
+    if (!ui.logBox.hidden && !e.target.closest('#logBox, #logBtn')) ui.logBox.hidden = true;
+  });
   ui.search.oninput = render;
   // Enter in the search box pulls one copy of the first card still to pull among the matches, then selects the
   // search text so you can type the next card straight away.
@@ -305,7 +342,7 @@
     e.preventDefault();
     const el = [...ui.groups.querySelectorAll('[data-key]')].map(x => rows.find(r => r.key === x.dataset.key)).find(r => r && r.dest !== 'junk' && pulledOf(r) < r.n);
     if (!el) { toast(ui.search.value.trim() ? 'Nothing left to pull for that search' : 'Type a card name or ID first'); return; }
-    setPulled(el, pulledOf(el) + 1); saveList(); render();
+    tick([{ r: el, to: pulledOf(el) + 1 }]);
     toast(`Pulled ${el.name}${el.foil ? ' (foil)' : ''} → ${dName(el.dest)}${el.n > 1 ? ` · ${pulledOf(el)}/${el.n}` : ''}`);
     ui.search.select();
   });
@@ -323,7 +360,7 @@
   ui.add.onchange = () => { const f = [...ui.add.files]; ui.add.value = ''; if (f.length) loadFiles(f, true); };
   ui.clear.onclick = () => {
     if (!input.length || !window.confirm('Clear the loaded list, ticks, and changes?')) return;
-    input = []; files = []; over = {}; pulled = {}; saveList(); build(); render();
+    input = []; files = []; over = {}; pulled = {}; tickLog = []; store.set('ticklog', tickLog); saveList(); build(); render();
   };
   ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); ui.drop.classList.add('on'); }));
   ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' || !e.relatedTarget) ui.drop.classList.remove('on'); }));
@@ -336,7 +373,7 @@
     const el = $(id); el.value = S[k];
     el.onchange = () => { S[k] = el.value.trim() || DEF[k]; el.value = S[k]; build(); render(); };
   }
-  $('#resetSet').onclick = () => { Object.assign(S, DEF, { sort: S.sort, view: S.view, hideDone: S.hideDone }); for (const [id, k] of [['#sTop', 'top'], ['#sMetaTop', 'metaTop'], ['#sPlay', 'play'], ['#sMeta', 'meta'], ['#sCap', 'cap'], ['#nTop', 'nTop'], ['#nMeta', 'nMeta'], ['#nRt', 'nRt'], ['#nJunk', 'nJunk']]) $(id).value = S[k]; build(); render(); };
+  $('#resetSet').onclick = () => { Object.assign(S, DEF, { sort: S.sort, view: S.view, hideDone: S.hideDone, capV: 2 }); for (const [id, k] of [['#sTop', 'top'], ['#sMetaTop', 'metaTop'], ['#sPlay', 'play'], ['#sMeta', 'meta'], ['#sCap', 'cap'], ['#nTop', 'nTop'], ['#nMeta', 'nMeta'], ['#nRt', 'nRt'], ['#nJunk', 'nJunk']]) $(id).value = S[k]; build(); render(); };
 
   /* ---- export (same CSV the phone app makes: CardId,Normal,Foil,Name,Set) ---- */
   function csvFor(d) {
@@ -360,7 +397,7 @@
   ui.allBtn.onclick = async () => { for (const d of DESTS) if (rows.some(r => r.dest === d)) { download(d); await new Promise(r => setTimeout(r, 400)); } };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.21';
+  const SORT_VERSION = '1.22';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;

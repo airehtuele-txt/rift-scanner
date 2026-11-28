@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.21 (shown next to the title in the app).
+Version 1.22 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -150,14 +150,15 @@ top, so you can read the number off the card, then a row of sets and the keys.
   - **TOPLOADER** (gold, bright four-note chime): worth $20 or more and not meta, or meta and worth $50
     or more, including banned cards and battlefields worth $20 or more.
   - **META** (green, rising two-note chime): played in at least 1% of tournament decks, or from a set
-    too new for data. At most 3 copies per card name in a session; the 4th copy says **Extra copy** and
-    goes to Junk (or Toploader if it's worth $20 or more).
+    too new for data. Every copy goes here by default (it's the box you trade meta cards from). If you
+    set a copy limit in Settings, copies past it say **Extra copy** and go to Junk (or Toploader if
+    they're worth $20 or more).
   - **MISC** (purple, two soft taps): runes, tokens, and battlefields. The small line says how to
     sleeve it: tokens in a penny sleeve, Showcase runes double-sleeved.
   - **JUNK** (grey, the usual beep): everything else, including banned cards under $20.
   The badge dims as soon as the next card arrives, so an old cue never looks current. Settings:
   **Pile cue** (On/Off), **Meta card to toploader at** ($30, $50, $100, Never), and **Meta pile: copies
-  per card** (2, 3, 4, No limit). The toploader amount is **Flag cards worth at least** and the meta
+  per card** (No limit by default; 2, 3, or 4). The toploader amount is **Flag cards worth at least** and the meta
   cutoff is **Junk: played in fewer than**. With the cue off, the sounds go back to beep / meta chime /
   valuable chime.
 - **Battlefields:** drop them in the box upright like any other card. A battlefield's code is printed
@@ -312,13 +313,13 @@ If you scan a whole box into one binder, the box sorter tells you what to pull o
      Toploaders instead (for example the Packed Amphitheater Showcase, RAD-184), and a banned
      battlefield goes to Junk 1.
    - **Meta 1:** played in at least 1% of tournament decks (Radiance or Vendetta), or from a
-     set too new to have data. At most 3 copies per card name; foil copies are kept first,
-     then the cheapest printings.
+     set too new to have data. Every copy goes here by default. If you set a copy limit, foil copies
+     are kept first, then the cheapest printings.
    - **Toploaders:** any other card worth $20 or more, and meta cards worth $50 or more
      (an expensive printing you'd rather not play with).
    - **Junk 1:** everything else stays in the box, including every banned card (battlefields too)
      unless it's worth $20 or more, in which case it goes to Toploaders.
-   A copy over the 3-per-name limit goes to Toploaders if it's worth $20 or more, otherwise to Junk 1.
+   With a copy limit set, a copy over it goes to Toploaders if it's worth $20 or more, otherwise to Junk 1.
 4. Pull the cards. Tick them off as you go:
    - The checkbox pulls all copies in a row (or none).
    - Rows with several copies have a counter (**− 1/3 +**), so you can pull some copies and leave the
@@ -332,6 +333,10 @@ If you scan a whole box into one binder, the box sorter tells you what to pull o
      the first match that's still to pull and selects your text, so you can type the next card.
    - Use the **Goes to** menu on any row to send a card somewhere else (the change stays until you
      clear the list; **undo change** puts it back).
+   - Ticked cards turn grey and fade out (in List and Grid) so what's left stands out.
+   - The bar with the search box stays at the top of the page as you scroll. Under it is your last
+     tick with an **Undo**; **Log** lists everything you've ticked this list, newest first, with the
+     time and an **Undo** for each. Loading a new list or **Clear** empties the log.
 5. Download the CSVs (**Download all CSVs**, or one per binder). On riftbound.gg, switch to the
    binder with the same name and import its CSV.
 

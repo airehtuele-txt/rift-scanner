@@ -390,7 +390,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
         <label for="sayName">Say the card name</label><select id="sayName"><option value="0" selected>Off</option><option value="1">On</option></select>
         <label for="pileSel">Pile cue</label><select id="pileSel"><option value="1" selected>On (badge and sound per pile)</option><option value="0">Off</option></select>
         <label for="metaTopSel">Meta card to toploader at</label><select id="metaTopSel"><option value="30">$30</option><option value="50" selected>$50</option><option value="100">$100</option><option value="0">Never</option></select>
-        <label for="capSel">Meta pile: copies per card</label><select id="capSel"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="0">No limit</option></select>
+        <label for="capSel">Meta pile: copies per card</label><select id="capSel"><option value="0" selected>No limit</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
         <label for="sndSel">Sound</label><select id="sndSel"><option value="1" selected>Chime on add</option><option value="0">Off</option></select>
         <label for="bfSel">Battlefields (sideways code)</label><select id="bfSel"><option value="1" selected>Read them</option><option value="0">Off</option></select>
         <label for="unkSel">Codes not in card list</label><select id="unkSel"><option value="0" selected>Ignore</option><option value="1">Add (after 3 reads)</option></select>
@@ -463,6 +463,6 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="app.js?v=1.21"></script>
+<script src="app.js?v=1.22"></script>
 </body>
 </html>
