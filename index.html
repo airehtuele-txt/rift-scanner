@@ -49,6 +49,12 @@ h1 i{display:inline-block;width:12px;height:16px;border-radius:2px;background:va
 .stage.drawing .stageBtn:not(.drawBtn){display:none}
 .stage .flash{position:absolute;inset:0;border:5px solid var(--acc);border-radius:18px;opacity:0;pointer-events:none;transition:opacity .35s}
 .stage .flash.go{opacity:1;transition:none}
+.pile{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);z-index:3;display:flex;flex-direction:column;align-items:center;min-width:190px;max-width:calc(100% - 28px);padding:8px 22px 9px;border-radius:18px;box-shadow:0 6px 24px rgba(0,0,0,.5);pointer-events:none;transition:opacity .2s}
+.pile b{font-size:30px;line-height:1.05;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.pile span{font-size:13px;font-weight:600;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pile-top{background:var(--acc);color:#1a1404}.pile-meta{background:#5fc98a;color:#06210f}.pile-misc{background:#b48cf0;color:#1c0e33}.pile-junk{background:#3a3f49;color:#e9ecf1;border:1px solid #555c68}
+.pile.stale{opacity:.35}
+.stage.drawing .pile{display:none}
 .drawtip{position:absolute;left:10px;right:10px;bottom:10px;background:rgba(0,0,0,.72);padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.35;display:none;pointer-events:none;z-index:3}
 .drawBtn{display:none}
 .stage.drawing .drawBtn{display:grid}
@@ -307,6 +313,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <button class="stageBtn camBtn" id="startBtn" disabled aria-label="Start camera" title="Start camera"><svg class="ic"><use href="#i-camera"/></svg></button>
     <button class="stageBtn nfBtn" id="nextFoilBtn" aria-pressed="false" aria-label="Next foil: add only the next card as foil" title="Next foil"><svg class="ic"><use href="#i-foil"/></svg><span class="nfTag">Next foil</span></button>
     <div class="flash" id="flash"></div>
+    <div class="pile" id="pile" hidden aria-live="polite"><b id="pileName"></b><span id="pileSub"></span></div>
     <div class="drawtip" id="drawtip"><span id="drawTxt"></span></div>
     <button class="stageBtn drawBtn" id="drawCancel" aria-label="Cancel" title="Cancel"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
     <button class="stageBtn drawBtn ok" id="drawOk" aria-label="Save" title="Save"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -381,6 +388,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
         <label for="metaSel">Meta: played in at least</label><select id="metaSel"><option value="5">5% of tournament decks</option><option value="10" selected>10% of tournament decks</option><option value="15">15% of tournament decks</option></select>
         <label for="valSel">Flag cards worth at least</label><select id="valSel"><option value="0">Off</option><option value="2">$2</option><option value="5">$5</option><option value="10">$10</option><option value="20" selected>$20</option><option value="25">$25</option><option value="30">$30</option><option value="50">$50</option></select>
         <label for="sayName">Say the card name</label><select id="sayName"><option value="0" selected>Off</option><option value="1">On</option></select>
+        <label for="pileSel">Pile cue</label><select id="pileSel"><option value="1" selected>On (badge and sound per pile)</option><option value="0">Off</option></select>
+        <label for="metaTopSel">Meta card to toploader at</label><select id="metaTopSel"><option value="30">$30</option><option value="50" selected>$50</option><option value="100">$100</option><option value="0">Never</option></select>
+        <label for="capSel">Meta pile: copies per card</label><select id="capSel"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="0">No limit</option></select>
         <label for="sndSel">Sound</label><select id="sndSel"><option value="1" selected>Chime on add</option><option value="0">Off</option></select>
         <label for="bfSel">Battlefields (sideways code)</label><select id="bfSel"><option value="1" selected>Read them</option><option value="0">Off</option></select>
         <label for="unkSel">Codes not in card list</label><select id="unkSel"><option value="0" selected>Ignore</option><option value="1">Add (after 3 reads)</option></select>
@@ -453,6 +463,6 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="app.js?v=1.17"></script>
+<script src="app.js?v=1.19"></script>
 </body>
 </html>

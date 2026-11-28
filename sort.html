@@ -16,6 +16,8 @@ LAYOUT: what to pull, grouped by where it goes, biggest decisions first; the rul
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
 main{max-width:1180px;margin:0 auto;padding:22px 24px 80px}
 h1{font-size:22px;margin:0 0 2px;font-weight:750;letter-spacing:-.01em}
+h1 .ver{font-size:12px;font-weight:500;color:var(--mute);margin-left:8px;cursor:pointer;letter-spacing:0}
+h1 .upd{font-size:13px;font-weight:650;margin-left:10px;color:#1a1404;background:var(--acc);border-radius:99px;padding:3px 10px;text-decoration:none;vertical-align:2px}
 h1 i{display:inline-block;width:12px;height:16px;border-radius:2px;background:var(--acc);margin-right:9px;vertical-align:-1px}
 .lead{color:var(--mute);margin:0 0 16px;max-width:760px}
 .top{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;align-items:start}
@@ -80,7 +82,7 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 </head>
 <body>
 <main>
-  <h1><i></i>Box sorter</h1>
+  <h1><i></i>Box sorter<small class="ver" id="sortVer" title="Click to reload"></small><a class="upd" id="sortUpd" href="#" hidden></a></h1>
   <p class="lead">Load what the Rift Scanner app exported. This page lists which cards to pull out of the box and where each one goes. Change any card's destination, tick cards off as you pull them, then download one riftbound.gg CSV per binder.</p>
 
   <div class="top">
@@ -131,6 +133,6 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="sort.js?v=1.17"></script>
+<script src="sort.js?v=1.19"></script>
 </body>
 </html>

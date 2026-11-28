@@ -308,6 +308,23 @@
   }
   ui.allBtn.onclick = async () => { for (const d of DESTS) if (rows.some(r => r.dest === d)) { download(d); await new Promise(r => setTimeout(r, 400)); } };
 
+  /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
+  const SORT_VERSION = '1.19';
+  const verEl = $('#sortVer'), updEl = $('#sortUpd');
+  const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
+  verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;
+  if (location.search.includes('u=')) history.replaceState(null, '', location.pathname);
+  const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  async function checkUpdate() {
+    try {
+      const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+      const v = String((await r.json()).version || '');
+      if (v && newer(v, SORT_VERSION)) { updEl.textContent = 'Reload for v' + v; updEl.hidden = false; }
+    } catch (e) { /* offline */ }
+  }
+  checkUpdate();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+
   /* ---- boot ---- */
   async function boot() {
     try {

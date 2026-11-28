@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.17 (shown next to the title in the app).
+Version 1.19 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -145,6 +145,21 @@ top, so you can read the number off the card, then a row of sets and the keys.
   added, nothing happens: no sound, and the card panel stays as it was, so **Make foil** and the
   binder picker still work on the copy that was added. A copy that comes back later (A, B, C, then A again) is counted normally. To count a
   back-to-back copy anyway, tap **+1 again**.
+- **Pile cue:** after each card is read, a big colored badge at the bottom of the camera view says which
+  pile it goes on, using the same rules as the box sorter, and each pile has its own sound:
+  - **TOPLOADER** (gold, bright four-note chime): worth $20 or more and not meta, or meta and worth $50
+    or more, including banned cards and battlefields worth $20 or more.
+  - **META** (green, rising two-note chime): played in at least 1% of tournament decks, or from a set
+    too new for data. At most 3 copies per card name in a session; the 4th copy says **Extra copy** and
+    goes to Junk (or Toploader if it's worth $20 or more).
+  - **MISC** (purple, two soft taps): runes, tokens, and battlefields. The small line says how to
+    sleeve it: tokens in a penny sleeve, Showcase runes double-sleeved.
+  - **JUNK** (grey, the usual beep): everything else, including banned cards under $20.
+  The badge dims as soon as the next card arrives, so an old cue never looks current. Settings:
+  **Pile cue** (On/Off), **Meta card to toploader at** ($30, $50, $100, Never), and **Meta pile: copies
+  per card** (2, 3, 4, No limit). The toploader amount is **Flag cards worth at least** and the meta
+  cutoff is **Junk: played in fewer than**. With the cue off, the sounds go back to beep / meta chime /
+  valuable chime.
 - **Battlefields:** drop them in the box upright like any other card. A battlefield's code is printed
   along its long edge, so it ends up sideways in the top-left or bottom-right corner, depending on which
   way round the card lands. When the normal code box finds nothing twice, the app also reads those two
@@ -312,6 +327,9 @@ If you scan a whole box into one binder, the box sorter tells you what to pull o
 All the amounts, the 1% cutoff, the copy limit, and the binder names can be changed under
 **Change the amounts or binder names**. The list, ticks, and changes are kept in that browser
 until you tap **Clear**. Hover over a card picture to see it bigger.
+
+The sorter shows the same version number as the app next to its title (click it to reload). If the
+site has a newer version than the page you have open, a gold **Reload for v…** button appears.
 
 ## Files
 
