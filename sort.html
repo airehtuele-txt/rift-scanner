@@ -118,53 +118,126 @@ tr.done:hover td{opacity:.5}
 tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 .mute{color:var(--mute)}
 .empty{border:2px dashed var(--line);border-radius:14px;padding:34px;text-align:center;color:var(--mute)}
+.tabs{display:flex;align-items:center;gap:6px;margin:6px 0 14px;border-bottom:1px solid var(--line)}
+.tabs button[role=tab]{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;min-height:40px;font-weight:650;color:var(--mute);padding:0 12px}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--acc)}
+.tabs small{color:var(--mute);font-weight:500}
+.saveState{margin-left:auto;font-size:13px;color:var(--mute)}
+.saveState.warn{color:var(--acc)}
+.top{grid-template-columns:minmax(260px,1fr) 2fr}
+.chk{display:inline-flex;align-items:center;gap:6px;color:var(--mute);font-size:13px;white-space:nowrap}
+.card h3 .mute{text-transform:none;letter-spacing:0;font-weight:500}
+.qeKeys{margin:8px 0 0;font-size:12.5px;color:var(--mute);line-height:1.6}
+.qeKeys b{color:var(--ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:0 5px}
+.qeRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.qeRow select{min-width:150px}
+.qeRow input[type=text]{flex:1;min-width:220px;font-size:16px;min-height:40px;font-variant-numeric:tabular-nums}
+.qeShow{display:grid;grid-template-columns:150px 1fr;gap:14px;margin-top:10px;min-height:212px}
+.qePic{position:relative;width:150px;aspect-ratio:63/88;border-radius:9px;background:var(--panel2);overflow:hidden;display:grid;place-items:center}
+.qePic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.qePic span{padding:10px;font-size:12.5px;color:var(--mute);text-align:center}
+.qeInfo{min-width:0;display:flex;flex-direction:column;gap:6px}
+.qeName{font-size:19px;font-weight:750;line-height:1.2}
+.qeName.err{color:var(--bad)}
+.qeMeta{font-size:13.5px;color:var(--mute)}
+.qeLog{list-style:none;margin:4px 0 0;padding:0;font-size:13px;max-height:110px;overflow:auto}
+.qeLog li{display:flex;gap:8px;padding:2px 0;border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qeLog li small{color:var(--mute)}
+.qeLog .d{display:inline-block;width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none}
+.pile{display:inline-flex;flex-direction:column;align-self:flex-start;padding:6px 16px 7px;border-radius:14px}
+.pile b{font-size:24px;line-height:1.05;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.pile span{font-size:12.5px;font-weight:650;opacity:.85}
+.pile-top,.d-top{background:var(--acc);color:#1a1404}.pile-meta,.d-meta{background:var(--ok);color:#06210f}.pile-rt,.d-rt{background:var(--rt);color:#1c0e33}.pile-junk,.d-junk{background:#3a3f49;color:#e9ecf1}
+.rulesBox{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px 16px 12px;margin-bottom:14px}
+.rulesBox summary{margin-top:8px;color:var(--ink);font-weight:650;font-size:14px}
+.rulesBox .rules{margin-top:8px}
+.ctools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.ctools input[type=search]{flex:1;min-width:220px}
+#boxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:12px}
+.boxList{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto}
+.kind{margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.kind .nextBox{margin-left:auto;min-height:30px;font-size:13px}
+.kind h3{margin:0;font-size:15px}
+.kind .dot{width:10px;height:10px;border-radius:50%}
+.boxGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.box{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:12px;padding:10px 12px;cursor:pointer;text-align:left;display:flex;flex-direction:column;gap:2px;color:var(--ink);font:inherit;min-height:0}
+.box:hover{border-color:#454c58;border-left-color:var(--c)}
+.box b{font-size:16px}.box span{color:var(--mute);font-size:13px}
+.box em{font-style:normal;font-size:11px;font-weight:700;color:var(--c);text-transform:uppercase;letter-spacing:.05em}
+.box.sel{outline:2px solid var(--c)}
+.k-top{--c:var(--acc)}.k-meta{--c:var(--ok)}.k-misc{--c:var(--rt)}.k-junk{--c:#8a919c}
+.bv{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:14px;overflow:hidden}
+.bv header{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 16px}
+.bv header h2{margin:0;font-size:18px;flex:1}
+.bv header input{min-width:200px}
+.bv td.mv select{min-height:28px}
+.res{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.res h4{margin:0;padding:10px 16px;font-size:14px}
+.bx{display:inline-block;font-size:12px;font-weight:650;padding:1px 8px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--c);margin:1px 4px 1px 0;white-space:nowrap}
 #preview{position:fixed;right:22px;top:50%;transform:translateY(-50%);width:300px;border-radius:12px;box-shadow:0 10px 40px #000a;pointer-events:none;z-index:5}
 #drop{position:fixed;inset:0;background:#121418d9;border:3px dashed var(--acc);display:none;place-items:center;font-size:22px;z-index:9;pointer-events:none}
 #drop.on{display:grid}
 .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,30px);opacity:0;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 16px;transition:.2s;pointer-events:none;max-width:90vw}
 .toast.on{opacity:1;transform:translate(-50%,0)}
-@media (max-width:820px){main{padding:16px 12px 60px}.top{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,1fr)}td.th,td.why{display:none}#preview{display:none}.grp header{display:block}.grp h2{flex-wrap:wrap}.gbtns{margin-top:8px;flex-wrap:wrap}.grp table{display:block;overflow-x:auto}td{font-size:13px;padding:6px 5px}td.ck{padding-left:10px}td.nm{min-width:130px}td.to{width:auto;min-width:130px;padding-right:10px}.tools input[type=search]{min-width:100%}}
+@media (max-width:820px){main{padding:16px 12px 60px}.top{grid-template-columns:1fr}.qeShow{grid-template-columns:110px 1fr}.qePic{width:110px}#boxes{grid-template-columns:repeat(2,minmax(0,1fr))}.summary{grid-template-columns:repeat(2,1fr)}td.th,td.why{display:none}#preview{display:none}.grp header{display:block}.grp h2{flex-wrap:wrap}.gbtns{margin-top:8px;flex-wrap:wrap}.grp table{display:block;overflow-x:auto}td{font-size:13px;padding:6px 5px}td.ck{padding-left:10px}td.nm{min-width:130px}td.to{width:auto;min-width:130px;padding-right:10px}.tools input[type=search]{min-width:100%}}
 @media print{.top,.tools,.gbtns,td.to,#preview{display:none}body,html{background:#fff;color:#000}.grp,.sum{border-color:#999;background:#fff}}
 </style>
 </head>
 <body>
 <main>
   <h1><i></i>Box sorter<small class="ver" id="sortVer" title="Click to reload"></small><a class="upd" id="sortUpd" href="#" hidden></a></h1>
-  <p class="lead">Load what the Rift Scanner app exported. This page lists which cards to pull out of the box and where each one goes. Change any card's destination, tick cards off as you pull them, then download one riftbound.gg CSV per binder.</p>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="sort" aria-selected="true">Sort a session</button>
+    <button role="tab" data-tab="coll" aria-selected="false">Collection <small id="collCount"></small></button>
+    <span class="saveState" id="saveState"></span>
+  </nav>
 
+  <section id="tabSort">
+  <p class="lead">Scan on the phone and load its export, or type cards in below. Pull what each pile needs, then <b>Put away</b> records every card in its box in your collection.</p>
   <div class="top">
     <div class="card">
-      <h3>1 · Load</h3>
+      <h3>Load from the phone</h3>
       <div class="loadRow">
         <label class="btn primary">Load files<input type="file" id="loadIn" accept=".csv,.json,text/csv,application/json" multiple></label>
         <label class="btn">Add more files<input type="file" id="addIn" accept=".csv,.json,text/csv,application/json" multiple></label>
-        <button id="clearBtn">Clear</button>
+        <button id="clearBtn">Clear session</button>
       </div>
-      <p class="note">Use the app's <b>Download CSV</b> or <b>Share CSV</b> with Export set to <b>All binders</b>, or its <b>Back up</b> file. You can also drag files onto this page. Several files are added together. Your list, ticks, and changes stay in this browser until you clear them.</p>
+      <p class="note">Use the app's <b>Download CSV</b> or <b>Share CSV</b> (Export: <b>All binders</b>), or its <b>Back up</b> file. You can also drag files onto this page. Several files are added together.</p>
       <p class="note" id="fileNote"></p>
     </div>
-    <div class="card">
-      <h3>2 · How cards are sorted</h3>
-      <ul class="rules" id="rulesText"></ul>
-      <details>
-        <summary>Change the amounts or binder names</summary>
-        <div class="sets">
-          <label>Toploader if worth at least ($)<input type="number" id="sTop" min="0" step="1"></label>
-          <label>Meta card to toploader at ($, 0 = never)<input type="number" id="sMetaTop" min="0" step="1"></label>
-          <label>Playable from (% of decks)<input type="number" id="sPlay" min="0" step="0.25"></label>
-          <label>Meta label from (%)<input type="number" id="sMeta" min="0" step="1"></label>
-          <label>Copies per name in Meta (0 = no limit)<input type="number" id="sCap" min="0" step="1"></label>
+    <div class="card qe">
+      <h3>Quick entry <span class="mute">· type cards on this computer</span></h3>
+      <div class="qeRow">
+        <select id="qeSet" aria-label="Set"></select>
+        <input type="text" id="qeIn" autocomplete="off" spellcheck="false" inputmode="numeric" placeholder="Card number, then Enter">
+        <label class="chk"><input type="checkbox" id="qeFoil"> All foil</label>
+        <button id="qeUndo" disabled>Undo last</button>
+      </div>
+      <p class="qeKeys"><b>247</b> card · <b>247+</b> foil · <b>247*3</b> three copies · <b>30.</b> alt art · <b>307/</b> signed · <b>/6</b> switch set (number in the menu) · <b>-</b> undo last · <b>Enter</b> on empty = one more of the last card</p>
+      <div class="qeShow" id="qeShow">
+        <div class="qePic"><img id="qeImg" alt="" hidden><span id="qePh">Type a card number and press Enter. Enter on an empty box adds another copy of the last card.</span></div>
+        <div class="qeInfo">
+          <div class="pile" id="qePile" hidden><b id="qePileName"></b><span id="qePileBox"></span></div>
+          <div class="qeName" id="qeName"></div>
+          <div class="qeMeta" id="qeMeta"></div>
+          <ol class="qeLog" id="qeLog"></ol>
         </div>
-        <div class="sets">
-          <label>Toploader binder<input type="text" id="nTop"></label>
-          <label>Meta binder<input type="text" id="nMeta"></label>
-          <label>Misc binder (runes, tokens, battlefields)<input type="text" id="nRt"></label>
-          <label>Junk binder<input type="text" id="nJunk"></label>
-        </div>
-        <p class="note"><button class="link" id="resetSet">Back to the defaults</button> · Binder names only set the CSV file names; make binders with the same names on riftbound.gg.</p>
-      </details>
+      </div>
+      <p class="note"><label class="chk"><input type="checkbox" id="qeSound" checked> Sound</label> · Same sounds as the phone: bright chime = Toploaders, two notes = Meta, two taps = Misc, beep = Junk, low tone = not found.</p>
     </div>
   </div>
+  <details class="rulesBox">
+    <summary>How cards are sorted <span class="mute">· change the amounts</span></summary>
+    <ul class="rules" id="rulesText"></ul>
+    <div class="sets">
+      <label>Toploader if worth at least ($)<input type="number" id="sTop" min="0" step="1"></label>
+      <label>Meta card to toploader at ($, 0 = never)<input type="number" id="sMetaTop" min="0" step="1"></label>
+      <label>Playable from (% of decks)<input type="number" id="sPlay" min="0" step="0.25"></label>
+      <label>Meta label from (%)<input type="number" id="sMeta" min="0" step="1"></label>
+      <label>Copies per name in Meta (0 = no limit)<input type="number" id="sCap" min="0" step="1"></label>
+    </div>
+    <p class="note"><button class="link" id="resetSet">Back to the defaults</button> · Box names and new boxes are on the <b>Collection</b> tab.</p>
+  </details>
 
   <div class="summary" id="summary"></div>
   <div class="bar">
@@ -173,19 +246,38 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
     <div class="seg" role="group" aria-label="View"><button data-view="list">List</button><button data-view="grid">Grid</button></div>
     <label><input type="checkbox" id="hideDone"> Hide pulled</label>
     <label>Order <select id="sortSel"><option value="set">Set and number</option><option value="name">Name</option><option value="price">Price, highest first</option></select></label>
-    <button class="primary" id="allBtn">Download all CSVs</button>
+    <button id="rbBtn" title="Every card in this session in one CSV, for riftbound.gg's main collection">riftbound.gg CSV</button>
+    <button class="primary" id="putBtn" title="Record every card in this session in its box, then start a new session">Put away</button>
   </div>
   <div class="ticks"><div class="last" id="lastTick"></div><button id="logBtn">Log (0)</button>
     <div class="logBox" id="logBox" hidden><h4>What you ticked, newest first</h4><ol id="logList"></ol></div></div>
   </div>
-  <div class="empty" id="empty">No cards loaded yet. Load the CSV or backup from the app.</div>
+  <div class="empty" id="empty">No cards in this session yet. Load the phone's export or type cards into Quick entry.</div>
   <div id="groups"></div>
+  </section>
+
+  <section id="tabColl" hidden>
+    <p class="lead">Where every card you've put away is. Boxes fill in order: new cards go into the newest box of each kind until you start the next one.</p>
+    <div class="ctools">
+      <input type="search" id="cSearch" placeholder="Where is… (card name or ID)">
+      <button class="primary" id="saveBtn">Save to file</button>
+      <label class="btn">Open file<input type="file" id="openIn" accept=".json,application/json"></label>
+      <button id="cRbBtn">riftbound.gg CSV</button>
+      <select id="cRbWhat" aria-label="What to export"><option value="all">Whole collection</option><option value="last">Last put away</option></select>
+      <button id="whereBtn">Where-everything-is CSV</button>
+      <button id="undoPut" disabled>Undo last put away</button>
+    </div>
+    <p class="note" id="saveNote"></p>
+    <div id="cResults"></div>
+    <div id="boxes"></div>
+    <div id="boxView"></div>
+  </section>
   <p class="note" id="dataNote">Loading the card list, play rates, and prices…</p>
-  <p class="note">To import: on riftbound.gg, switch to the binder with the same name and import its CSV. Repeat for each binder. Import a test binder with a few cards first if you haven't checked how riftbound.gg handles a second import into the same binder.</p>
+  <p class="note">riftbound.gg: import the CSV into your main collection there. If you haven't checked whether a second import adds to your counts or replaces them, try a small file first: use <b>Last put away</b> if it adds, <b>Whole collection</b> if it replaces.</p>
 </main>
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="sort.js?v=1.22"></script>
+<script src="sort.js?v=1.24"></script>
 </body>
 </html>

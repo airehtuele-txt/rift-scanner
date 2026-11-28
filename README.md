@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.22 (shown next to the title in the app).
+Version 1.24 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -290,7 +290,8 @@ The banned list is built into the app, so it needs an update when Riot changes i
 ## 8. Export to riftbound.gg
 
 Tap **Share CSV** and save the file to Files or AirDrop it to your Mac. Then import it in
-riftbound.gg's collection page. **Copy text list** gives the `3 Name (ID)` format instead.
+riftbound.gg's collection page, into your main collection (separate binders there aren't needed;
+the box sorter on your computer keeps track of which physical box each card is in, see section 9). **Copy text list** gives the `3 Name (ID)` format instead.
 riftbound.gg drops foil counts from text imports, so use the CSV when you have foils.
 
 The CSV uses riftbound.gg-style IDs: `OGN-247`, alt art `OGN-030a`, signature
@@ -299,50 +300,87 @@ riftbound.gg's collection page and a developer's notes on its importer. riftboun
 hasn't published the format. Test with a few cards before scanning everything. If some
 cards don't match, the importer lists them so you can fix them by hand.
 
-## 9. Sort the box on a computer
+## 9. Sort and store on a computer (box sorter)
 
-If you scan a whole box into one binder, the box sorter tells you what to pull out afterwards.
+Open `https://airehtuele-txt.github.io/rift-scanner/sort.html` on your computer (written with
+Firefox in mind; any browser works). It has two tabs: **Sort a session** and **Collection**.
 
-1. In the app, set **Export** to **All binders** and tap **Share CSV** (AirDrop it to your Mac)
-   or **Download CSV**. The **Back up** file works too.
-2. On your computer, open `https://airehtuele-txt.github.io/rift-scanner/sort.html` and load
-   the file (or drag it onto the page). Several files are added together.
-3. The page sorts every copy:
-   - **Misc:** every rune, token, and battlefield. Tokens go in a penny sleeve, Showcase runes
-     are double-sleeved, and basic runes stay loose. A battlefield worth $20 or more goes to
-     Toploaders instead (for example the Packed Amphitheater Showcase, RAD-184), and a banned
-     battlefield goes to Junk 1.
-   - **Meta 1:** played in at least 1% of tournament decks (Radiance or Vendetta), or from a
-     set too new to have data. Every copy goes here by default. If you set a copy limit, foil copies
-     are kept first, then the cheapest printings.
-   - **Toploaders:** any other card worth $20 or more, and meta cards worth $50 or more
-     (an expensive printing you'd rather not play with).
-   - **Junk 1:** everything else stays in the box, including every banned card (battlefields too)
-     unless it's worth $20 or more, in which case it goes to Toploaders.
-   With a copy limit set, a copy over it goes to Toploaders if it's worth $20 or more, otherwise to Junk 1.
-4. Pull the cards. Tick them off as you go:
+### Sort a session
+
+1. Get cards into the session either way (or both):
+   - **From the phone:** in the app, set **Export** to **All binders** and tap **Share CSV** (AirDrop it
+     to your Mac) or **Download CSV**, then **Load files** (or drag the file onto the page). The
+     **Back up** file works too. Several files are added together.
+   - **Quick entry:** type cards on the computer; everything works from a numpad. Pick the set, type the
+     number, press Enter.
+     - `247` = card 247 of the chosen set · `247+` = foil · `247*3` = three copies (`247+*3` three foils)
+     - `30.` = alt art (030a) · `307/` = signed · `/6` = switch to set 6 (the menu shows the numbers:
+       1 OGN, 2 OGS, 3 SFD, 4 UNL, 5 VEN, 6 RAD) · `-` = undo the last card · Enter on an empty box adds
+       one more of the last card
+     - Keyboard forms work too: `247f`, `247x3`, `7a`, `307s`, `t1` / `r1` / `sp1` (token, rune,
+       special), `sfd` (switch set), `sfd216` (a card from another set without switching). You can also
+       put several cards on one line with spaces between them (`44 45 46`) and press Enter once.
+     - **All foil** makes every card typed foil (foil-only and normal-only cards are always right).
+     - Each card shows its picture, the pile it goes in, and the box (for example **META → Meta 2**),
+       with the same sounds as the phone. A wrong number shows "Not found" with a low tone and leaves
+       the text selected so you can fix it. **Undo last** takes the last entry back out.
+2. The page sorts every copy:
+   - **Misc:** every rune, token, and battlefield. Tokens go in a penny sleeve, Showcase runes are
+     double-sleeved, and basic runes stay loose. A battlefield worth $20 or more goes to Toploaders
+     instead (for example the Packed Amphitheater Showcase, RAD-184), and a banned battlefield goes to Junk.
+   - **Meta:** played in at least 1% of tournament decks (Radiance or Vendetta), or from a set too new
+     to have data. Every copy goes here by default (it's your trade box). If you set a copy limit, foil
+     copies are kept first, then the cheapest printings; a copy over the limit goes to Toploaders if
+     it's worth $20 or more, otherwise to Junk.
+   - **Toploaders:** any other card worth $20 or more, and meta cards worth $50 or more (an expensive
+     printing you'd rather not play with).
+   - **Junk:** everything else, including every banned card (battlefields too) unless it's worth $20
+     or more, in which case it goes to Toploaders.
+   Each group is named after the box its cards go into (for example **Meta 2**). **How cards are
+   sorted** opens the rules and the amounts ($20, $50, 1%, the copy limit).
+3. Pull the cards. Tick them off as you go:
    - The checkbox pulls all copies in a row (or none).
    - Rows with several copies have a counter (**− 1/3 +**), so you can pull some copies and leave the
      rest. Clicking anywhere on the row adds one copy; after the last copy it goes back to none.
      A partly pulled row shows a dash in its checkbox and a green name.
    - Shift-click ticks every row between two clicks; **Tick all** does a whole group.
-   - **Grid** (next to the search box) shows each card as a big picture instead of a row; click a
-     picture to pull a copy. **List** goes back. **Order** sorts by set and number, name, or price.
+   - **Grid** shows each card as a big picture instead of a row; click a picture to pull a copy.
+     **List** goes back. **Order** sorts by set and number, name, or price.
    - **Hide pulled** hides everything you've finished, so only what's left to find is on screen.
    - Fast mode: type part of a name or ID in the search box and press **Enter**. It marks one copy of
      the first match that's still to pull and selects your text, so you can type the next card.
-   - Use the **Goes to** menu on any row to send a card somewhere else (the change stays until you
-     clear the list; **undo change** puts it back).
-   - Ticked cards turn grey and fade out (in List and Grid) so what's left stands out.
-   - The bar with the search box stays at the top of the page as you scroll. Under it is your last
-     tick with an **Undo**; **Log** lists everything you've ticked this list, newest first, with the
-     time and an **Undo** for each. Loading a new list or **Clear** empties the log.
-5. Download the CSVs (**Download all CSVs**, or one per binder). On riftbound.gg, switch to the
-   binder with the same name and import its CSV.
+   - Use the **Goes to** menu on any row to send a card to another pile (**undo change** puts it back).
+   - Ticked cards turn grey and fade out so what's left stands out.
+   - The bar with the search box stays at the top as you scroll. Under it is your last tick with an
+     **Undo**; **Log** lists every tick this session, newest first, each with an **Undo**.
+4. **riftbound.gg CSV** downloads every card in the session in one file, for your main collection
+   on riftbound.gg (no binders needed there).
+5. **Put away** records every copy in the box for its pile and starts an empty session. It tells you
+   how many go into each box and warns if some cards to pull aren't ticked yet.
 
-All the amounts, the 1% cutoff, the copy limit, and the binder names can be changed under
-**Change the amounts or binder names**. The list, ticks, and changes are kept in that browser
-until you tap **Clear**. Hover over a card picture to see it bigger.
+### Collection
+
+- Every box, by kind: **Toploaders**, **Meta 1**, **Misc**, **Junk 1**. Each kind has **+ Next box**:
+  it starts **Meta 2**, **Junk 2**, **Toploaders 2**, and so on, and from then on new cards of that kind
+  go into the new box ("New cards go here"). Earlier boxes keep their cards.
+- **Where is…**: type a name or ID to see every box that has it, with counts (normal and foil
+  separately), for example "Thousand-Tailed Watcher ✦ — Meta 1 ×3, Junk 2 ×1".
+- Click a box to open it: every card in it with counts and prices. **Rename** the box, **Put new …
+  cards here** (go back to an older box), **− 1** removes a copy (sold, traded, lost), **Move to…**
+  moves all copies of that card to another box, and **Delete empty box**.
+- **Undo last put away** takes the last put-away cards back out of their boxes (and back into the
+  session if the session is empty).
+- **riftbound.gg CSV**: the **Whole collection** in one file, or only the **Last put away**. Try a
+  small import first: if riftbound.gg adds to your counts, import each put away; if it replaces them,
+  import the whole collection.
+- **Where-everything-is CSV**: one line per box and card (Box, CardId, Name, Set, Foil, Copies, Price),
+  for a spreadsheet.
+- **Saving:** the collection is kept in the browser (it asks once to keep this site's storage).
+  Firefox can't write to a file on its own, so use **Save to file** after a session: it downloads
+  `rift-collection-….json` (to Downloads, or wherever Firefox asks if you turn on "Always ask you
+  where to save files"). The top right shows how many changes aren't saved to a file yet.
+  **Open file** loads a saved file back, for example after clearing Firefox's data or on another
+  computer. It replaces what's in the browser (it asks first).
 
 The sorter shows the same version number as the app next to its title (click it to reload). If the
 site has a newer version than the page you have open, a gold **Reload for v…** button appears.
@@ -350,7 +388,7 @@ site has a newer version than the page you have open, a gold **Reload for v…**
 ## Files
 
 - `index.html`, `app.js`: the app.
-- `sort.html`, `sort.js`: the box sorter for a computer (section 9).
+- `sort.html`, `sort.js`: the box sorter and collection for a computer (section 9).
 - `cards.json`: 1,408 printings (Origins, Proving Grounds, Spiritforged, Unleashed,
   Vendetta, Radiance), from Riot's public card gallery via
   github.com/Dystorted888/riftbound-card-data, snapshot of 2026-10-26. The 77 battlefield
