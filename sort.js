@@ -430,7 +430,7 @@
   }
   const syncSet = set => setQeSet(set);
   function renderSets() {
-    const html = mini => SET_ORDER.map((k, i) => `<button data-s="${k}" aria-pressed="${k === S.qeSet}" title="Type /${i + 1} to switch to ${SET_NAMES[k]}"><b>/${i + 1}</b>${k}${mini ? '' : ` <small>${esc(SET_NAMES[k])}</small>`}</button>`).join('');
+    const html = mini => SET_ORDER.map((k, i) => `<button data-s="${k}" aria-pressed="${k === S.qeSet}" title="Type /${i + 1} to switch to ${SET_NAMES[k]}">${mini ? `<b>/${i + 1}</b>${k}` : `<span class="sn"><b>/${i + 1}</b> ${k}</span><small>${esc(SET_NAMES[k])}</small>`}</button>`).join('');
     $('#qeSets').innerHTML = html(false); $('#srSets').innerHTML = html(true);
   }
   ['#qeSets', '#srSets'].forEach(id => $(id).addEventListener('click', e => {
@@ -845,8 +845,10 @@
   }
   function qeShow(card, foil, n, err) {
     const img = $('#qeImg'), ph = $('#qePh'), pile = $('#qePile'), nm = $('#qeName'), meta = $('#qeMeta');
-    if (err) { nm.textContent = err; nm.className = 'qeName err'; pile.hidden = true; meta.textContent = ''; chime('bad'); renderQeLog(); return; }
-    if (!card) { img.hidden = true; ph.hidden = false; pile.hidden = true; nm.textContent = ''; meta.textContent = ''; renderQeLog(); return; }
+    const box = $('#qeShow');
+    if (err) { box.classList.add('blank'); nm.textContent = err; nm.className = 'qeName err'; pile.hidden = true; meta.textContent = ''; chime('bad'); renderQeLog(); return; }
+    if (!card) { box.classList.add('blank'); img.hidden = true; pile.hidden = true; nm.textContent = ''; meta.textContent = 'The card, its pile, and its box show here.'; renderQeLog(); return; }
+    box.classList.remove('blank');
     const r = rows.filter(y => y.id === card.i && y.foil === foil).pop(), d = r ? r.dest : 'junk';
     if (card.m && DATA.img) { img.src = DATA.img + card.m + '?w=480'; img.hidden = false; ph.hidden = true; } else { img.hidden = true; ph.hidden = false; ph.textContent = card.n; }
     pile.className = 'pile pile-' + d; pile.hidden = false;
@@ -942,7 +944,7 @@
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.25';
+  const SORT_VERSION = '1.26';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;
@@ -961,7 +963,7 @@
   /* ---- boot ---- */
   async function boot() {
     try {
-      DATA = await (await fetch('cards.json')).json();
+      DATA = await (await fetch('cards.json', { cache: 'no-cache' })).json();
       for (const c of DATA.cards) { byId.set(c.i.toUpperCase(), c); const k = normName(c.n); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(c); }
     } catch (e) { ui.data.textContent = "Couldn't load the card list (cards.json). Open this page from the Rift Scanner site."; return; }
     try {

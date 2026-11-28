@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.25 (shown next to the title in the app).
+Version 1.26 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
