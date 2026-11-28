@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.15 (shown next to the title in the app).
+Version 1.17 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -126,7 +126,11 @@ top, so you can read the number off the card, then a row of sets and the keys.
   doesn't jump. The camera stops reading while the keypad is open.
 - A card you type in while it's still under the camera isn't counted again when the camera reads it.
 
-- Drop a card. When it's read, the phone beeps, the frame flashes, and the name shows in gold.
+- Drop a card. When it's read, the phone sounds, the frame flashes, and the name shows in gold.
+  The sound tells you what it is without looking: the usual short **beep** for junk, runes, and
+  tokens; a rising **two-note chime** for meta or playable cards; and a bright **four-note chime**
+  for cards worth your "set it aside" amount or more (that wins over meta). A code that isn't in the
+  card list gets a low tone.
 - Drop the next card. The page waits for the motion to stop, then reads again.
 - **Make foil:** after a common or uncommon is added, a **Make foil** button shows next to its
   name. Tap it to switch that copy to foil (it changes to **Foil ✓**; tap again to switch back).
@@ -150,13 +154,16 @@ top, so you can read the number off the card, then a row of sets and the keys.
   off, set **Battlefields (sideways code)** to Off in Settings. **Photos** also tries the sideways corners.
 - **Prices:** each card shows its TCGplayer market price. The list shows a total value.
   Cards at or above your **Flag cards worth at least** amount ($20 by default) get a gold "set it aside"
-  tag and a double beep, so you know to sleeve and toploader them. Prices come from
+  tag and the bright chime, so you know to sleeve and toploader them. Prices come from
   github.com/rleutz/riftbound-prices, a public file that is updated daily. It has one price
   per card, so a foil common may be worth more than shown. If it can't load, scanning
   still works.
 - The card panel has a fixed layout so nothing jumps around: picture, code and rarity, name (✦ after it
-  if this copy is foil, foil-only cards included), then one line with the play-rate label, **Have**
-  (copies in your list across all binders: `2 normal`, `✦1 foil`, or `2 · ✦1`), and the price, then
+  if this copy is foil, foil-only cards included), then the play-rate label on its own line, then
+  the counts (copies in your list across all binders: a card icon with the normal count and ✦ with
+  the foil count; a zero is dimmed) and the price. The price is coloured by value: grey under $1,
+  white $1–5, pale gold $5 up to your "set it aside" amount, gold with ★ from that amount, and
+  orange with ★ from $100. List rows use the same colours. Then
   the **Make foil** button (it reads **Foil only** or **No foil** when the card only comes one way)
   and the binder picker. **Say the card name** reads each one out loud.
 - **Undo** removes the last card added, and **Redo** puts it back. Each button shows which card it will
@@ -169,6 +176,8 @@ top, so you can read the number off the card, then a row of sets and the keys.
 - **Scan log** (below the buttons) lists every copy you add in order, newest first, with its number,
   set code, foil, binder, and time. Undone copies stay in the log, greyed out and crossed off, until you
   add something new. It shows the last 60; the full list is in the Session section.
+- **Card list** is folded by default so the export buttons are right under the totals. Its header shows
+  the card and row count; tap it to open the list. It stays open or folded the way you last left it.
 - Each row in the list has a compact counter: **− 2 +** for normal copies, and a gold-edged one with a
   ✦ for foil copies. Commons and uncommons, which come both ways, show a small **+✦** (or **+N**) button
   for the kind they don't have yet. Tap it to add that kind and its full counter appears.
@@ -285,13 +294,15 @@ If you scan a whole box into one binder, the box sorter tells you what to pull o
 3. The page sorts every copy:
    - **Misc:** every rune, token, and battlefield. Tokens go in a penny sleeve, Showcase runes
      are double-sleeved, and basic runes stay loose. A battlefield worth $20 or more goes to
-     Toploaders instead (for example the Packed Amphitheater Showcase, RAD-184).
+     Toploaders instead (for example the Packed Amphitheater Showcase, RAD-184), and a banned
+     battlefield goes to Junk 1.
    - **Meta 1:** played in at least 1% of tournament decks (Radiance or Vendetta), or from a
      set too new to have data. At most 3 copies per card name; foil copies are kept first,
      then the cheapest printings.
    - **Toploaders:** any other card worth $20 or more, and meta cards worth $50 or more
      (an expensive printing you'd rather not play with).
-   - **Junk 1:** everything else stays in the box. Banned cards count as unplayed.
+   - **Junk 1:** everything else stays in the box, including every banned card (battlefields too)
+     unless it's worth $20 or more, in which case it goes to Toploaders.
    A copy over the 3-per-name limit goes to Toploaders if it's worth $20 or more, otherwise to Junk 1.
 4. Pull the cards. Tick each one off as you go. Use the **Goes to** menu on any row to send a card
    somewhere else (the change stays until you clear the list; **undo change** puts it back).

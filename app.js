@@ -85,13 +85,14 @@ if (typeof document !== 'undefined') {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
   };
-  const APP_VERSION = '1.15';
+  const APP_VERSION = '1.17';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), quickWrap: $('#quickWrap'), qOpen: $('#qOpen'), pad: $('#pad'), padBack: $('#padBack'), padZoom: $('#padZoom'), padClose: $('#padClose'), qSets: $('#qSets'), qSetShow: $('#qSetShow'), qNumShow: $('#qNumShow'), qHint: $('#qHint'), keys: $('#keys'), qHits: $('#qHits'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
     start: $('#startBtn'), foil: $('#foilBtn'), undo: $('#undoBtn'), redo: $('#redoBtn'), nextFoil: $('#nextFoilBtn'), stack: $('#stack'), redoName: $('#redoName'), scanLog: $('#scanLog'), logEmpty: $('#logEmpty'), logCount: $('#logCount'), again: $('#addAgainBtn'), outline: $('#outlineBtn'), box: $('#boxBtn'),
     photoIn: $('#photoIn'), photoLog: $('#photoLog'), camSel: $('#camSel'), resSel: $('#resSel'), needSel: $('#needSel'), moveSel: $('#moveSel'),
     unkSel: $('#unkSel'), bfSel: $('#bfSel'), sndSel: $('#sndSel'), dbgSel: $('#dbgSel'), debug: $('#debug'), dbgCanvas: $('#dbgCanvas'), dbgText: $('#dbgText'),
+    listDetails: $('#listDetails'), listSum: $('#listSum'),
     dataNote: $('#dataNote'), manualIn: $('#manualIn'), manualBtn: $('#manualBtn'), cardList: $('#cardList'), cards: $('#cards'), empty: $('#emptyMsg'),
     totCards: $('#totCards'), totUnique: $('#totUnique'), totFoil: $('#totFoil'), share: $('#shareBtn'), dl: $('#dlBtn'), copy: $('#copyBtn'),
     copyTxt: $('#copyTxtBtn'), clear: $('#clearBtn'), csvOut: $('#csvOut'), dlg: $('#confirmDlg'), dlgMsg: $('#confirmMsg'), dlgPickWrap: $('#confirmPickWrap'), dlgPick: $('#confirmPick'),
@@ -256,6 +257,30 @@ if (typeof document !== 'undefined') {
       o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.32);
     } catch (e) { /* no audio */ }
   }
+  // Chimes by what the card is: 'plain' = the usual beep (junk, runes, tokens), 'meta' = meta or playable,
+  // 'money' = worth the "set it aside" amount or more (wins over meta). All major-key and upward: nothing sad.
+  function tone(f, at, dur, vol, type) {
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + at;
+    o.type = type || 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function chime(kind) {
+    if (settings.snd !== '1') return;
+    if (kind !== 'meta' && kind !== 'money') { beep(true); return; }
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (kind === 'meta') { tone(1319, 0, 0.12, 0.22, 'triangle'); tone(1760, 0.09, 0.18, 0.22, 'triangle'); }          // E6 → A6
+      else { [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, i * 0.075, i === 3 ? 0.35 : 0.14, 0.2, 'sine'));          // C6 E6 G6 C7
+        tone(4186, 0.225, 0.3, 0.05, 'sine'); }                                                                          // sparkle on top
+    } catch (e) { /* no audio */ }
+  }
+  // Price colour by value: under $1 grey, $1–5 white, $5 up to the "set it aside" amount pale gold, that amount gold, $100+ orange.
+  function priceTier(pr) {
+    if (pr == null) return '';
+    const flag = +settings.val || 20;
+    return pr >= 100 ? 'pt4' : pr >= flag ? 'pt3' : pr >= 5 ? 'pt2' : pr >= 1 ? 'pt1' : 'pt0';
+  }
   function flash() { ui.flash.classList.add('go'); requestAnimationFrame(() => requestAnimationFrame(() => ui.flash.classList.remove('go'))); }
 
   /* ---- tally ---- */
@@ -357,7 +382,7 @@ if (typeof document !== 'undefined') {
       const cl = classify(card);
       if (cl && cl.junk) nJunk += e.normal + e.foil; else nKeep += e.normal + e.foil;
       if ((filter === 'junk' && !(cl && cl.junk)) || (filter === 'keep' && cl && cl.junk)) return '';
-      const meta = `${cl ? `<span class="tag t-${cl.k}">${esc(cl.label)}</span> · ` : ''}${esc(e.code)}${card ? ' · ' + esc(card.r) : ''}${pr != null ? ` · <span class="price${flag && pr >= flag ? ' money' : ''}">${money(pr)}</span>` : ''}${e.unknown ? ' · <span class="warn">not in card list</span>' : ''}`;
+      const meta = `${cl ? `<span class="tag t-${cl.k}">${esc(cl.label)}</span> · ` : ''}${esc(e.code)}${card ? ' · ' + esc(card.r) : ''}${pr != null ? ` · <span class="price ${priceTier(pr)}">${money(pr)}</span>` : ''}${e.unknown ? ' · <span class="warn">not in card list</span>' : ''}`;
       // Compact counters: a pill for each kind the row has; a small add button for the other kind when the card comes both ways.
       const star = '<svg class="ic"><use href="#i-foil"/></svg>';
       const pill = (kk, n, foilKind) => `<div class="cnt${foilKind ? ' f' : ''}"><button data-a="${kk}-" data-k="${esc(k)}" aria-label="One less ${foilKind ? 'foil' : 'normal'}">−</button><span aria-label="${n} ${foilKind ? 'foil' : 'normal'}">${foilKind ? star : ''}${n}</span><button data-a="${kk}+" data-k="${esc(k)}" aria-label="One more ${foilKind ? 'foil' : 'normal'}">+</button></div>`;
@@ -372,6 +397,7 @@ if (typeof document !== 'undefined') {
     if (rows.length && !ui.cards.children.length) { ui.empty.style.display = ''; ui.empty.textContent = filter === 'junk' ? 'No junk in this session.' : 'Nothing to keep yet.'; }
     else ui.empty.textContent = 'Scanned cards show up here, newest first.';
     ui.totCards.textContent = tot; ui.totUnique.textContent = new Set(rows.map(e => e.id)).size; ui.totFoil.textContent = foil;
+    ui.listSum.textContent = rows.length ? `· ${tot} card${tot === 1 ? '' : 's'}, ${rows.length} row${rows.length === 1 ? '' : 's'}` : '· empty';
     ui.totValue.textContent = PRICES ? money(value) : '–';
     ui.undo.disabled = !log.length;
     ui.again.disabled = !log.length;
@@ -429,6 +455,9 @@ if (typeof document !== 'undefined') {
     ui.logEmpty.hidden = !!(log.length || redoStack.length);
     ui.logCount.textContent = log.length ? `${log.length} scan${log.length === 1 ? '' : 's'}` + (log.length > SHOW ? `, showing the last ${SHOW}` : '') : '';
   }
+  // The card list is folded by default so the export buttons are close to the top; it remembers if you leave it open.
+  ui.listDetails.open = !!store.get('listOpen', false);
+  ui.listDetails.addEventListener('toggle', () => store.set('listOpen', ui.listDetails.open));
   ui.cards.addEventListener('click', ev => {
     const b = ev.target.closest('button[data-a]'); if (!b) return;
     const key = b.dataset.k, e = tally[key]; if (!e) return;
@@ -737,13 +766,14 @@ if (typeof document !== 'undefined') {
     const rows = Object.values(tally).filter(x => x.id === rec.id);
     const haveN = rows.reduce((a, x) => a + x.normal, 0), haveF = rows.reduce((a, x) => a + x.foil, 0);
     const STAR = '<svg class="ic"><use href="#i-foil"/></svg>';
-    const have = haveN && haveF ? `${haveN} · ${STAR}${haveF}` : haveF ? `${STAR}${haveF} foil` : haveN ? `${haveN} normal` : '';
+    const NORM = '<svg class="ic nrm"><use href="#i-card"/></svg>';
+    const have = `<b class="cn${haveN ? '' : ' z'}" aria-label="${haveN} normal">${NORM}${haveN}</b><b class="cn${haveF ? '' : ' z'}" aria-label="${haveF} foil">${STAR}${haveF}</b>`;
     const pr = card ? priceOf(card.i) : undefined, flag = +settings.val, rich = flag && pr != null && pr >= flag;
     const cl = classify(card);
     const chips = [
       cl ? `<span class="t-${cl.k}">${esc(cl.label)}</span>` : `<span class="t-none">${card ? 'No play data' : ''}</span>`,
-      `<span>${have ? 'Have ' + have : ''}</span>`,
-      `<span${rich ? ' class="money"' : ''}>${pr != null ? money(pr) + (rich ? ' ★' : '') : ''}</span>`
+      `<span class="have">${have}</span>`,
+      `<span class="${priceTier(pr)}">${pr != null ? money(pr) + (rich ? ' ★' : '') : ''}</span>`
     ].join('');
     showRead(card, state, true, card ? '' : rec.id, chips);
     if (rec.foil) ui.readName.insertAdjacentHTML('beforeend', `<span class="nameStar" aria-label="foil">${STAR}</span>`);
@@ -754,7 +784,8 @@ if (typeof document !== 'undefined') {
     ui.foilLast.setAttribute('aria-pressed', !!rec.foil);
     ui.foilLast.querySelector('span').textContent = canFoil ? (rec.foil ? 'Foil ✓' : 'Make foil') : card && card.f === 'f' ? 'Foil only' : 'No foil';
     if (quiet) return;
-    beep(!!card, rich); flash();
+    if (!card) beep(false); else chime(rich ? 'money' : cl && (cl.k === 'meta' || cl.k === 'play') ? 'meta' : 'plain');
+    flash();
     say((card ? card.n : 'Unknown code') + (rich ? ', worth ' + Math.round(pr) + ' dollars' : ''));
   }
   // Foil button in the read panel: switches the copy that was just added between normal and foil.

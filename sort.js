@@ -123,7 +123,8 @@
     if (card.t === 'B') { // battlefields share the misc box with runes and tokens, unless they're valuable
       const ban = bannedSet.has(normName(card.n)), r = USAGE && USAGE.cur ? Math.max(rateIn(card, USAGE.cur), USAGE.prev ? rateIn(card, USAGE.prev) : 0) : null;
       const label = 'Battlefield' + (ban ? ' · banned' : r != null ? ' · ' + pct(r) : '');
-      return rich ? { dest: 'top', label, why: `Battlefield, ${money(p)} ≥ $${S.top}` } : { dest: 'rt', label, why: ban ? 'Battlefield (banned)' : 'Battlefield' };
+      if (rich) return { dest: 'top', label, why: `${ban ? 'Banned battlefield' : 'Battlefield'}, ${money(p)} ≥ $${S.top}` };
+      return ban ? { dest: 'junk', label, why: 'Banned battlefield' } : { dest: 'rt', label, why: 'Battlefield' };
     }
     if (bannedSet.has(normName(card.n))) return rich ? { dest: 'top', label: 'Banned', why: `Banned, but ${money(p)} ≥ $${S.top}` } : { dest: 'junk', label: 'Banned', why: 'Banned' };
     if (!USAGE || !USAGE.cur) return rich ? { dest: 'top', label: 'No play data', why: `${money(p)} ≥ $${S.top}` } : { dest: 'junk', label: 'No play data', why: 'Play rates not loaded', check: true };
@@ -216,10 +217,10 @@
   }
   function render() {
     store.set('settings', S);
-    ui.rules.innerHTML = `<li><b>${esc(S.nRt)}:</b> every rune, token, and battlefield (battlefields worth $${S.top} or more go to ${esc(S.nTop)}).</li>
+    ui.rules.innerHTML = `<li><b>${esc(S.nRt)}:</b> every rune, token, and battlefield (banned battlefields go to ${esc(S.nJunk)}; battlefields worth $${S.top} or more go to ${esc(S.nTop)}).</li>
       <li><b>${esc(S.nMeta)}:</b> played in at least ${S.play}% of tournament decks (Radiance or Vendetta), or from a set too new to have data. Up to ${+S.cap > 0 ? S.cap + ' copies per card name, foils first' : 'any number of copies'}.</li>
       <li><b>${esc(S.nTop)}:</b> anything else worth $${S.top} or more, and meta cards worth $${S.metaTop} or more${+S.metaTop > 0 ? '' : ' (off)'}.</li>
-      <li><b>${esc(S.nJunk)}:</b> everything else stays in the box. Banned cards count as unplayed.</li>`;
+      <li><b>${esc(S.nJunk)}:</b> everything else stays in the box, including every banned card (battlefields too) unless it's worth $${S.top} or more.</li>`;
     ui.files.textContent = files.length ? 'Loaded: ' + files.map(f => `${f.name} (${f.copies})`).join(', ') : '';
     const q = ui.search.value.trim().toLowerCase();
     const shown = rows.filter(r => !q || r.name.toLowerCase().includes(q) || r.id.toLowerCase().includes(q));

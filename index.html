@@ -97,7 +97,7 @@ html,body{overflow-x:hidden}
 .keys button{min-height:50px;font-size:24px;font-weight:600;border-radius:12px;background:var(--panel2)}
 .keys button.alt{color:var(--acc)}
 .padClose{min-height:40px;font-size:15px}
-.read{margin:10px 10px 0;padding:12px;display:flex;gap:12px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);height:162px;overflow:hidden}
+.read{margin:10px 10px 0;padding:12px;display:flex;gap:12px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);height:184px;overflow:hidden}
 .read img{width:66px;aspect-ratio:63/88;object-fit:cover;border-radius:5px;background:#000;flex:none}
 .readTxt{flex:1}
 .read .code{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
@@ -110,7 +110,7 @@ html,body{overflow-x:hidden}
 .read .state{font-size:14px;color:var(--mute);margin-top:6px;height:1.45em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .read .code{height:1.45em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .readTxt{flex:1;min-width:0}
-/* steady layout: three fixed columns of plain text, and the two buttons always in the same place */
+/* steady layout: two fixed lines (label; counts + price), and the two buttons always in the same place */
 .rstats{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:20px 20px;column-gap:10px;row-gap:2px;margin-top:6px;height:42px;font-size:14px;line-height:20px}
 .rstats span:first-child{grid-column:1/-1}
 .rstats span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:3px}
@@ -118,6 +118,11 @@ html,body{overflow-x:hidden}
 .rstats .ic{width:12px;height:12px;color:var(--acc);flex:none}
 .rstats .t-meta{color:#7fdc9f}.rstats .t-play{color:var(--box)}.rstats .t-junk{color:var(--bad)}.rstats .t-keep{color:var(--acc)}.rstats .t-none{color:var(--mute)}
 .rstats .money{color:var(--acc);font-weight:700}
+.rstats .have{gap:12px}
+.rstats .cn{display:inline-flex;align-items:center;gap:4px;font-weight:650;font-variant-numeric:tabular-nums}
+.rstats .cn .nrm{color:var(--ink);opacity:.75}
+.rstats .cn.z{opacity:.35;font-weight:500}
+.pt0{color:var(--mute)}.pt1{color:var(--ink)}.pt2{color:#e9d49a}.pt3{color:var(--acc);font-weight:700}.pt4{color:#ff9b5e;font-weight:750}
 .acts{display:flex;gap:6px;margin-top:8px;height:28px;align-items:center}
 .acts .mini{width:118px;justify-content:center;flex:none}
 .acts .binderPill{flex:1;min-width:0}
@@ -219,6 +224,8 @@ ol.scanlog li.undone .nm{text-decoration:line-through}
 .usageHelp a{color:var(--box);word-break:break-all}
 .usageHelp ol{margin:6px 0 0;padding-left:20px}
 .filters{display:flex;gap:6px;margin-bottom:10px}
+.listDetails{margin-top:10px}
+.listSum{color:var(--mute);font-weight:500;font-size:14px;margin-left:2px}
 .filters button{min-height:38px;font-size:14px;border-radius:99px;padding:0 14px}
 .filters b{font-weight:700;margin-left:2px}
 .chip.t-meta{color:#7fdc9f;border-color:#2f6b45}
@@ -271,6 +278,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"/></symbol>
     <symbol id="i-foil" viewBox="0 0 24 24"><path d="M12 3l2.1 6.4L20 12l-5.9 2.6L12 21l-2.1-6.4L4 12l5.9-2.6z"/></symbol>
     <symbol id="i-photos" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-8 8"/></symbol>
     <symbol id="i-outline" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2" stroke-dasharray="3 2.4"/></symbol>
@@ -373,7 +381,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
         <label for="metaSel">Meta: played in at least</label><select id="metaSel"><option value="5">5% of tournament decks</option><option value="10" selected>10% of tournament decks</option><option value="15">15% of tournament decks</option></select>
         <label for="valSel">Flag cards worth at least</label><select id="valSel"><option value="0">Off</option><option value="2">$2</option><option value="5">$5</option><option value="10">$10</option><option value="20" selected>$20</option><option value="25">$25</option><option value="30">$30</option><option value="50">$50</option></select>
         <label for="sayName">Say the card name</label><select id="sayName"><option value="0" selected>Off</option><option value="1">On</option></select>
-        <label for="sndSel">Sound</label><select id="sndSel"><option value="1" selected>Beep on add</option><option value="0">Off</option></select>
+        <label for="sndSel">Sound</label><select id="sndSel"><option value="1" selected>Chime on add</option><option value="0">Off</option></select>
         <label for="bfSel">Battlefields (sideways code)</label><select id="bfSel"><option value="1" selected>Read them</option><option value="0">Off</option></select>
         <label for="unkSel">Codes not in card list</label><select id="unkSel"><option value="0" selected>Ignore</option><option value="1">Add (after 3 reads)</option></select>
         <label for="dbgSel">Show what the OCR sees</label><select id="dbgSel"><option value="0" selected>Off</option><option value="1">On</option></select>
@@ -410,15 +418,20 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       </div>
       <div class="usageHelp" id="usageHelp" hidden></div>
     </div>
-    <div class="listHead">
-      <select id="listBinder" aria-label="Show binder"></select>
-    </div>
-    <div class="filters" role="group" aria-label="Show">
-      <button class="toggle" data-f="all" aria-pressed="true">All</button>
-      <button class="toggle" data-f="junk" aria-pressed="false">Junk <b id="nJunk">0</b></button>
-      <button class="toggle" data-f="keep" aria-pressed="false">Keep <b id="nKeep">0</b></button>
-    </div>
-    <div class="panel"><ul class="cards" id="cards"></ul><div class="empty" id="emptyMsg">Scanned cards show up here, newest first.</div></div>
+    <details id="listDetails" class="listDetails">
+      <summary><span class="row"><svg class="ic"><use href="#i-list"/></svg>Card list <small class="listSum" id="listSum"></small></span></summary>
+      <div class="panel">
+        <div class="listHead">
+          <select id="listBinder" aria-label="Show binder"></select>
+        </div>
+        <div class="filters" role="group" aria-label="Show">
+          <button class="toggle" data-f="all" aria-pressed="true">All</button>
+          <button class="toggle" data-f="junk" aria-pressed="false">Junk <b id="nJunk">0</b></button>
+          <button class="toggle" data-f="keep" aria-pressed="false">Keep <b id="nKeep">0</b></button>
+        </div>
+        <ul class="cards" id="cards"></ul><div class="empty" id="emptyMsg">Scanned cards show up here, newest first.</div>
+      </div>
+    </details>
     <label class="exportPick"><span>Export</span><select id="exportBinder" aria-label="Binder to export"></select></label>
     <div class="exports">
       <button class="primary w2" id="shareBtn"><svg class="ic"><use href="#i-share"/></svg>Share CSV for riftbound.gg</button>
@@ -440,6 +453,6 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="app.js?v=1.15"></script>
+<script src="app.js?v=1.17"></script>
 </body>
 </html>
