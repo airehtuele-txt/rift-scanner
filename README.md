@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.19 (shown next to the title in the app).
+Version 1.20 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -319,8 +319,14 @@ If you scan a whole box into one binder, the box sorter tells you what to pull o
    - **Junk 1:** everything else stays in the box, including every banned card (battlefields too)
      unless it's worth $20 or more, in which case it goes to Toploaders.
    A copy over the 3-per-name limit goes to Toploaders if it's worth $20 or more, otherwise to Junk 1.
-4. Pull the cards. Tick each one off as you go. Use the **Goes to** menu on any row to send a card
-   somewhere else (the change stays until you clear the list; **undo change** puts it back).
+4. Pull the cards. Tick them off as you go:
+   - The checkbox pulls all copies in a row (or none).
+   - Rows with several copies have a counter (**− 1/3 +**), so you can pull some copies and leave the
+     rest. Clicking anywhere on the row adds one copy; after the last copy it goes back to none.
+     A partly pulled row shows a dash in its checkbox and a green name.
+   - Shift-click ticks every row between two clicks; **Tick all** does a whole group.
+   - Use the **Goes to** menu on any row to send a card somewhere else (the change stays until you
+     clear the list; **undo change** puts it back).
 5. Download the CSVs (**Download all CSVs**, or one per binder). On riftbound.gg, switch to the
    binder with the same name and import its CSV.
 

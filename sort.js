@@ -48,7 +48,7 @@
   let input = store.get('input', []);   // [{id, normal, foil, name, set, unknown}] summed by id
   let files = store.get('files', []);   // [{name, copies}]
   let over = store.get('over', {});     // rowKey -> dest
-  let pulled = store.get('pulled', {}); // rowKey -> true
+  let pulled = store.get('pulled', {}); // rowKey -> copies pulled (true from older versions = all of them)
   let rows = [];
   const saveList = () => { store.set('input', input); store.set('files', files); store.set('over', over); store.set('pulled', pulled); };
 
@@ -197,18 +197,19 @@
     { d: 'junk', title: () => S.nJunk, sub: 'These stay in the box.', fold: true }
   ];
   const copies = list => list.reduce((a, r) => a + r.n, 0);
+  const pulledOf = r => r.dest === 'junk' ? 0 : pulled[r.key] === true ? r.n : Math.max(0, Math.min(+pulled[r.key] || 0, r.n));
   const value = list => list.reduce((a, r) => a + (r.price || 0) * r.n, 0);
   let openJunk = store.get('openJunk', false);
 
   function rowHtml(r) {
-    const c = r.card, code = c ? c.c : r.id, overridden = r.dest !== r.auto, done = !!pulled[r.key];
+    const c = r.card, code = c ? c.c : r.id, overridden = r.dest !== r.auto, pn = pulledOf(r), done = pn >= r.n, part = pn > 0 && !done;
     const opts = DESTS.map(d => `<option value="${d}"${d === r.dest ? ' selected' : ''}>${esc(dName(d))}</option>`).join('');
     const k = r.label.split(' ')[0].toLowerCase();
-    return `<tr class="${done ? 'done' : ''}${overridden ? ' ovr' : ''}" data-key="${esc(r.key)}">
-      <td class="ck"><input type="checkbox" class="pull" aria-label="Pulled" ${done ? 'checked' : ''}${r.dest === 'junk' ? ' style="visibility:hidden"' : ''}></td>
+    return `<tr class="${done ? 'done' : ''}${part ? ' part' : ''}${overridden ? ' ovr' : ''}" data-key="${esc(r.key)}">
+      <td class="ck"><input type="checkbox" class="pull" aria-label="Pulled all ${r.n}" ${done ? 'checked' : ''}${part ? ' data-part="1"' : ''}${r.dest === 'junk' ? ' style="visibility:hidden"' : ''}></td>
       <td class="th">${c && c.m ? `<img loading="lazy" alt="" onerror="this.style.visibility='hidden'" src="${esc(imgUrl(c))}" data-big="${esc(imgUrl(c))}">` : ''}</td>
-      <td class="nm"><b>${esc(r.name)}</b>${r.foil ? ' <span class="foil" title="Foil">✦ foil</span>' : ''}<small>${esc(code)}${c ? ' · ' + esc(c.r) : ''}</small></td>
-      <td class="qty">×${r.n}</td>
+      <td class="nm"><b>${esc(r.name)}</b>${r.foil ? ' <span class="foil" title="Foil">✦ foil</span>' : ''} <small>${esc(code)}${c ? ' · ' + esc(c.r) : ''}</small></td>
+      <td class="qty">${r.n > 1 && r.dest !== 'junk' ? `<span class="step"><button class="pm" data-s="-1" aria-label="One fewer pulled"${pn ? '' : ' disabled'}>−</button><b>${pn}/${r.n}</b><button class="pm" data-s="1" aria-label="One more pulled"${done ? ' disabled' : ''}>+</button></span>` : '×' + r.n}</td>
       <td><span class="tag t-${esc(k)}">${esc(r.label)}</span></td>
       <td class="pr">${r.price != null ? money(r.price) : '<span class="mute">—</span>'}</td>
       <td class="why">${esc(r.why)}${overridden ? ` <button class="link reset" title="Back to ${esc(dName(r.auto))}">undo change</button>` : ''}</td>
@@ -231,27 +232,49 @@
     if (unknown.length) html += `<section class="grp g-check"><header><h2>Check by hand <b>${copies(unknown)}</b></h2><p>These IDs aren't in the card list (maybe a newer set). They export with the binder you pick.</p></header><table>${unknown.sort(sorters[S.sort]).map(rowHtml).join('')}</table></section>`;
     for (const g of GROUPS) {
       const all = rows.filter(r => r.dest === g.d), list = shown.filter(r => r.dest === g.d && !r.unknown).sort(sorters[S.sort]);
-      const n = copies(all), np = copies(all.filter(r => pulled[r.key]));
+      const n = copies(all), np = all.reduce((a, r) => a + pulledOf(r), 0);
       const open = !g.fold || openJunk || q;
       html += `<section class="grp g-${g.d}" id="g-${g.d}"><header>
         <h2>${esc(g.title())} <b>${n}</b>${g.fold ? '' : `<span class="prog">${np} of ${n} pulled</span>`}</h2>
         <p>${esc(g.sub)}</p>
-        <div class="gbtns">${g.fold && list.length ? `<button class="fold">${open ? 'Hide' : 'Show'} ${list.length} rows</button>` : ''}<button class="dl" data-d="${g.d}"${n ? '' : ' disabled'}>Download ${esc(g.title())} CSV</button></div>
+        <div class="gbtns">${!g.fold && n ? `<button class="tickAll" data-d="${g.d}">${np >= n ? 'Untick all' : 'Tick all'}</button>` : ''}${g.fold && list.length ? `<button class="fold">${open ? 'Hide' : 'Show'} ${list.length} rows</button>` : ''}<button class="dl" data-d="${g.d}"${n ? '' : ' disabled'}>Download ${esc(g.title())} CSV</button></div>
       </header>${open ? (list.length ? `<table>${list.map(rowHtml).join('')}</table>` : `<p class="none">${q ? 'No matches.' : 'Nothing here.'}</p>`) : ''}</section>`;
     }
     ui.groups.innerHTML = rows.length ? html : '';
+    ui.groups.querySelectorAll('input.pull[data-part]').forEach(el => { el.indeterminate = true; });
   }
 
   /* ---- events ---- */
   const rowOf = el => rows.find(r => r.key === el.closest('tr').dataset.key);
   ui.groups.addEventListener('change', e => {
     const t = e.target, r = t.closest('tr') && rowOf(t); if (!r) return;
-    if (t.classList.contains('pull')) { if (t.checked) pulled[r.key] = true; else delete pulled[r.key]; }
     if (t.classList.contains('dest')) { if (t.value === r.auto) delete over[r.key]; else over[r.key] = t.value; r.dest = t.value; }
     saveList(); render();
   });
+  // Ticking: click the checkbox or anywhere on the row; Shift-click ticks (or unticks) every row between the last
+  // one you clicked and this one in the same group; "Tick all" does the whole group.
+  let lastTick = null;
+  const setPulled = (r, v) => { v = Math.max(0, Math.min(v === true ? r.n : +v || 0, r.n)); if (v) pulled[r.key] = v; else delete pulled[r.key]; };
   ui.groups.addEventListener('click', e => {
-    const t = e.target;
+    const t = e.target, tr = t.closest('tr[data-key]');
+    const pm = t.closest('.pm');
+    if (pm && tr) { const r = rowOf(t); if (r) { setPulled(r, pulledOf(r) + +pm.dataset.s); lastTick = r.key; saveList(); render(); } return; }
+    if (tr && !t.closest('select, button, a') && (t.classList.contains('pull') || !t.closest('input'))) {
+      const r = rowOf(t); if (!r || r.dest === 'junk') return;
+      // checkbox = all or none; clicking the row adds one copy (after the last one it goes back to none)
+      const now = pulledOf(r), next = t.classList.contains('pull') ? (t.checked ? r.n : 0) : (now >= r.n ? 0 : now + 1);
+      const keys = [...tr.closest('table').querySelectorAll('tr[data-key]')].map(x => x.dataset.key);
+      if (e.shiftKey && lastTick && keys.includes(lastTick)) {
+        const a = keys.indexOf(lastTick), b = keys.indexOf(r.key), all = next > 0;
+        for (const k of keys.slice(Math.min(a, b), Math.max(a, b) + 1)) { const x = rows.find(y => y.key === k); if (x) setPulled(x, all ? x.n : 0); }
+        window.getSelection && window.getSelection().removeAllRanges();
+      } else setPulled(r, next);
+      lastTick = r.key; saveList(); render(); return;
+    }
+    if (t.classList.contains('tickAll')) {
+      const list = rows.filter(r => r.dest === t.dataset.d), on = !list.every(r => pulledOf(r) >= r.n);
+      for (const r of list) setPulled(r, on ? r.n : 0); saveList(); render(); return;
+    }
     if (t.classList.contains('reset')) { const r = rowOf(t); delete over[r.key]; r.dest = r.auto; saveList(); render(); }
     else if (t.classList.contains('fold')) { openJunk = !openJunk; store.set('openJunk', openJunk); render(); }
     else if (t.classList.contains('dl')) download(t.dataset.d);
@@ -309,7 +332,7 @@
   ui.allBtn.onclick = async () => { for (const d of DESTS) if (rows.some(r => r.dest === d)) { download(d); await new Promise(r => setTimeout(r, 400)); } };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.19';
+  const SORT_VERSION = '1.20';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;
