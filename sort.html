@@ -127,6 +127,25 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 .top{grid-template-columns:minmax(260px,1fr) 2fr}
 .chk{display:inline-flex;align-items:center;gap:6px;color:var(--mute);font-size:13px;white-space:nowrap}
 .card h3 .mute{text-transform:none;letter-spacing:0;font-weight:500}
+.setStrip{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.setStrip button{min-height:32px;padding:0 11px;border-radius:999px;font-size:13px;gap:6px;align-items:baseline}
+.setStrip button b{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--acc);font-size:13px}
+.setStrip button small{color:var(--mute);font-size:12px}
+.setStrip button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a1404;font-weight:700}
+.setStrip button[aria-pressed=true] b,.setStrip button[aria-pressed=true] small{color:#1a1404}
+.setStrip.mini{margin:0;gap:4px}
+.setStrip.mini button{min-height:30px;padding:0 8px;font-size:12.5px}
+.setStrip.mini small{display:none}
+.hits{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.hits:empty{display:none}
+.hits button{min-height:34px;padding:0 11px;font-size:13.5px;border-radius:10px;gap:7px}
+.hits button:first-child{border-color:var(--acc)}
+.hits button b{font-variant-numeric:tabular-nums;color:var(--acc);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.hits button small{color:var(--mute);font-size:12px}
+.hits button .d{display:inline-block;width:8px;height:8px;border-radius:50%}
+.hits button.done{opacity:.45}
+.hits .none{color:var(--mute);font-size:13px;padding:6px 2px}
+.bar .hits{margin:0 0 8px}
 .qeKeys{margin:8px 0 0;font-size:12.5px;color:var(--mute);line-height:1.6}
 .qeKeys b{color:var(--ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:0 5px}
 .qeRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -207,13 +226,17 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
     </div>
     <div class="card qe">
       <h3>Quick entry <span class="mute">· type cards on this computer</span></h3>
+      <div class="setStrip" id="qeSets" role="group" aria-label="Set (type /1 to /6 to switch)"></div>
       <div class="qeRow">
-        <select id="qeSet" aria-label="Set"></select>
+        <select id="qeSet" aria-label="Set" hidden></select>
         <input type="text" id="qeIn" autocomplete="off" spellcheck="false" inputmode="numeric" placeholder="Card number, then Enter">
+        <label class="chk" title="Like the phone: 3 digits add the card straight away when only one card has that number"><input type="checkbox" id="qeAuto" checked> Add at 3 digits</label>
         <label class="chk"><input type="checkbox" id="qeFoil"> All foil</label>
         <button id="qeUndo" disabled>Undo last</button>
       </div>
-      <p class="qeKeys"><b>247</b> card · <b>247+</b> foil · <b>247*3</b> three copies · <b>30.</b> alt art · <b>307/</b> signed · <b>/6</b> switch set (number in the menu) · <b>-</b> undo last · <b>Enter</b> on empty = one more of the last card</p>
+      <div class="hits" id="qeHits"></div>
+      <p class="qeKeys"><b>247</b> card (adds by itself at 3 digits when only one card has that number) · <b>+247</b> foil · <b>+</b> Enter right after = make that one foil · <b>*3</b> Enter right after = three copies (or type <b>247*3</b>) · <b>30.</b> alt art · <b>307/</b> signed · <b>/6</b> switch set (the number on the set buttons) · <b>-</b> undo last · <b>Enter</b> on empty = one more of the last card · click a suggestion to add that exact card (runes, tokens, other versions)</p>
+      <p class="qeKeys">The search box above the card list takes the same keys to <b>mark cards pulled</b> (it uses this set too).</p>
       <div class="qeShow" id="qeShow">
         <div class="qePic"><img id="qeImg" alt="" hidden><span id="qePh">Type a card number and press Enter. Enter on an empty box adds another copy of the last card.</span></div>
         <div class="qeInfo">
@@ -242,13 +265,15 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
   <div class="summary" id="summary"></div>
   <div class="bar">
   <div class="tools">
-    <input type="search" id="search" placeholder="Find a card by name or ID, then Enter to mark one pulled">
+    <input type="search" id="search" placeholder="Card number or name, then Enter to mark pulled" title="Numpad keys work here like Quick entry: 247 marks it (by itself at 3 digits when only one card in the list has that number) · +247 foil · + Enter right after = it was the foil · *3 Enter right after = three · 30. alt art · 307/ signed · /6 switch set · - undo last tick · Enter on empty = one more of the last card. Click a suggestion to mark that exact card. Words search card names.">
+    <div class="setStrip mini" id="srSets" role="group" aria-label="Set for card numbers (type /1 to /6 to switch)"></div>
     <div class="seg" role="group" aria-label="View"><button data-view="list">List</button><button data-view="grid">Grid</button></div>
     <label><input type="checkbox" id="hideDone"> Hide pulled</label>
     <label>Order <select id="sortSel"><option value="set">Set and number</option><option value="name">Name</option><option value="price">Price, highest first</option></select></label>
     <button id="rbBtn" title="Every card in this session in one CSV, for riftbound.gg's main collection">riftbound.gg CSV</button>
     <button class="primary" id="putBtn" title="Record every card in this session in its box, then start a new session">Put away</button>
   </div>
+  <div class="hits" id="srHits"></div>
   <div class="ticks"><div class="last" id="lastTick"></div><button id="logBtn">Log (0)</button>
     <div class="logBox" id="logBox" hidden><h4>What you ticked, newest first</h4><ol id="logList"></ol></div></div>
   </div>
@@ -278,6 +303,6 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="sort.js?v=1.24"></script>
+<script src="sort.js?v=1.25"></script>
 </body>
 </html>

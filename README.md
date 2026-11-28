@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.24 (shown next to the title in the app).
+Version 1.25 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -311,12 +311,23 @@ Firefox in mind; any browser works). It has two tabs: **Sort a session** and **C
    - **From the phone:** in the app, set **Export** to **All binders** and tap **Share CSV** (AirDrop it
      to your Mac) or **Download CSV**, then **Load files** (or drag the file onto the page). The
      **Back up** file works too. Several files are added together.
-   - **Quick entry:** type cards on the computer; everything works from a numpad. Pick the set, type the
-     number, press Enter.
-     - `247` = card 247 of the chosen set · `247+` = foil · `247*3` = three copies (`247+*3` three foils)
-     - `30.` = alt art (030a) · `307/` = signed · `/6` = switch to set 6 (the menu shows the numbers:
-       1 OGN, 2 OGS, 3 SFD, 4 UNL, 5 VEN, 6 RAD) · `-` = undo the last card · Enter on an empty box adds
-       one more of the last card
+   - **Quick entry:** type cards on the computer; everything works from a numpad. Pick the set with
+     the set buttons (**/1 OGN**, **/2 OGS**, **/3 SFD**, **/4 UNL**, **/5 VEN**, **/6 RAD**; the lit one is
+     the set you're typing in) or type `/3` and Enter, then type the number.
+     - **Autofill, like the phone:** as you type, every card with that number shows as a button
+       (normal, alt art, signed, rune, token, other versions, with price). Click one to add exactly
+       that card. When you've typed 3 digits and only one card has that number, it's added straight
+       away with no Enter (turn this off with **Add at 3 digits**). If there's an alt art too (`030`
+       and `030a`), it waits: press Enter for the plain one, or type `30.` for the alt art.
+     - `247` = card 247 of the chosen set · `+247` = foil (type the `+` first so it's added as foil)
+     - Right after a card: `+` Enter makes it foil, `*3` Enter makes it three copies. (`247*3` and
+       `247+` still work with Enter when **Add at 3 digits** is off.)
+     - `30.` = alt art (030a) · `307/` = signed · `/6` = switch to set 6 · `-` = undo the last card ·
+       Enter on an empty box adds one more of the last card (an Enter pressed within about a second of
+       an automatic add is ignored, so a habit Enter doesn't add a second copy)
+     - **Runes:** `r3` or `r03` in the set (`sfd-r03` from anywhere); the buttons show the plain rune
+       and its Showcase versions (a, b, c). Origins runes are ordinary numbers (Fury 7, Calm 42, Mind 89,
+       Body 126, Chaos 166, Order 214).
      - Keyboard forms work too: `247f`, `247x3`, `7a`, `307s`, `t1` / `r1` / `sp1` (token, rune,
        special), `sfd` (switch set), `sfd216` (a card from another set without switching). You can also
        put several cards on one line with spaces between them (`44 45 46`) and press Enter once.
@@ -347,8 +358,19 @@ Firefox in mind; any browser works). It has two tabs: **Sort a session** and **C
    - **Grid** shows each card as a big picture instead of a row; click a picture to pull a copy.
      **List** goes back. **Order** sorts by set and number, name, or price.
    - **Hide pulled** hides everything you've finished, so only what's left to find is on screen.
-   - Fast mode: type part of a name or ID in the search box and press **Enter**. It marks one copy of
-     the first match that's still to pull and selects your text, so you can type the next card.
+   - Fast mode (numpad): type a card number in the search box. It uses the same keys, set buttons, and
+     autofill as Quick entry (the small set buttons next to the search box are the same setting):
+     - As you type, the cards in this session with that number show as buttons with how many are
+       pulled and where they go (**1/2 → Meta 1**). Click one to mark a copy of exactly that row.
+     - 3 digits mark the card by themselves when only one card in the session has that number. Without
+       `+` it takes a normal copy first, then a foil if no normal is left; `+247` marks the foil.
+     - Right after: `+` Enter = that mark was the foil, `*3` Enter = mark three. `-` undoes the last
+       tick, Enter on an empty box marks one more of the last card, `/6` switches set.
+     - If the number isn't in this session for the picked set but is in exactly one other set in the
+       session, it uses that. It tells you (with the low tone) when a card is already all pulled, stays
+       in Junk, or isn't in the list. Several cards on one line work with Enter (`44 45 46`).
+   - Words (no numbers) search card names: **Enter** marks one copy of the first match that's still to
+     pull. Either way your text stays selected, so you can type the next card straight away.
    - Use the **Goes to** menu on any row to send a card to another pile (**undo change** puts it back).
    - Ticked cards turn grey and fade out so what's left stands out.
    - The bar with the search box stays at the top as you scroll. Under it is your last tick with an

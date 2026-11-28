@@ -20,6 +20,7 @@
     'Riven, Broken Blade', "Zhonya's Hourglass", 'Stellacorn Herder', 'Nocturne, Horrifying', 'Rhasa the Sunderer', 'Brynhir Thundersong',
     'Dazzling Aurora', 'Baited Hook', "The Arena's Greatest", "Aspirant's Climb", 'Dreaming Tree', 'Obelisk of Power', "Reaver's Row",
     'Star Spring', "Emperor's Dais"];
+  let byCode = new Map();       // 'OGN-247', 'OGN-007A', 'OGN-307*', 'UNL-T01' -> card (filled when the card list loads)
   const SET_ORDER = ['OGN', 'OGS', 'SFD', 'UNL', 'VEN', 'RAD'];
   const SET_NAMES = { OGN: 'Origins', OGS: 'Proving Grounds', SFD: 'Spiritforged', UNL: 'Unleashed', VEN: 'Vendetta', RAD: 'Radiance' };
   const normName = s => String(s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim().replace(/^the /, '');
@@ -40,7 +41,7 @@
   function rateIn(card, w) { let best = 0; for (const c of byName.get(normName(card.n)) || [card]) { const v = w.rates[uKey(c)]; if (v > best) best = v; } return best; }
 
   /* ---- settings ---- */
-  const DEF = { top: 20, metaTop: 50, play: 1, meta: 10, cap: 0, sort: 'set', view: 'list', hideDone: false, qeSet: 'RAD', sound: true };
+  const DEF = { top: 20, metaTop: 50, play: 1, meta: 10, cap: 0, sort: 'set', view: 'list', hideDone: false, qeSet: 'RAD', sound: true, qeAuto: true };
   const S = Object.assign({}, DEF, store.get('settings', {}));
   if (!S.capV) { if (+S.cap === 3) S.cap = 0; S.capV = 2; } // 1.22: Meta keeps every copy by default (trade box)
   const DESTS = ['top', 'meta', 'rt', 'junk'];
@@ -239,8 +240,8 @@
       <li><b>Toploaders:</b> anything else worth $${S.top} or more, and meta cards worth $${S.metaTop} or more${+S.metaTop > 0 ? '' : ' (off)'}.</li>
       <li><b>Junk:</b> everything else stays in the box, including every banned card (battlefields too) unless it's worth $${S.top} or more.</li>`;
     ui.files.textContent = files.length ? 'Loaded: ' + files.map(f => `${f.name} (${f.copies})`).join(', ') : '';
-    const q = ui.search.value.trim().toLowerCase();
-    const shown = rows.filter(r => (!q || r.name.toLowerCase().includes(q) || r.id.toLowerCase().includes(q)) && !(S.hideDone && r.dest !== 'junk' && pulledOf(r) >= r.n));
+    const q = ui.search.value.trim().toLowerCase(), match = q ? searchFilter(q) : null;
+    const shown = rows.filter(r => (!match || match(r)) && !(S.hideDone && r.dest !== 'junk' && pulledOf(r) >= r.n));
     ui.empty.hidden = rows.length > 0; ui.rbBtn.disabled = ui.putBtn.disabled = !rows.length;
     ui.summary.innerHTML = rows.length ? GROUPS.map(g => { const l = rows.filter(r => r.dest === g.d); return `<a href="#g-${g.d}" class="sum s-${g.d}"><span>${esc(g.title())}</span><b>${copies(l)}</b><small>${money(value(l)) || '$0.00'}</small></a>`; }).join('') : '';
     const unknown = shown.filter(r => r.unknown);
@@ -336,17 +337,209 @@
     const u = e.target.closest('[data-undo]'); if (u) { undoTick(+u.dataset.undo); return; }
     if (!ui.logBox.hidden && !e.target.closest('#logBox, #logBtn')) ui.logBox.hidden = true;
   });
-  ui.search.oninput = render;
-  // Enter in the search box pulls one copy of the first card still to pull among the matches, then selects the
-  // search text so you can type the next card straight away.
+  /* Search box, numpad mode: anything with a digit in it (or "/6", "-", "+", "*3") is read like Quick entry, but
+     against the cards in this session: "247" marks one copy of #247 in the set picked with the set buttons, "+247"
+     the foil, "247*3" three copies, "30." alt art, "307/" signed, "/6" switches the set, "-" undoes the last tick,
+     Enter on an empty box marks one more of the last card, "+" / "*3" right after a mark redo it as foil / as three
+     copies. Like the phone, 3 digits mark the card by themselves when only one card in the session has that number,
+     and the cards in the session with the number typed so far show as chips (click = mark one). If the number isn't
+     in this session for that set but is in exactly one other set in the session, that one is used. Words (no
+     digits) search names as before. */
+  const isCode = t => /\d/.test(t) || /^\s*(\/\d|-|\+|[x*]\d+)\s*$/i.test(t);
+  const pullable = r => r && !r.unknown && r.dest !== 'junk';
+  // Cards with the number in one typed token, phone-style: "247", "+247", "ogn-247", "r3", "30.", "307/".
+  // Returns {set, fx, pre, digits, typedSuf, list:[{c, pre, dig, suf}]} or null when the token isn't a number.
+  function numHits(tok, set) {
+    const m = String(tok).toLowerCase().match(/^(?:([a-z]{3})-?)?(f|\+)?(sp|t|r)?(\d{1,3})(a|\.|b|c|s|\*|\/)?(f|\+)?(?:[x*]\d*)?$/);
+    if (!m) return null;
+    const st = m[1] ? m[1].toUpperCase() : set;
+    if (!SET_ORDER.includes(st)) return null;
+    const pre = (m[3] || '').toUpperCase(), n = parseInt(m[4], 10);
+    const ts = m[5] ? (m[5] === '.' || m[5] === 'a' ? 'a' : m[5] === 'b' || m[5] === 'c' ? m[5] : '-STAR') : null;
+    const list = [];
+    for (const c of DATA ? DATA.cards : []) {
+      if (c.s !== st) continue;
+      const k = c.i.slice(st.length + 1).match(/^(R|SP|T)?(\d+)([a-c]|-STAR)?$/i);
+      if (!k || parseInt(k[2], 10) !== n) continue;
+      const x = { c, pre: (k[1] || '').toUpperCase(), dig: k[2], suf: k[3] || '' };
+      if (m[3] && x.pre !== pre) continue;
+      if (ts && x.suf !== ts) continue;
+      list.push(x);
+    }
+    const rank = x => (x.pre ? 10 + ['R', 'SP', 'T'].indexOf(x.pre) * 2 : 0) + (x.suf === 'a' ? 1 : x.suf === 'b' ? 1.2 : x.suf === 'c' ? 1.3 : x.suf ? 1.5 : 0);
+    list.sort((p, q) => rank(p) - rank(q));
+    return { set: st, own: !!m[1], fx: !!(m[2] || m[6]), pre, digits: m[4], typedSuf: ts, list };
+  }
+  const hitLabel = x => [x.pre === 'R' ? 'rune' : x.pre === 'SP' ? 'special' : x.pre === 'T' ? 'token' : '',
+    x.suf === 'a' ? 'alt art' : x.suf === 'b' || x.suf === 'c' ? 'version ' + x.suf : x.suf ? 'signed' : ''].filter(Boolean).join(' · ');
+  const hitCode = x => x.c.s + ' ' + x.pre + x.dig + (x.suf === '-STAR' ? '★' : x.suf);
+  // 3 digits (or a rune/token prefix and 2 digits) typed and exactly one card left with that number: add it
+  const autoReady = (tok, h) => h && /^(?:[a-z]{3}-?)?(?:f|\+)?(?:(?:sp|t|r)\d{2,3}|\d{3})$/i.test(tok)
+    && h.list.filter(x => x.pre === h.pre).length === 1 ? h.list.find(x => x.pre === h.pre) : null;
+  const autoOn = () => $('#qeAuto').checked;
+  const AUTO_GRACE = 1200; // ms
+
+  // session rows for one token (with the other-set fallback); used by the chips, the live filter and auto-mark
+  function sessionHits(tok) {
+    const own = numHits(tok, S.qeSet); if (!own) return null;
+    const inRows = h => h.list.filter(x => rows.some(r => r.card && r.card.i === x.c.i));
+    let h = Object.assign({}, own, { list: inRows(own) });
+    if (!h.list.length && !own.own) {
+      const other = SET_ORDER.filter(k => k !== own.set).map(k => numHits(k + tok.toLowerCase().replace(/^(?:[a-z]{3}-?)/, ''), k)).filter(Boolean).map(x => Object.assign(x, { list: inRows(x) })).filter(x => x.list.length);
+      if (other.length === 1) h = other[0];
+    }
+    return h;
+  }
+  const toksOf = t => t.trim().split(/[\s,;]+/).filter(Boolean);
+  function searchCodes(text) {
+    const { out, errs, set } = qeParse(text), hits = [], miss = errs.slice();
+    for (const x of out) {
+      let cands = rows.filter(r => r.card && r.card.i === x.card.i);
+      if (!cands.length && !x.own) { // same number in another set that is in this session
+        const other = [];
+        for (const k of SET_ORDER) {
+          if (k === x.set) continue;
+          const y = qeParse(k + x.raw.toLowerCase()).out[0];
+          if (y) { const l = rows.filter(r => r.card && r.card.i === y.card.i); if (l.length) other.push({ y, l }); }
+        }
+        if (other.length === 1) { Object.assign(x, { card: other[0].y.card, foil: other[0].y.foil }); cands = other[0].l; }
+      }
+      if (!cands.length) { miss.push(x.raw); continue; }
+      hits.push(Object.assign(x, { cands }));
+    }
+    return { hits, miss, set };
+  }
+  // order copies come off: foil typed → foil rows only; otherwise normal first (foil first if "All foil" is ticked)
+  function rowOrder(h) {
+    const f = h.cands.filter(r => r.foil), nf = h.cands.filter(r => !r.foil);
+    return (h.fx ? f : $('#qeFoil').checked ? f.concat(nf) : nf.concat(f)).filter(pullable);
+  }
+  function searchFilter(q) { // rows to show for the search text
+    if (!isCode(q)) return r => r.name.toLowerCase().includes(q) || r.id.toLowerCase().includes(q);
+    const keys = new Set();
+    for (const t of toksOf(q)) { const h = sessionHits(t); if (h) for (const x of h.list) rows.forEach(r => { if (r.card && r.card.i === x.c.i) keys.add(r.key); }); }
+    if (!keys.size) { const { hits } = searchCodes(q); hits.forEach(h => h.cands.forEach(r => keys.add(r.key))); }
+    if (!keys.size) return r => r.id.toLowerCase().includes(q);
+    return r => keys.has(r.key);
+  }
+  function setQeSet(set, quiet) {
+    if (!SET_ORDER.includes(set)) return;
+    const changed = set !== S.qeSet;
+    S.qeSet = set; ui.qeSet.value = set; store.set('settings', S); setSearchHint(); renderSets();
+    if (changed && !quiet) toast('Set: /' + (SET_ORDER.indexOf(set) + 1) + ' ' + set + ' · ' + (SET_NAMES[set] || set));
+  }
+  const syncSet = set => setQeSet(set);
+  function renderSets() {
+    const html = mini => SET_ORDER.map((k, i) => `<button data-s="${k}" aria-pressed="${k === S.qeSet}" title="Type /${i + 1} to switch to ${SET_NAMES[k]}"><b>/${i + 1}</b>${k}${mini ? '' : ` <small>${esc(SET_NAMES[k])}</small>`}</button>`).join('');
+    $('#qeSets').innerHTML = html(false); $('#srSets').innerHTML = html(true);
+  }
+  ['#qeSets', '#srSets'].forEach(id => $(id).addEventListener('click', e => {
+    const b = e.target.closest('[data-s]'); if (!b) return;
+    setQeSet(b.dataset.s, true); render(); renderQeHits(); renderSrHits();
+    (id === '#qeSets' ? ui.qeIn : ui.search).focus();
+  }));
+  const setSearchHint = () => { ui.search.placeholder = `Card number (/${SET_ORDER.indexOf(S.qeSet) + 1} ${S.qeSet}) or name, then Enter to mark pulled`; };
+
+  // chips under the search bar: session cards with the number typed so far
+  function renderSrHits() {
+    const el = $('#srHits'), text = ui.search.value.trim(), toks = toksOf(text), tok = toks[toks.length - 1];
+    if (!tok || !isCode(text) || !rows.length) { el.innerHTML = ''; return; }
+    const h = sessionHits(tok);
+    if (!h) { el.innerHTML = ''; return; }
+    const list = [];
+    for (const x of h.list) for (const r of rows) if (r.card && r.card.i === x.c.i && (!h.fx || r.foil)) list.push({ x, r });
+    el.innerHTML = list.length ? list.slice(0, 14).map(({ x, r }) => { const pn = pulledOf(r), done = r.dest === 'junk' || pn >= r.n;
+      return `<button data-mk="${esc(r.key)}" class="${done ? 'done' : ''}" title="${esc(r.why)}"><span class="d d-${r.dest}"></span><b>${esc(hitCode(x))}</b>${esc(r.name)}${r.foil ? ' ✦' : ''} <small>${[hitLabel(x), r.dest === 'junk' ? 'stays in Junk' : `${pn}/${r.n} → ${dName(r.dest)}`].filter(Boolean).map(esc).join(' · ')}</small></button>`; }).join('')
+      : `<div class="none">No ${esc(h.set)} card numbered ${esc(h.digits)} in this list.</div>`;
+  }
+  $('#srHits').addEventListener('click', e => {
+    const b = e.target.closest('[data-mk]'); if (!b) return;
+    const r = rows.find(x => x.key === b.dataset.mk); if (!r) return;
+    markHits([{ card: r.card, fx: r.foil, n: 1, cands: [r] }], [], ui.search.value);
+    ui.search.focus(); ui.search.select();
+  });
+
+  let lastMark = null; // {cardId, fx, n, t}: what the last numpad mark did, for "+" and "*3" right after
+  // mark copies for parsed hits; one tick() (one log entry) per call
+  function markHits(hits, miss, text) {
+    const want = new Map(), notes = []; // row key -> copies to add
+    for (const h of hits) {
+      let n = h.n, got = 0;
+      for (const r of rowOrder(h)) {
+        const k = Math.min(n, r.n - pulledOf(r) - (want.get(r.key) || 0)); if (k <= 0) continue;
+        want.set(r.key, (want.get(r.key) || 0) + k); n -= k; got += k; if (!n) break;
+      }
+      if (!got) {
+        const junk = h.cands.every(r => r.dest === 'junk');
+        notes.push(junk ? `${h.card.n} stays in Junk` : h.fx && !h.cands.some(r => r.foil) ? `no foil ${h.card.n} in this list` : `all of ${h.card.n}${h.fx ? ' (foil)' : ''} already pulled`);
+      } else if (n > 0) notes.push(`only ${got} of ${h.n} ${h.card.n} left to pull`);
+    }
+    const changes = [...want].map(([k, v]) => { const r = rows.find(x => x.key === k); return { r, to: pulledOf(r) + v }; });
+    if (changes.length) {
+      tick(changes);
+      chime(['top', 'meta', 'rt'].find(d => changes.some(c => c.r.dest === d)) || 'junk');
+      lastMark = hits.length === 1 ? { cardId: hits[0].card.i, fx: hits[0].fx, n: hits[0].n, t: tickLog[0].t } : null;
+    }
+    if (miss.length) notes.unshift(`Not in this list (/${SET_ORDER.indexOf(S.qeSet) + 1} ${SET_NAMES[S.qeSet] || S.qeSet}): ${miss.join(', ')}`);
+    if (changes.length) {
+      const c0 = changes[0].r;
+      toast((changes.length === 1 ? `Pulled ${cardLabel(c0)}${c0.n > 1 ? ` · ${pulledOf(c0)}/${c0.n}` : ''} → ${dName(c0.dest)}` : `Pulled ${changes.length} cards`) + (notes.length ? ' · ' + notes.join(' · ') : ''), notes.length ? 4500 : 2600);
+    } else if (notes.length) { toast(notes.join(' · '), 4500); chime('bad'); }
+    if (miss.length) ui.search.value = miss.join(' ');
+    else if (text != null) ui.search.value = text;
+    render(); renderSrHits(); ui.search.select();
+    return changes.length;
+  }
+  // "+" or "*3" right after a mark: redo that mark as foil / with that many copies
+  function redoLastMark(fx, n) {
+    const e = tickLog[0];
+    if (!lastMark || !e || e.t !== lastMark.t) { toast('Mark a card first, then + or *3'); chime('bad'); return; }
+    const card = byId.get(lastMark.cardId.toUpperCase()), cands = rows.filter(r => r.card && r.card.i === lastMark.cardId);
+    undoTick(0);
+    const ok = markHits([{ card, fx, n, cands }], [], card.c.split('/')[0]);
+    if (!ok) lastMark = null;
+  }
+  function searchSubmit(text) {
+    text = text.trim();
+    if (text === '-') { ui.search.value = ''; lastMark = null; if (tickLog.length) undoTick(0); else toast('Nothing to undo'); renderSrHits(); return; }
+    if (text === '+') { ui.search.value = ''; if (lastMark) redoLastMark(true, lastMark.n); else redoLastMark(); return; }
+    const cnt = text.match(/^[x*](\d+)$/i);
+    if (cnt) { ui.search.value = ''; if (lastMark) redoLastMark(lastMark.fx, Math.max(1, +cnt[1])); else redoLastMark(); return; }
+    if (!text) { // one more of the last card marked
+      const last = tickLog.find(x => x.changes.length === 1 && x.changes[0].to > x.changes[0].from);
+      const r = last && rows.find(x => x.key === last.changes[0].key);
+      if (!r) { toast('Type a card number or name first'); return; }
+      if (pulledOf(r) >= r.n) { toast(`All ${r.n} of ${cardLabel(r)} already pulled`); chime('bad'); return; }
+      tick([{ r, to: pulledOf(r) + 1 }]); chime(r.dest); lastMark = null; toast(`Pulled ${cardLabel(r)} → ${dName(r.dest)}${r.n > 1 ? ` · ${pulledOf(r)}/${r.n}` : ''}`); return;
+    }
+    if (!isCode(text)) { // name search: one copy of the first card still to pull among the matches
+      const el = [...ui.groups.querySelectorAll('[data-key]')].map(x => rows.find(r => r.key === x.dataset.key)).find(r => pullable(r) && pulledOf(r) < r.n);
+      if (!el) { toast('Nothing left to pull for that search'); chime('bad'); ui.search.select(); return; }
+      tick([{ r: el, to: pulledOf(el) + 1 }]); chime(el.dest); lastMark = null;
+      toast(`Pulled ${cardLabel(el)} → ${dName(el.dest)}${el.n > 1 ? ` · ${pulledOf(el)}/${el.n}` : ''}`);
+      ui.search.select(); return;
+    }
+    const { hits, miss, set } = searchCodes(text);
+    syncSet(set);
+    if (!hits.length && !miss.length) { toast('Set: /' + (SET_ORDER.indexOf(S.qeSet) + 1) + ' ' + S.qeSet + ' · ' + (SET_NAMES[S.qeSet] || S.qeSet)); ui.search.value = ''; render(); renderSrHits(); return; }
+    markHits(hits, miss, text);
+  }
+  let srAutoAt = 0, srAutoText = '';
+  ui.search.addEventListener('input', () => {
+    render(); renderSrHits();
+    const text = ui.search.value.trim(), toks = toksOf(text);
+    if (!autoOn() || toks.length !== 1 || !rows.length) return;
+    const h = sessionHits(toks[0]), one = autoReady(toks[0], h);
+    if (!one) return;
+    markHits([{ card: one.c, fx: h.fx, n: 1, cands: rows.filter(r => r.card && r.card.i === one.c.i) }], [], text);
+    srAutoAt = Date.now(); srAutoText = text;
+  });
   ui.search.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const el = [...ui.groups.querySelectorAll('[data-key]')].map(x => rows.find(r => r.key === x.dataset.key)).find(r => r && r.dest !== 'junk' && pulledOf(r) < r.n);
-    if (!el) { toast(ui.search.value.trim() ? 'Nothing left to pull for that search' : 'Type a card name or ID first'); return; }
-    tick([{ r: el, to: pulledOf(el) + 1 }]);
-    toast(`Pulled ${el.name}${el.foil ? ' (foil)' : ''} → ${dName(el.dest)}${el.n > 1 ? ` · ${pulledOf(el)}/${el.n}` : ''}`);
-    ui.search.select();
+    // an Enter pressed out of habit right after a 3-digit auto-mark doesn't mark a second copy
+    if (Date.now() - srAutoAt < AUTO_GRACE && ui.search.value.trim() === srAutoText) { srAutoAt = 0; return; }
+    searchSubmit(ui.search.value);
   });
   const viewBtns = document.querySelectorAll('[data-view]');
   const setView = v => { S.view = v; viewBtns.forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v)); render(); };
@@ -371,7 +564,7 @@
     const el = $(id); el.value = S[k];
     el.onchange = () => { const v = parseFloat(el.value); S[k] = isFinite(v) && v >= 0 ? v : DEF[k]; el.value = S[k]; build(); render(); };
   }
-  $('#resetSet').onclick = () => { Object.assign(S, DEF, { sort: S.sort, view: S.view, hideDone: S.hideDone, qeSet: S.qeSet, sound: S.sound, capV: 2 }); for (const [id, k] of [['#sTop', 'top'], ['#sMetaTop', 'metaTop'], ['#sPlay', 'play'], ['#sMeta', 'meta'], ['#sCap', 'cap']]) $(id).value = S[k]; build(); render(); };
+  $('#resetSet').onclick = () => { Object.assign(S, DEF, { sort: S.sort, view: S.view, hideDone: S.hideDone, qeSet: S.qeSet, sound: S.sound, qeAuto: S.qeAuto, capV: 2 }); for (const [id, k] of [['#sTop', 'top'], ['#sMetaTop', 'metaTop'], ['#sPlay', 'play'], ['#sMeta', 'meta'], ['#sCap', 'cap']]) $(id).value = S[k]; build(); render(); };
 
   /* ---- export (same CSV the phone app makes: CardId,Normal,Foil,Name,Set) ---- */
   const csvQ = s => '"' + String(s).replace(/"/g, '""') + '"';
@@ -611,7 +804,6 @@
      special), "sfd" (switch set), "sfd216" (card from another set). Several cards can go in one line, separated by
      spaces or commas. */
   ui.qeSet = $('#qeSet'); ui.qeIn = $('#qeIn');
-  let byCode = new Map();       // 'OGN-247', 'OGN-007A', 'OGN-307*', 'UNL-T01' -> card
   let qeHist = store.get('qehist', []); // [{id, foil, n, t, dest}] newest first, for Undo last and the little log
   function qeParse(text) {
     const out = [], errs = [];
@@ -619,21 +811,22 @@
     for (const raw of text.trim().split(/[\s,;]+/).filter(Boolean)) {
       const tk = raw.toLowerCase();
       const cnt = tk.match(/^[x*](\d+)$/);
-      if (cnt) { if (out.length) out[out.length - 1].n = Math.max(1, +cnt[1]); else errs.push(raw); continue; }
+      if (cnt) { if (out.length) { out[out.length - 1].n = Math.max(1, +cnt[1]); out[out.length - 1].raw += raw; } else errs.push(raw); continue; }
       if (/^[a-z]{3}$/.test(tk) && SET_ORDER.includes(tk.toUpperCase())) { set = tk.toUpperCase(); continue; }
       const sn = tk.match(/^\/(\d)$/); // "/6" = the 6th set in the menu
       if (sn) { const k = SET_ORDER[+sn[1] - 1]; if (k) set = k; else errs.push(raw); continue; }
-      const m = tk.match(/^(?:([a-z]{3})-?)?(f|\+)?(sp|t|r)?(\d{1,3})(a|\.|s|\*(?!\d)|\/(?!\d))?(?:\/\d+)?(f|\+)?(?:[x*](\d+))?$/);
+      const m = tk.match(/^(?:([a-z]{3})-?)?(f|\+)?(sp|t|r)?(\d{1,3})(a|\.|b|c|s|\*(?!\d)|\/(?!\d))?(?:\/\d+)?(f|\+)?(?:[x*](\d+))?$/);
       if (!m) { errs.push(raw); continue; }
       const st = m[1] ? m[1].toUpperCase() : set;
       if (m[1] && !SET_ORDER.includes(st)) { errs.push(raw); continue; }
       if (m[1]) set = st;
-      const pfx = (m[3] || '').toUpperCase(), suf = m[5] ? (m[5] === 'a' || m[5] === '.' ? 'A' : '*') : '';
+      const pfx = (m[3] || '').toUpperCase(), suf = m[5] ? (m[5] === 'a' || m[5] === '.' ? 'A' : m[5] === 'b' || m[5] === 'c' ? m[5].toUpperCase() : '*') : '';
       let card = null;
       for (const w of [3, 2, 1]) { card = byCode.get(`${st}-${pfx}${m[4].padStart(w, '0')}${suf}`); if (card) break; }
       if (!card) { errs.push(raw); continue; }
-      const foil = card.f === 'f' ? true : card.f === 'n' ? false : !!(m[2] || m[6] || $('#qeFoil').checked);
-      out.push({ card, foil, n: m[7] ? Math.max(1, +m[7]) : 1 });
+      const fx = !!(m[2] || m[6]); // foil typed with + or f
+      const foil = card.f === 'f' ? true : card.f === 'n' ? false : fx || $('#qeFoil').checked;
+      out.push({ card, foil, fx, n: m[7] ? Math.max(1, +m[7]) : 1, raw, set: st, own: !!m[1] });
     }
     return { out, errs, set };
   }
@@ -667,34 +860,89 @@
     $('#qeUndo').disabled = !qeHist.length;
     $('#qeLog').innerHTML = qeHist.slice(0, 8).map(h => { const c = byId.get(h.id.toUpperCase()); return `<li><span class="d d-${h.dest}"></span><span>${esc(c ? c.n : h.id)}${h.foil ? ' ✦' : ''}${h.n > 1 ? ' ×' + h.n : ''}</span><small>${esc(c ? c.c : h.id)} → ${esc(dName(h.dest))}</small></li>`; }).join('');
   }
-  function qeUndo() {
-    const h = qeHist.shift(); if (!h) return;
+  function qeRemoveLast() { // take the last typed entry back out of the session (no messages)
+    const h = qeHist.shift(); if (!h) return null;
     const e = input.find(x => x.id === h.id);
     if (e) { if (h.foil) e.foil = Math.max(0, e.foil - h.n); else e.normal = Math.max(0, e.normal - h.n); if (!e.normal && !e.foil) input = input.filter(x => x !== e); }
     const typed = files.find(f => f.name === 'Typed in'); if (typed) { typed.copies -= h.n; if (typed.copies <= 0) files = files.filter(f => f !== typed); }
     store.set('qehist', qeHist); saveList(); build(); render();
+    return h;
+  }
+  function qeUndo() {
+    const h = qeRemoveLast(); if (!h) return;
     const c = byId.get(h.id.toUpperCase()); toast(`Removed ${c ? c.n : h.id}${h.n > 1 ? ' ×' + h.n : ''}`);
     const prev = qeHist[0]; prev ? qeShow(byId.get(prev.id.toUpperCase()), prev.foil, prev.n) : qeShow(null);
     ui.qeIn.focus();
   }
+  // "+" or "*3" right after a card: redo it as foil / with that many copies
+  function qeRedoLast(foil, n) {
+    const h = qeHist[0]; if (!h) { qeShow(null, false, 1, 'Type a card first, then + or *3'); return; }
+    const card = byId.get(h.id.toUpperCase());
+    if (foil === true && card.f === 'n') { qeShow(null, false, 1, `${card.n} has no foil version`); return; }
+    qeRemoveLast();
+    qeAdd([{ card, foil: foil == null ? h.foil : foil, n: n || h.n }]);
+  }
+  function qeSubmit(text) {
+    const t = text.trim();
+    if (t === '-') { ui.qeIn.value = ''; qeUndo(); renderQeHits(); return; }
+    if (t === '+') { ui.qeIn.value = ''; qeRedoLast(true); renderQeHits(); return; }
+    const cnt = t.match(/^[x*](\d+)$/i);
+    if (cnt) { ui.qeIn.value = ''; qeRedoLast(null, Math.max(1, +cnt[1])); renderQeHits(); return; }
+    if (!t) { const h = qeHist[0]; if (h) qeAdd([{ card: byId.get(h.id.toUpperCase()), foil: h.foil, n: 1 }]); return; }
+    const { out, errs, set } = qeParse(text);
+    if (set !== S.qeSet) setQeSet(set, true);
+    if (out.length) qeAdd(out);
+    if (errs.length) { qeShow(null, false, 1, `Not found in /${SET_ORDER.indexOf(S.qeSet) + 1} ${SET_NAMES[S.qeSet] || S.qeSet}: ${errs.join(', ')}`); ui.qeIn.value = errs.join(' '); ui.qeIn.select(); }
+    else { ui.qeIn.value = ''; if (!out.length) toast('Set: /' + (SET_ORDER.indexOf(S.qeSet) + 1) + ' ' + S.qeSet + ' · ' + (SET_NAMES[S.qeSet] || S.qeSet)); }
+    renderQeHits();
+  }
+  // chips under Quick entry: every card with the number typed so far (click = add that exact card)
+  function renderQeHits() {
+    const el = $('#qeHits'), toks = toksOf(ui.qeIn.value), tok = toks[toks.length - 1];
+    const h = tok ? numHits(tok, (qeParse(toks.slice(0, -1).join(' ')).set) || S.qeSet) : null;
+    if (!h) { el.innerHTML = ''; return; }
+    const allFoil = $('#qeFoil').checked;
+    el.innerHTML = h.list.length ? h.list.slice(0, 14).map(x => { const p = priceOf(x.c.i), d = decide(x.c, x.c.f === 'f' || (x.c.f !== 'n' && (h.fx || allFoil))).dest;
+      return `<button data-qa="${esc(x.c.i)}" title="${esc(x.c.c)}"><span class="d d-${d}"></span><b>${esc(hitCode(x))}</b>${esc(x.c.n)} <small>${[hitLabel(x), x.c.f === 'f' ? 'foil only' : '', p != null ? money(p) : ''].filter(Boolean).map(esc).join(' · ')}</small></button>`; }).join('')
+      : `<div class="none">No ${esc(h.set)} card numbered ${esc(h.digits)}${h.typedSuf ? ' with that version' : ''}.</div>`;
+  }
+  $('#qeHits').addEventListener('click', e => {
+    const b = e.target.closest('[data-qa]'); if (!b) return;
+    const card = byId.get(b.dataset.qa.toUpperCase()); if (!card) return;
+    const toks = toksOf(ui.qeIn.value), tok = toks[toks.length - 1] || '', h = numHits(tok, S.qeSet) || { fx: false };
+    const m = tok.match(/[x*](\d+)$/i), n = m ? Math.max(1, +m[1]) : 1;
+    // anything typed before the last token still goes in
+    const before = toks.slice(0, -1).join(' ');
+    if (before) { const r = qeParse(before); if (r.out.length) qeAdd(r.out); }
+    const foil = card.f === 'f' ? true : card.f === 'n' ? false : h.fx || $('#qeFoil').checked;
+    qeAdd([{ card, foil, n }]); ui.qeIn.value = ''; renderQeHits(); ui.qeIn.focus();
+  });
+  let qeAutoAt = 0;
+  ui.qeIn.addEventListener('input', () => {
+    renderQeHits();
+    const toks = toksOf(ui.qeIn.value);
+    if (!autoOn() || toks.length !== 1) return;
+    const h = numHits(toks[0], S.qeSet), one = autoReady(toks[0], h);
+    if (!one) return;
+    if (h.set !== S.qeSet) setQeSet(h.set, true);
+    const card = one.c, foil = card.f === 'f' ? true : card.f === 'n' ? false : h.fx || $('#qeFoil').checked;
+    qeAdd([{ card, foil, n: 1 }]); ui.qeIn.value = ''; renderQeHits(); qeAutoAt = Date.now();
+  });
   ui.qeIn.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const text = ui.qeIn.value;
-    if (text.trim() === '-') { ui.qeIn.value = ''; qeUndo(); return; }
-    if (!text.trim()) { const h = qeHist[0]; if (h) qeAdd([{ card: byId.get(h.id.toUpperCase()), foil: h.foil, n: 1 }]); return; }
-    const { out, errs, set } = qeParse(text);
-    if (set !== S.qeSet) { S.qeSet = set; ui.qeSet.value = set; store.set('settings', S); }
-    if (out.length) qeAdd(out);
-    if (errs.length) { qeShow(null, false, 1, `Not found in ${SET_NAMES[S.qeSet] || S.qeSet}: ${errs.join(', ')}`); ui.qeIn.value = errs.join(' '); ui.qeIn.select(); }
-    else { ui.qeIn.value = ''; if (!out.length) toast('Set: ' + S.qeSet + ' · ' + (SET_NAMES[S.qeSet] || S.qeSet)); }
+    // an Enter pressed out of habit right after a 3-digit auto-add doesn't add a second copy
+    if (!ui.qeIn.value.trim() && Date.now() - qeAutoAt < AUTO_GRACE) { qeAutoAt = 0; return; }
+    qeSubmit(ui.qeIn.value);
   });
   ui.qeIn.addEventListener('paste', () => setTimeout(() => { if (/\n/.test(ui.qeIn.value)) ui.qeIn.value = ui.qeIn.value.replace(/\s+/g, ' '); }, 0));
   $('#qeUndo').onclick = qeUndo;
+  $('#qeAuto').checked = S.qeAuto !== false; $('#qeAuto').onchange = () => { S.qeAuto = $('#qeAuto').checked; store.set('settings', S); };
+  $('#qeFoil').addEventListener('change', renderQeHits);
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.24';
+  const SORT_VERSION = '1.25';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;
@@ -730,11 +978,12 @@
       `Cards: ${DATA.cards.length.toLocaleString()} printings, snapshot ${DATA.fetched || ''}.`;
     for (const c of DATA.cards) byCode.set(c.c.split('/')[0].toUpperCase(), c);
     ui.qeSet.innerHTML = SET_ORDER.map((k, i) => `<option value="${k}">${i + 1} · ${k} · ${SET_NAMES[k]}</option>`).join('');
-    ui.qeSet.value = S.qeSet; ui.qeSet.onchange = () => { S.qeSet = ui.qeSet.value; store.set('settings', S); ui.qeIn.focus(); };
+    ui.qeSet.value = S.qeSet; ui.qeSet.onchange = () => { setQeSet(ui.qeSet.value, true); render(); ui.qeIn.focus(); };
+    setSearchHint(); renderSets();
     build(); render(); renderColl();
     const h = qeHist[0]; if (h && byId.get(h.id.toUpperCase())) qeShow(byId.get(h.id.toUpperCase()), h.foil, h.n); else renderQeLog();
     showTab(store.get('tab', 'sort'));
   }
-  window.__sort = { get rows() { return rows; }, csvFor, S, build, render, get over() { return over; }, get pulled() { return pulled; }, get coll() { return coll; }, get input() { return input; }, qeParse };
+  window.__sort = { get rows() { return rows; }, csvFor, S, build, render, get over() { return over; }, get pulled() { return pulled; }, get coll() { return coll; }, get input() { return input; }, qeParse, numHits };
   boot();
 })();
