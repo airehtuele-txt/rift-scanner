@@ -44,6 +44,29 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px;margin-top:10px}
 .tools{display:flex;gap:10px;align-items:center;margin:0 0 12px;flex-wrap:wrap}
 .tools input[type=search]{flex:1;min-width:200px}
 .tools label{color:var(--mute);font-size:13px;display:flex;align-items:center;gap:6px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:34px;background:var(--panel2)}
+.seg button[aria-pressed="true"]{background:var(--acc);color:#1a1404;font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px;padding:4px 14px 14px}
+.tile{display:flex;flex-direction:column;gap:4px;cursor:pointer;border-radius:10px;padding:5px;border:2px solid transparent}
+.tile:hover{background:#20242b}
+.tile .pic{position:relative;aspect-ratio:63/88;border-radius:7px;overflow:hidden;background:var(--panel2)}
+.tile .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tile .ph{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:8px;font-size:12px;color:var(--mute)}
+.tile .pic img:not([style]) + .ph{visibility:hidden}
+.tile .badge{position:absolute;top:6px;right:6px;background:rgba(10,12,15,.85);color:var(--ink);font-weight:800;font-size:13px;padding:2px 7px;border-radius:99px}
+.tile .tfoil{position:absolute;top:6px;left:6px;background:rgba(10,12,15,.85);color:var(--acc);font-size:12px;padding:2px 6px;border-radius:99px}
+.tile .tick{position:absolute;inset:0;display:grid;place-items:center;font-size:54px;font-weight:900;color:var(--ok);background:rgba(10,12,15,.55)}
+.tile.done .pic img{filter:grayscale(.8)}
+.tile.part{border-color:var(--ok)}.tile.part .badge{background:var(--ok);color:#06210f}
+.tile.ovr{border-color:var(--acc)}
+.tile.stay{cursor:default}
+.tile .tn{font-size:12.5px;line-height:1.25;min-height:32px}
+.tile .tn b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .tn small{color:var(--mute)}
+.tile .tc{display:flex;flex-direction:column;gap:4px}
+.tile .tc select{min-height:26px;font-size:12px;padding:0 4px}
+.tile .step{justify-content:space-between}
 .grp{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:14px;margin-bottom:14px;overflow:hidden}
 .grp header{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:12px 16px;align-items:center}
 .grp h2{margin:0;font-size:18px;display:flex;align-items:baseline;gap:10px}
@@ -130,7 +153,9 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 
   <div class="summary" id="summary"></div>
   <div class="tools">
-    <input type="search" id="search" placeholder="Find a card by name or ID">
+    <input type="search" id="search" placeholder="Find a card by name or ID, then Enter to mark one pulled">
+    <div class="seg" role="group" aria-label="View"><button data-view="list">List</button><button data-view="grid">Grid</button></div>
+    <label><input type="checkbox" id="hideDone"> Hide pulled</label>
     <label>Order <select id="sortSel"><option value="set">Set and number</option><option value="name">Name</option><option value="price">Price, highest first</option></select></label>
     <button class="primary" id="allBtn">Download all CSVs</button>
   </div>
@@ -142,6 +167,6 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="sort.js?v=1.20"></script>
+<script src="sort.js?v=1.21"></script>
 </body>
 </html>

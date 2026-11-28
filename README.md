@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.20 (shown next to the title in the app).
+Version 1.21 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -325,6 +325,11 @@ If you scan a whole box into one binder, the box sorter tells you what to pull o
      rest. Clicking anywhere on the row adds one copy; after the last copy it goes back to none.
      A partly pulled row shows a dash in its checkbox and a green name.
    - Shift-click ticks every row between two clicks; **Tick all** does a whole group.
+   - **Grid** (next to the search box) shows each card as a big picture instead of a row; click a
+     picture to pull a copy. **List** goes back. **Order** sorts by set and number, name, or price.
+   - **Hide pulled** hides everything you've finished, so only what's left to find is on screen.
+   - Fast mode: type part of a name or ID in the search box and press **Enter**. It marks one copy of
+     the first match that's still to pull and selects your text, so you can type the next card.
    - Use the **Goes to** menu on any row to send a card somewhere else (the change stays until you
      clear the list; **undo change** puts it back).
 5. Download the CSVs (**Download all CSVs**, or one per binder). On riftbound.gg, switch to the

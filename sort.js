@@ -38,7 +38,7 @@
   function rateIn(card, w) { let best = 0; for (const c of byName.get(normName(card.n)) || [card]) { const v = w.rates[uKey(c)]; if (v > best) best = v; } return best; }
 
   /* ---- settings ---- */
-  const DEF = { top: 20, metaTop: 50, play: 1, meta: 10, cap: 3, nTop: 'Toploaders', nMeta: 'Meta 1', nRt: 'Misc', nJunk: 'Junk 1', sort: 'set' };
+  const DEF = { top: 20, metaTop: 50, play: 1, meta: 10, cap: 3, nTop: 'Toploaders', nMeta: 'Meta 1', nRt: 'Misc', nJunk: 'Junk 1', sort: 'set', view: 'list', hideDone: false };
   const S = Object.assign({}, DEF, store.get('settings', {}));
   if (S.nRt === 'Runes & tokens') S.nRt = 'Misc'; // 1.14: the runes & tokens box also holds battlefields now
   const DESTS = ['top', 'meta', 'rt', 'junk'];
@@ -216,6 +216,18 @@
       <td class="to"><select class="dest" aria-label="Goes to">${opts}</select></td>
     </tr>`;
   }
+  // Grid view: one picture tile per row; click the picture to pull a copy (same rules as clicking a list row).
+  function tileHtml(r) {
+    const c = r.card, pn = pulledOf(r), done = pn >= r.n && r.dest !== 'junk', part = pn > 0 && !done, junk = r.dest === 'junk';
+    const opts = DESTS.map(d => `<option value="${d}"${d === r.dest ? ' selected' : ''}>${esc(dName(d))}</option>`).join('');
+    const badge = junk ? `×${r.n}` : r.n > 1 ? `${pn}/${r.n}` : (done ? '✓' : '');
+    return `<div class="tile${done ? ' done' : ''}${part ? ' part' : ''}${junk ? ' stay' : ''}${r.dest !== r.auto ? ' ovr' : ''}" data-key="${esc(r.key)}" title="${esc(r.why)}">
+      <div class="pic">${c && c.m ? `<img loading="lazy" alt="" onerror="this.style.visibility='hidden'" src="${esc(imgUrl(c))}">` : ''}<span class="ph">${esc(r.name)}</span>
+        ${badge ? `<span class="badge">${badge}</span>` : ''}${r.foil ? '<span class="tfoil">✦</span>' : ''}${done ? '<span class="tick">✓</span>' : ''}</div>
+      <div class="tn"><b>${esc(r.name)}</b><small>${esc(c ? c.c : r.id)}${r.price != null ? ' · ' + money(r.price) : ''}</small></div>
+      <div class="tc">${r.n > 1 && !junk ? `<span class="step"><button class="pm" data-s="-1" aria-label="One fewer pulled"${pn ? '' : ' disabled'}>−</button><b>${pn}/${r.n}</b><button class="pm" data-s="1" aria-label="One more pulled"${done ? ' disabled' : ''}>+</button></span>` : ''}<select class="dest" aria-label="Goes to">${opts}</select></div>
+    </div>`;
+  }
   function render() {
     store.set('settings', S);
     ui.rules.innerHTML = `<li><b>${esc(S.nRt)}:</b> every rune, token, and battlefield (banned battlefields go to ${esc(S.nJunk)}; battlefields worth $${S.top} or more go to ${esc(S.nTop)}).</li>
@@ -224,12 +236,12 @@
       <li><b>${esc(S.nJunk)}:</b> everything else stays in the box, including every banned card (battlefields too) unless it's worth $${S.top} or more.</li>`;
     ui.files.textContent = files.length ? 'Loaded: ' + files.map(f => `${f.name} (${f.copies})`).join(', ') : '';
     const q = ui.search.value.trim().toLowerCase();
-    const shown = rows.filter(r => !q || r.name.toLowerCase().includes(q) || r.id.toLowerCase().includes(q));
+    const shown = rows.filter(r => (!q || r.name.toLowerCase().includes(q) || r.id.toLowerCase().includes(q)) && !(S.hideDone && r.dest !== 'junk' && pulledOf(r) >= r.n));
     ui.empty.hidden = rows.length > 0; ui.allBtn.disabled = !rows.length;
     ui.summary.innerHTML = rows.length ? GROUPS.map(g => { const l = rows.filter(r => r.dest === g.d); return `<a href="#g-${g.d}" class="sum s-${g.d}"><span>${esc(g.title())}</span><b>${copies(l)}</b><small>${money(value(l)) || '$0.00'}</small></a>`; }).join('') : '';
     const unknown = shown.filter(r => r.unknown);
     let html = '';
-    if (unknown.length) html += `<section class="grp g-check"><header><h2>Check by hand <b>${copies(unknown)}</b></h2><p>These IDs aren't in the card list (maybe a newer set). They export with the binder you pick.</p></header><table>${unknown.sort(sorters[S.sort]).map(rowHtml).join('')}</table></section>`;
+    if (unknown.length) html += `<section class="grp g-check"><header><h2>Check by hand <b>${copies(unknown)}</b></h2><p>These IDs aren't in the card list (maybe a newer set). They export with the binder you pick.</p></header>${S.view === 'grid' ? `<div class="tiles">${unknown.sort(sorters[S.sort]).map(tileHtml).join('')}</div>` : `<table>${unknown.sort(sorters[S.sort]).map(rowHtml).join('')}</table>`}</section>`;
     for (const g of GROUPS) {
       const all = rows.filter(r => r.dest === g.d), list = shown.filter(r => r.dest === g.d && !r.unknown).sort(sorters[S.sort]);
       const n = copies(all), np = all.reduce((a, r) => a + pulledOf(r), 0);
@@ -238,16 +250,16 @@
         <h2>${esc(g.title())} <b>${n}</b>${g.fold ? '' : `<span class="prog">${np} of ${n} pulled</span>`}</h2>
         <p>${esc(g.sub)}</p>
         <div class="gbtns">${!g.fold && n ? `<button class="tickAll" data-d="${g.d}">${np >= n ? 'Untick all' : 'Tick all'}</button>` : ''}${g.fold && list.length ? `<button class="fold">${open ? 'Hide' : 'Show'} ${list.length} rows</button>` : ''}<button class="dl" data-d="${g.d}"${n ? '' : ' disabled'}>Download ${esc(g.title())} CSV</button></div>
-      </header>${open ? (list.length ? `<table>${list.map(rowHtml).join('')}</table>` : `<p class="none">${q ? 'No matches.' : 'Nothing here.'}</p>`) : ''}</section>`;
+      </header>${open ? (list.length ? (S.view === 'grid' ? `<div class="tiles">${list.map(tileHtml).join('')}</div>` : `<table>${list.map(rowHtml).join('')}</table>`) : `<p class="none">${q ? 'No matches.' : S.hideDone && n ? 'All pulled.' : 'Nothing here.'}</p>`) : ''}</section>`;
     }
     ui.groups.innerHTML = rows.length ? html : '';
     ui.groups.querySelectorAll('input.pull[data-part]').forEach(el => { el.indeterminate = true; });
   }
 
   /* ---- events ---- */
-  const rowOf = el => rows.find(r => r.key === el.closest('tr').dataset.key);
+  const rowOf = el => { const h = el.closest('[data-key]'); return h ? rows.find(r => r.key === h.dataset.key) : null; };
   ui.groups.addEventListener('change', e => {
-    const t = e.target, r = t.closest('tr') && rowOf(t); if (!r) return;
+    const t = e.target, r = rowOf(t); if (!r) return;
     if (t.classList.contains('dest')) { if (t.value === r.auto) delete over[r.key]; else over[r.key] = t.value; r.dest = t.value; }
     saveList(); render();
   });
@@ -256,14 +268,14 @@
   let lastTick = null;
   const setPulled = (r, v) => { v = Math.max(0, Math.min(v === true ? r.n : +v || 0, r.n)); if (v) pulled[r.key] = v; else delete pulled[r.key]; };
   ui.groups.addEventListener('click', e => {
-    const t = e.target, tr = t.closest('tr[data-key]');
+    const t = e.target, tr = t.closest('[data-key]');
     const pm = t.closest('.pm');
     if (pm && tr) { const r = rowOf(t); if (r) { setPulled(r, pulledOf(r) + +pm.dataset.s); lastTick = r.key; saveList(); render(); } return; }
     if (tr && !t.closest('select, button, a') && (t.classList.contains('pull') || !t.closest('input'))) {
       const r = rowOf(t); if (!r || r.dest === 'junk') return;
       // checkbox = all or none; clicking the row adds one copy (after the last one it goes back to none)
       const now = pulledOf(r), next = t.classList.contains('pull') ? (t.checked ? r.n : 0) : (now >= r.n ? 0 : now + 1);
-      const keys = [...tr.closest('table').querySelectorAll('tr[data-key]')].map(x => x.dataset.key);
+      const keys = [...tr.closest('table, .tiles').querySelectorAll('[data-key]')].map(x => x.dataset.key);
       if (e.shiftKey && lastTick && keys.includes(lastTick)) {
         const a = keys.indexOf(lastTick), b = keys.indexOf(r.key), all = next > 0;
         for (const k of keys.slice(Math.min(a, b), Math.max(a, b) + 1)) { const x = rows.find(y => y.key === k); if (x) setPulled(x, all ? x.n : 0); }
@@ -286,6 +298,22 @@
   });
   ui.groups.addEventListener('mouseleave', () => { ui.prev.hidden = true; });
   ui.search.oninput = render;
+  // Enter in the search box pulls one copy of the first card still to pull among the matches, then selects the
+  // search text so you can type the next card straight away.
+  ui.search.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const el = [...ui.groups.querySelectorAll('[data-key]')].map(x => rows.find(r => r.key === x.dataset.key)).find(r => r && r.dest !== 'junk' && pulledOf(r) < r.n);
+    if (!el) { toast(ui.search.value.trim() ? 'Nothing left to pull for that search' : 'Type a card name or ID first'); return; }
+    setPulled(el, pulledOf(el) + 1); saveList(); render();
+    toast(`Pulled ${el.name}${el.foil ? ' (foil)' : ''} → ${dName(el.dest)}${el.n > 1 ? ` · ${pulledOf(el)}/${el.n}` : ''}`);
+    ui.search.select();
+  });
+  const viewBtns = document.querySelectorAll('[data-view]');
+  const setView = v => { S.view = v; viewBtns.forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v)); render(); };
+  viewBtns.forEach(b => b.onclick = () => setView(b.dataset.view));
+  viewBtns.forEach(b => b.setAttribute('aria-pressed', b.dataset.view === S.view));
+  const hideEl = $('#hideDone'); hideEl.checked = !!S.hideDone; hideEl.onchange = () => { S.hideDone = hideEl.checked; render(); };
   ui.sort.value = S.sort; ui.sort.onchange = () => { S.sort = ui.sort.value; render(); };
   ui.load.onchange = async () => {
     const f = [...ui.load.files]; ui.load.value = ''; if (!f.length) return;
@@ -308,7 +336,7 @@
     const el = $(id); el.value = S[k];
     el.onchange = () => { S[k] = el.value.trim() || DEF[k]; el.value = S[k]; build(); render(); };
   }
-  $('#resetSet').onclick = () => { Object.assign(S, DEF, { sort: S.sort }); for (const [id, k] of [['#sTop', 'top'], ['#sMetaTop', 'metaTop'], ['#sPlay', 'play'], ['#sMeta', 'meta'], ['#sCap', 'cap'], ['#nTop', 'nTop'], ['#nMeta', 'nMeta'], ['#nRt', 'nRt'], ['#nJunk', 'nJunk']]) $(id).value = S[k]; build(); render(); };
+  $('#resetSet').onclick = () => { Object.assign(S, DEF, { sort: S.sort, view: S.view, hideDone: S.hideDone }); for (const [id, k] of [['#sTop', 'top'], ['#sMetaTop', 'metaTop'], ['#sPlay', 'play'], ['#sMeta', 'meta'], ['#sCap', 'cap'], ['#nTop', 'nTop'], ['#nMeta', 'nMeta'], ['#nRt', 'nRt'], ['#nJunk', 'nJunk']]) $(id).value = S[k]; build(); render(); };
 
   /* ---- export (same CSV the phone app makes: CardId,Normal,Foil,Name,Set) ---- */
   function csvFor(d) {
@@ -332,7 +360,7 @@
   ui.allBtn.onclick = async () => { for (const d of DESTS) if (rows.some(r => r.dest === d)) { download(d); await new Promise(r => setTimeout(r, 400)); } };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.20';
+  const SORT_VERSION = '1.21';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;
