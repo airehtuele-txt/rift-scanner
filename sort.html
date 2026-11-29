@@ -214,6 +214,50 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 .bv header h2{margin:0;font-size:18px;flex:1}
 .bv header input{min-width:200px}
 .bv td.mv select{min-height:28px}
+.ccheck{color:var(--acc);margin-left:5px}
+.bchk,.bchk0{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:12px;padding:10px 14px}
+.bchk0{border-left-color:var(--ok);color:var(--mute);font-size:13.5px}
+.bchk .drow .mute{font-size:13px}.bchk .drow button{min-height:30px}
+.bchk .pbox{margin-top:10px}
+.bchk td.why{font-size:12.5px}.bchk td.why .mute{font-size:12px}
+.pick{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.pick .drow .mute{font-size:12.5px;flex:1}
+.pbox h5{margin:10px 0 4px;font-size:13.5px;border-bottom:1px solid var(--line);padding-bottom:3px;color:var(--c,var(--ink))}
+.pbox.miss h5{color:var(--bad)}
+.pbox ul{margin:0;padding:0;list-style:none;columns:2;column-gap:24px;font-size:13.5px}
+.pbox li{padding:2px 0;break-inside:avoid}
+.pc{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--mute)}
+.st.deckp{background:rgba(233,138,184,.14);color:#e98ab8}
+.dask{border:1px solid var(--bad);border-radius:10px;padding:10px 12px;background:rgba(239,107,91,.06)}
+.dask .drow{margin-top:8px}
+.dtab select.dkMove{min-height:28px;font-size:12.5px;margin-left:4px;max-width:130px}
+.k-deck{--c:#e98ab8}
+#decks{margin-top:22px}
+.dhead{display:flex;align-items:center;gap:8px;margin:0 0 8px}.dhead h3{margin:0;font-size:15px}
+.dhead::before{content:"";width:10px;height:10px;border-radius:50%;background:#e98ab8}
+.dhead button{min-height:28px;padding:0 10px;font-size:13px;margin-left:4px}
+.dlist{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.dlist .none{grid-column:1/-1;margin:0}
+.box .dp{color:var(--acc);font-weight:600}.box .dm{color:var(--bad);font-weight:600}
+.dv header .mute .dp{color:var(--acc)}.dv header .mute .dm{color:var(--bad)}
+.dadd{padding:0 16px 14px;display:flex;flex-direction:column;gap:9px;border-bottom:1px solid var(--line)}
+.drow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.dmh{font-size:13px}
+#dkIn{flex:1;min-width:240px;height:38px;font-size:15px}
+.dadd .hits{margin-top:0}
+.dpaste summary{cursor:pointer;color:var(--mute);font-size:13.5px;padding:2px 0}
+.dpaste textarea{display:block;width:100%;box-sizing:border-box;margin:8px 0;font:13.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical}
+.dpaste .drow .mute{font-size:12.5px}
+.dbtns button{min-height:32px;font-size:13.5px}
+.dmsg{margin:0;white-space:pre-line;line-height:1.5;font-size:13px;background:var(--panel2);border-left:3px solid var(--c);border-radius:6px;padding:7px 10px}
+h4.dg{margin:14px 16px 4px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}
+h4.dg .mute{margin-left:4px}
+.dtab td.qty{width:60px;font-weight:400;color:var(--mute)}.dtab td.qty b{color:var(--ink)}
+.dtab td.stc{width:1%;white-space:nowrap}
+.st{display:inline-block;font-size:12.5px;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.st.ok{color:var(--ok)}.st.pull{background:var(--accdk);color:var(--acc)}.st.miss{background:rgba(239,107,91,.14);color:var(--bad)}.st.ex{color:var(--mute)}
+.dtab td.acts{white-space:nowrap;text-align:right;width:1%}
+.dtab td.acts button{min-height:28px;padding:0 9px;font-size:13px;margin-left:4px}
 .res{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .res h4{margin:0;padding:10px 16px;font-size:14px}
 .bx{display:inline-block;font-size:12px;font-weight:650;padding:1px 8px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--c);margin:1px 4px 1px 0;white-space:nowrap}
@@ -222,7 +266,7 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 #drop.on{display:grid}
 .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,30px);opacity:0;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 16px;transition:.2s;pointer-events:none;max-width:90vw}
 .toast.on{opacity:1;transform:translate(-50%,0)}
-@media (max-width:820px){main{padding:16px 12px 60px}.top{grid-template-columns:1fr}.qeShow{grid-template-columns:110px 1fr}.qePic{width:110px}.setStrip.full{grid-template-columns:repeat(3,minmax(0,1fr))}.kgrid{grid-template-columns:repeat(2,minmax(0,1fr))}#boxes{grid-template-columns:repeat(2,minmax(0,1fr))}.summary{grid-template-columns:repeat(2,1fr)}td.th,td.why{display:none}#preview{display:none}.grp header{display:block}.grp h2{flex-wrap:wrap}.gbtns{margin-top:8px;flex-wrap:wrap}.grp table{display:block;overflow-x:auto}td{font-size:13px;padding:6px 5px}td.ck{padding-left:10px}td.nm{min-width:130px}td.to{width:auto;min-width:130px;padding-right:10px}.tools input[type=search]{min-width:100%}}
+@media (max-width:820px){main{padding:16px 12px 60px}.top{grid-template-columns:1fr}.qeShow{grid-template-columns:110px 1fr}.qePic{width:110px}.setStrip.full{grid-template-columns:repeat(3,minmax(0,1fr))}.kgrid{grid-template-columns:repeat(2,minmax(0,1fr))}#boxes{grid-template-columns:repeat(2,minmax(0,1fr))}.dlist{grid-template-columns:repeat(2,minmax(0,1fr))}.dtab td.stc{white-space:normal}.summary{grid-template-columns:repeat(2,1fr)}td.th,td.why{display:none}#preview{display:none}.grp header{display:block}.grp h2{flex-wrap:wrap}.gbtns{margin-top:8px;flex-wrap:wrap}.grp table{display:block;overflow-x:auto}td{font-size:13px;padding:6px 5px}td.ck{padding-left:10px}td.nm{min-width:130px}td.to{width:auto;min-width:130px;padding-right:10px}.tools input[type=search]{min-width:100%}}
 @media print{.top,.tools,.gbtns,td.to,#preview{display:none}body,html{background:#fff;color:#000}.grp,.sum{border-color:#999;background:#fff}}
 </style>
 </head>
@@ -231,7 +275,7 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
   <h1><i></i>Box sorter<small class="ver" id="sortVer" title="Click to reload"></small><a class="upd" id="sortUpd" href="#" hidden></a></h1>
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="sort" aria-selected="true">Sort a session</button>
-    <button role="tab" data-tab="coll" aria-selected="false">Collection <small id="collCount"></small></button>
+    <button role="tab" data-tab="coll" aria-selected="false">Collection <small id="collCount"></small><small id="collCheck" class="ccheck"></small></button>
     <span class="saveState" id="saveState"></span>
   </nav>
 
@@ -334,8 +378,11 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
     </div>
     <p class="note" id="saveNote"></p>
     <div id="cResults"></div>
+    <div id="checkBox"></div>
     <div id="boxes"></div>
     <div id="boxView"></div>
+    <div id="decks"></div>
+    <div id="deckView"></div>
   </section>
   <p class="note" id="dataNote">Loading the card list, play rates, and prices…</p>
   <p class="note">riftbound.gg: import the CSV into your main collection there. If you haven't checked whether a second import adds to your counts or replaces them, try a small file first: use <b>Last put away</b> if it adds, <b>Whole collection</b> if it replaces.</p>
@@ -343,6 +390,6 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="sort.js?v=1.28"></script>
+<script src="sort.js?v=1.29"></script>
 </body>
 </html>

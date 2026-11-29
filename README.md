@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.28 (shown next to the title in the app).
+Version 1.29 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -397,12 +397,56 @@ Firefox in mind; any browser works). It has two tabs: **Sort a session** and **C
   import the whole collection.
 - **Where-everything-is CSV**: one line per box and card (Box, CardId, Name, Set, Foil, Copies, Price),
   for a spreadsheet.
-- **Saving:** the collection is kept in the browser (it asks once to keep this site's storage).
-  Firefox can't write to a file on its own, so use **Save to file** after a session: it downloads
-  `rift-collection-….json` (to Downloads, or wherever Firefox asks if you turn on "Always ask you
-  where to save files"). The top right shows how many changes aren't saved to a file yet.
+- **Box check** (above the boxes): prices and play rates change, and cards get banned, so every card
+  in a box is run through the sorter's rules again. Cards that now belong elsewhere are listed by the
+  box they're in, with why: **Now played**, **Out of the meta**, **Banned**, **Price changed** (for
+  example a Junk card that's now in 4.5% of decks → Meta 1). **Move** one, **Move them all** (into the
+  newest box of each kind; **Undo last put away** reverses it), **Keep here** (stop listing that card in
+  that box), or **Print** a checklist. The Collection tab shows "· N to re-sort", and the page tells you
+  once when new prices or play rates make cards move. Cards in decks aren't checked.
+- **Saving:** the collection (boxes, decks, where every card is) is kept in the browser (it asks
+  once to keep this site's storage). Firefox can't write to a folder on its own, so **Save to file**
+  downloads one file, always named `rift-collection.json`. To keep it in your Riftbound folder: in
+  Firefox go to **Settings → General → Files and Applications** and turn on **Always ask you where to
+  save files**; the first time, pick the folder, and from then on the save window should open there
+  for this page; choose **Replace**. The top right shows how many changes aren't saved yet, and
+  closing or reloading the page with unsaved changes asks first. Exports (riftbound.gg CSVs, deck
+  lists, missing lists) are separate dated files: save them in the `exports` folder.
   **Open file** loads a saved file back, for example after clearing Firefox's data or on another
   computer. It replaces what's in the browser (it asks first).
+
+### Decks
+
+A deck is a place in your collection, like a box: its cards are physically out of the boxes, so
+**Where is…** shows the deck. **+ New deck** (under the boxes), then name it.
+
+- **Adding cards**, in one of three modes:
+  - **Pull from my boxes** (normal): the card moves out of its box into the deck. Order: the exact
+    printing you typed, then Meta, Junk, Misc, Toploaders, normal before foil, cheapest first. Only if
+    no box has one does it take it from another deck (it says which deck, and that deck shows it's short).
+  - **New cards**: cards that were never put in a box (an opened precon): they're added to the
+    collection, in the deck.
+  - **List only**: just the list; each card shows where to pull it from.
+- **Main deck / Sideboard** decides where typed and pasted cards go on the list (the cards themselves
+  share the deck box). **→ Side** / **→ Main** on a row moves one between them.
+- Ways in: the box (card numbers with the numpad keys and set buttons, autofill at 3 digits, or a
+  name: suggestions show how many you own and where, click one to add it); **Paste a deck list**
+  ("3 Cleave", "3x Cleave", "Cleave x3", "1 OGN-247", "3 Cleave (OGN) 4"; headers like "Runes:" are
+  skipped and a "Sideboard" header puts what follows in the sideboard; lines it can't read stay in
+  the box); **Load CSV** (riftbound.gg format); or **Pull into deck…** next to a card in **Where is…**.
+- Each card: **have/need**, and **✓**, **Pull 2 · Meta 1**, **only in Zed deck**, or **Missing 1**.
+  Buttons: **Pull**, **+ I have it** (a missing card you do have: add it as new), **Move 1…** (back to
+  its box or into another deck), **−** / **+** (the list; extra copies go back to their box), **✕**.
+- The list is by card name, so any printing counts (6 Calm Rune can be 3 Origins and 3 Vendetta).
+- **Pick list by box**: everything still to pull, one section per box in card-number order, plus what
+  you don't own; **Print** makes a checklist. Nothing moves until **Pull all**, which then lists
+  "Get them from: Meta 1: …, Junk 1: …".
+- **Undo** reverses the deck's last change. **riftbound.gg CSV** = the cards in the deck; **Missing list
+  CSV** = what you don't own (a want list).
+- **Take apart**: every card goes back to the box the sorter picks; the deck and its list stay.
+- **Dissolve…**: the deck goes away. **Put every card where it belongs**, or **Rescan**: the cards leave
+  the collection and become the session on the Sort tab, as if you'd scanned them, so you can sort
+  and **Put away** again. **Undo last put away** brings a dissolved deck back.
 
 The sorter shows the same version number as the app next to its title (click it to reload). If the
 site has a newer version than the page you have open, a gold **Reload for v…** button appears.

@@ -41,7 +41,7 @@
   function rateIn(card, w) { let best = 0; for (const c of byName.get(normName(card.n)) || [card]) { const v = w.rates[uKey(c)]; if (v > best) best = v; } return best; }
 
   /* ---- settings ---- */
-  const DEF = { top: 20, metaTop: 50, play: 1, meta: 10, cap: 0, sort: 'set', view: 'list', hideDone: false, qeSet: 'RAD', sound: true, qeAuto: true };
+  const DEF = { top: 20, metaTop: 50, play: 1, meta: 10, cap: 0, sort: 'set', view: 'list', hideDone: false, qeSet: 'RAD', sound: true, qeAuto: true, deckMode: 'pull' };
   const S = Object.assign({}, DEF, store.get('settings', {}));
   if (!S.capV) { if (+S.cap === 3) S.cap = 0; S.capV = 2; } // 1.22: Meta keeps every copy by default (trade box)
   const DESTS = ['top', 'meta', 'rt', 'junk'];
@@ -431,8 +431,12 @@
   const syncSet = set => setQeSet(set);
   function renderSets() {
     const html = mini => SET_ORDER.map((k, i) => `<button data-s="${k}" aria-pressed="${k === S.qeSet}" title="Type /${i + 1} to switch to ${SET_NAMES[k]}">${mini ? `<b>/${i + 1}</b>${k}` : `<span class="sn"><b>/${i + 1}</b> ${k}</span><small>${esc(SET_NAMES[k])}</small>`}</button>`).join('');
-    $('#qeSets').innerHTML = html(false); $('#srSets').innerHTML = html(true);
+    $('#qeSets').innerHTML = html(false); $('#srSets').innerHTML = html(true); const dk = $('#dkSets'); if (dk) dk.innerHTML = html(true);
   }
+  $('#deckView').addEventListener('click', e => {
+    const b = e.target.closest('#dkSets [data-s]'); if (!b) return;
+    setQeSet(b.dataset.s, true); renderDkHits(); $('#dkIn').focus();
+  });
   ['#qeSets', '#srSets'].forEach(id => $(id).addEventListener('click', e => {
     const b = e.target.closest('[data-s]'); if (!b) return;
     setQeSet(b.dataset.s, true); render(); renderQeHits(); renderSrHits();
@@ -564,7 +568,7 @@
     const el = $(id); el.value = S[k];
     el.onchange = () => { const v = parseFloat(el.value); S[k] = isFinite(v) && v >= 0 ? v : DEF[k]; el.value = S[k]; build(); render(); };
   }
-  $('#resetSet').onclick = () => { Object.assign(S, DEF, { sort: S.sort, view: S.view, hideDone: S.hideDone, qeSet: S.qeSet, sound: S.sound, qeAuto: S.qeAuto, capV: 2 }); for (const [id, k] of [['#sTop', 'top'], ['#sMetaTop', 'metaTop'], ['#sPlay', 'play'], ['#sMeta', 'meta'], ['#sCap', 'cap']]) $(id).value = S[k]; build(); render(); };
+  $('#resetSet').onclick = () => { Object.assign(S, DEF, { sort: S.sort, view: S.view, hideDone: S.hideDone, qeSet: S.qeSet, sound: S.sound, qeAuto: S.qeAuto, deckMode: S.deckMode, capV: 2 }); for (const [id, k] of [['#sTop', 'top'], ['#sMetaTop', 'metaTop'], ['#sPlay', 'play'], ['#sMeta', 'meta'], ['#sCap', 'cap']]) $(id).value = S[k]; build(); render(); };
 
   /* ---- export (same CSV the phone app makes: CardId,Normal,Foil,Name,Set) ---- */
   const csvQ = s => '"' + String(s).replace(/"/g, '""') + '"';
@@ -646,7 +650,7 @@
     if (!total && !coll.savedAt) { el.textContent = ''; el.className = 'saveState'; }
     else if (coll.changes) { el.textContent = `${coll.changes} change${coll.changes === 1 ? '' : 's'} not saved to a file`; el.className = 'saveState warn'; }
     else { el.textContent = `Saved to a file ${when}`; el.className = 'saveState'; }
-    if (note) note.innerHTML = 'Your collection is kept in this browser. <b>Save to file</b> downloads a copy (Firefox puts it in Downloads unless it asks where to save); <b>Open file</b> loads one back, for example after clearing Firefox data or on another computer.' + (coll.savedAt ? ` Last saved ${esc(when)}.` : ' Not saved to a file yet.');
+    if (note) note.innerHTML = 'Your collection (boxes, decks, where every card is) is kept in this browser. <b>Save to file</b> writes one file, <code>rift-collection.json</code>: with Firefox set to ask where to save, pick your Riftbound folder once and choose Replace; Firefox remembers the folder for this page. <b>Open file</b> loads it back.' + (coll.savedAt ? ` Last saved ${esc(when)}.` : ' Not saved to a file yet.');
   }
 
   /* ---- Put away: every copy in the session goes into the current box of its pile ---- */
@@ -671,6 +675,17 @@
   }
   function undoPutAway() {
     const e = coll.putaways[0]; if (!e) return;
+    if (e.type === 'reorg' || e.type === 'dissolve') { // a box check move, or a dissolved deck
+      if (!window.confirm(`Undo: ${e.label}?`)) return;
+      if (e.type === 'dissolve' && !boxById(e.deck.id)) { coll.boxes.splice(e.at >= 0 ? Math.min(e.at, coll.boxes.length) : coll.boxes.length, 0, e.deck); coll.items[e.deck.id] = {}; }
+      for (const m of (e.moves || []).slice().reverse()) if (coll.items[m.to] && coll.items[m.from]) moveCopy(m.to, m.k, m.from, Math.min(m.n, coll.items[m.to][m.k] || 0));
+      if (e.items) { // dissolved into a sort session: the cards come back out of the session
+        coll.items[e.deck.id] = Object.assign({}, e.items);
+        for (const x of e.toSession || []) { const r = input.find(i => i.id === x.id); if (r) { r.normal = Math.max(0, r.normal - x.normal); r.foil = Math.max(0, r.foil - x.foil); } }
+        input = input.filter(i => i.normal || i.foil); files = files.filter(f => f.name !== `${e.deck.name} (dissolved deck)`); saveList(); build();
+      }
+      coll.putaways.shift(); saveColl(true); render(); renderColl(); toast('Undone: ' + e.label); return;
+    }
     if (!window.confirm(`Undo the last put away (${e.label})? The cards come out of their boxes` + (input.length ? '.' : ' and back into the session.'))) return;
     for (const a of e.adds) { const m = coll.items[a.box]; if (!m) continue; m[a.key] = (m[a.key] || 0) - a.n; if (m[a.key] <= 0) delete m[a.key]; }
     coll.putaways.shift();
@@ -694,6 +709,7 @@
         list.slice().reverse().map(b => `<button class="box k-${k}${openBox === b.id ? ' sel' : ''}" data-box="${b.id}">${coll.current[k] === b.id ? '<em>New cards go here</em>' : ''}<b>${esc(b.name)}</b><span>${cnt(b.id)} · ${money(boxValue(b.id)) || '$0.00'}</span></button>`).join('') + '</div></div>';
     }
     $('#boxes').innerHTML = html;
+    renderCheck(); renderDecks();
     // where-is search
     const q = $('#cSearch').value.trim().toLowerCase();
     if (q) {
@@ -710,7 +726,8 @@
         (list.length ? `<table>${list.slice(0, 200).map(h => `<tr><td class="th">${h.card && h.card.m ? `<img loading="lazy" alt="" onerror="this.style.visibility='hidden'" src="${esc(imgUrl(h.card))}" data-big="${esc(imgUrl(h.card))}">` : ''}</td>
           <td class="nm"><b>${esc(h.name)}</b>${h.foil ? ' <span class="foil">✦ foil</span>' : ''} <small>${esc(h.card ? h.card.c : h.id)}</small></td>
           <td>${h.where.map(w => `<span class="bx k-${w.b.kind}">${esc(w.b.name)} ×${w.n}</span>`).join('')}</td>
-          <td class="pr">${money(priceOf(h.id))}</td></tr>`).join('')}</table>` : '') + '</div>';
+          <td class="pr">${money(priceOf(h.id))}</td>
+          <td class="mv">${deckBoxes().length && h.where.some(w => !isDeck(w.b)) ? `<select class="toDeck" data-card="${esc(h.id)}|${h.foil ? 'f' : 'n'}" aria-label="Pull one into a deck"><option value="">Pull into deck…</option>${deckBoxes().map(dk => `<option value="${dk.id}">${esc(dk.name)}</option>`).join('')}</select>` : ''}</td></tr>`).join('')}</table>` : '') + '</div>';
     } else $('#cResults').innerHTML = '';
     // one box's contents
     const b = openBox && boxById(openBox);
@@ -763,7 +780,7 @@
   // files: the whole collection as JSON (Firefox can't write to a file on its own, so Save downloads a copy)
   $('#saveBtn').onclick = () => {
     coll.changes = 0; coll.savedAt = Date.now(); store.set('coll', coll);
-    saveBlob(JSON.stringify({ app: 'rift-box-collection', version: 1, saved: new Date().toISOString(), coll }, null, 1), `rift-collection-${stamp()}.json`, 'application/json');
+    saveBlob(JSON.stringify({ app: 'rift-box-collection', version: 1, saved: new Date().toISOString(), coll }, null, 1), 'rift-collection.json', 'application/json');
     renderSaveState(); toast('Collection saved to a file');
   };
   $('#openIn').onchange = async () => {
@@ -789,6 +806,532 @@
     const lines = ['Box,CardId,Name,Set,Foil,Copies,Price'].concat(list.map(c => { const card = byId.get(c.id.toUpperCase()), p = priceOf(c.id); return [csvQ(c.box.name), c.id, csvQ(card ? card.n : (coll.names && coll.names[c.id]) || c.id), csvQ(setNameOf(card ? card.s : '')), c.foil ? 'yes' : 'no', c.n, p != null ? p.toFixed(2) : ''].join(','); }));
     saveBlob(lines.join('\n') + '\n', `rift-where-${stamp()}.csv`);
   };
+  /* ==== Box check: cards that belong in a different box now ====
+     Prices and play rates change (and cards get banned): every copy in a box (not in a deck) is run through the same
+     rules as the sorter; a copy whose pile differs from its box's kind is listed. "Keep here" remembers a choice
+     (coll.keep['boxId|ID|f']). "Move them all" moves each into the newest box of its new kind (one entry in Undo last
+     put away). Needs play rates and prices loaded, or it stays quiet. */
+  function boxCheck() {
+    if (!USAGE || !USAGE.cur || !PRICES || !DATA) return null;
+    const out = [], keep = coll.keep || {};
+    for (const b of coll.boxes) {
+      if (b.kind === 'deck') continue;
+      for (const [k, n] of Object.entries(coll.items[b.id])) {
+        const { id, foil } = keyParts(k), card = byId.get(id.toUpperCase()); if (!card || n <= 0 || keep[b.id + '|' + k]) continue;
+        const d = decide(card, foil), to = KIND[d.dest]; if (to === b.kind) continue;
+        const why = /Banned/.test(d.label) ? 'Banned' : to === 'meta' ? 'Now played' : b.kind === 'meta' && to === 'junk' ? 'Out of the meta' : to === 'top' || b.kind === 'top' ? 'Price changed' : 'Rules changed';
+        out.push({ box: b, k, id, foil, n, card, to, why, detail: d.why, price: priceOf(id) });
+      }
+    }
+    return out;
+  }
+  let showCheck = false;
+  function renderCheck() {
+    const el = $('#checkBox'); if (!el) return;
+    const l = boxCheck();
+    const n = l ? l.reduce((a, x) => a + x.n, 0) : 0;
+    $('#collCheck').textContent = n ? `· ${n} to re-sort` : '';
+    if (!l) { el.innerHTML = ''; return; }
+    if (!n) { el.innerHTML = '<div class="bchk0">✓ Box check: every card is in the right box for today\'s prices and play rates.</div>'; return; }
+    const by = new Map(); for (const x of l) { if (!by.has(x.box.id)) by.set(x.box.id, []); by.get(x.box.id).push(x); }
+    const cnt = {}; for (const x of l) cnt[x.why] = (cnt[x.why] || 0) + x.n;
+    el.innerHTML = `<div class="bchk"><div class="drow"><b>${n} card${n === 1 ? '' : 's'} belong in a different box now</b><span class="mute">${Object.entries(cnt).map(([w, c]) => `${c} ${w.toLowerCase()}`).join(' · ')}</span>
+      <button id="chkShow" aria-pressed="${showCheck}">${showCheck ? 'Hide' : 'Show'}</button>${showCheck ? '<button id="chkPrint">Print</button><button class="primary" id="chkMove">Move them all</button>' : ''}</div>
+      ${showCheck ? [...by].map(([bid, xs]) => { const b = boxById(bid); xs.sort((p, q) => (setIdx(p.card) - setIdx(q.card)) || (num(p.card) - num(q.card)));
+        return `<div class="pbox k-${b.kind}"><h5>From ${esc(b.name)} <span class="mute">· ${xs.reduce((a, x) => a + x.n, 0)}</span></h5><table class="dtab">${xs.map(x => `<tr data-ck="${esc(bid + '|' + x.k)}"><td class="nm"><span class="pc">${esc(x.card.c.split('/')[0])}</span> <b>${esc(x.card.n)}</b>${x.foil ? ' <span class="foil">✦</span>' : ''}${x.n > 1 ? ` ×${x.n}` : ''}</td>
+          <td class="stc"><span class="bx k-${x.to}">→ ${esc((boxById(coll.current[x.to]) || {}).name || KIND_BASE[x.to])}</span></td><td class="why"><b>${esc(x.why)}</b> <span class="mute">${esc(x.detail)}</span></td><td class="pr">${money(x.price)}</td>
+          <td class="acts"><button data-ck="move" title="Move it now">Move</button><button data-ck="keep" title="Leave it in ${esc(b.name)}; don't list it again">Keep here</button></td></tr>`).join('')}</table></div>`; }).join('') : ''}</div>`;
+  }
+  function checkMove(list, label) {
+    const moves = [];
+    for (const x of list) { const to = coll.current[x.to]; if (!to) continue; moveCopy(x.box.id, x.k, to, x.n); moves.push({ from: x.box.id, to, k: x.k, n: x.n }); }
+    if (!moves.length) return;
+    coll.putaways.unshift({ t: Date.now(), label, type: 'reorg', moves }); coll.putaways = coll.putaways.slice(0, 20);
+    saveColl(true); renderColl();
+    const by = new Map(); for (const m of moves) { const k = `${boxById(m.from).name} → ${boxById(m.to).name}`; by.set(k, (by.get(k) || 0) + m.n); }
+    toast('Moved ' + [...by].map(([k, n]) => `${n}: ${k}`).join(', '), 5000);
+  }
+  $('#checkBox').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'chkShow') { showCheck = !showCheck; renderCheck(); return; }
+    const l = boxCheck() || [];
+    if (b.id === 'chkMove') { const n = l.reduce((a, x) => a + x.n, 0); if (window.confirm(`Move ${n} card${n === 1 ? '' : 's'} into their new boxes? (Undo last put away can reverse it.)`)) checkMove(l, `Box check: moved ${n} cards`); return; }
+    if (b.id === 'chkPrint') {
+      const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for this page to print'); return; }
+      const by = new Map(); for (const x of l) { if (!by.has(x.box.name)) by.set(x.box.name, []); by.get(x.box.name).push(x); }
+      w.document.write(`<!DOCTYPE html><title>Box check</title><style>body{font:13px/1.45 -apple-system,system-ui,sans-serif;margin:24px;color:#111}h1{font-size:18px}h5{font-size:14px;margin:14px 0 4px;border-bottom:1px solid #999}ul{list-style:none;margin:0;padding:0}li{padding:2px 0 2px 20px;position:relative}li::before{content:"";position:absolute;left:0;top:5px;width:10px;height:10px;border:1.5px solid #333;border-radius:2px}code{font-size:11.5px;color:#444}i{color:#666}</style><h1>Box check: cards to move</h1>` +
+        [...by].map(([bn, xs]) => `<h5>From ${esc(bn)}</h5><ul>${xs.map(x => `<li><code>${esc(x.card.c.split('/')[0])}</code> ${esc(x.card.n)}${x.foil ? ' ✦' : ''}${x.n > 1 ? ' ×' + x.n : ''} → <b>${esc((boxById(coll.current[x.to]) || {}).name || '')}</b> <i>${esc(x.why)}</i></li>`).join('')}</ul>`).join(''));
+      w.document.close(); w.focus(); setTimeout(() => w.print(), 200); return;
+    }
+    const tr = b.closest('tr'); if (!tr) return;
+    const x = l.find(y => y.box.id + '|' + y.k === tr.dataset.ck); if (!x) return;
+    if (b.dataset.ck === 'move') checkMove([x], `Box check: ${x.card.n} → ${(boxById(coll.current[x.to]) || {}).name}`);
+    else if (b.dataset.ck === 'keep') { coll.keep = coll.keep || {}; coll.keep[x.box.id + '|' + x.k] = Date.now(); saveColl(true); renderCheck(); toast(`${x.card.n} stays in ${x.box.name}`); }
+  });
+
+  /* ==== Decks: a built deck is a place in the collection, like a box ====
+     A deck box is {id, kind: 'deck', name, list: {listKey: {name, n, id, side}}, hist: [...]}; coll.items[deck.id] holds
+     the real copies in it ('ID|f': n), the same as a box (main deck and sideboard together, like the deck box itself).
+     listKey = normName(card name) for the main deck, + '#side' for the sideboard. Any printing counts toward a name; the
+     copies of a name in the deck fill the main deck first, then the sideboard.
+     Adding cards (numpad, name, pasted list, CSV, or Where is…) works in one of three modes:
+       pull = move copies out of the boxes (Meta, Junk, Misc, Toploaders; the exact printing typed first, then normal
+              before foil, cheapest first); other decks only when no box has one (the pick list says which deck),
+       new  = add copies that were never in a box (a precon), list = list only. */
+  const isDeck = b => !!b && b.kind === 'deck';
+  const storeBoxes = () => coll.boxes.filter(b => !isDeck(b));
+  const deckBoxes = () => coll.boxes.filter(isDeck);
+  const PULL_ORDER = { meta: 0, junk: 1, misc: 2, top: 3, deck: 9 };
+  const DECK_MODES = { pull: 'Pull from my boxes', new: 'New cards', list: 'List only' };
+  let openDeck = store.get('openDeck', null), deckSide = false, dissolveAsk = false, showPick = false;
+  const cardOf = id => byId.get(String(id).toUpperCase());
+  const nameOfId = id => { const c = cardOf(id); return c ? c.n : (coll.names && coll.names[id]) || id; };
+  const baseKey = k => k.replace(/#side$/, '');
+  const groupOf = card => !card ? 'main' : card.t === 'B' ? 'bf' : (/ Rune$/.test(card.n) || /-R\d\d/.test(card.i)) ? 'rune' : 'main';
+  const DGROUPS = { main: 'Main deck', bf: 'Battlefields', rune: 'Runes', side: 'Sideboard', extra: 'In the deck, not on the list' };
+  function newDeck() {
+    const n = deckBoxes().length + 1, b = { id: 'b' + coll.nextId++, kind: 'deck', name: 'Deck ' + n, list: {}, hist: [] };
+    coll.boxes.push(b); coll.items[b.id] = {}; return b;
+  }
+  // every copy in the collection, by card name: [{box, k, id, foil, n, price}]
+  function nameIndex() {
+    const m = new Map();
+    for (const b of coll.boxes) for (const [k, n] of Object.entries(coll.items[b.id] || {})) {
+      if (n <= 0) continue;
+      const { id, foil } = keyParts(k), key = normName(nameOfId(id));
+      if (!m.has(key)) m.set(key, []);
+      m.get(key).push({ box: b, k, id, foil, n, price: priceOf(id) });
+    }
+    return m;
+  }
+  const baseCard = name => { const l = (byName.get(normName(name)) || []).slice().sort((a, b) => (a.r === 'Showcase') - (b.r === 'Showcase') || setIdx(a) - setIdx(b) || num(a) - num(b)); return l[0] || null; };
+  function moveCopy(from, k, to, n) {
+    const a = coll.items[from], b = coll.items[to];
+    a[k] -= n; if (a[k] <= 0) delete a[k];
+    b[k] = (b[k] || 0) + n;
+  }
+  const inDeckOf = (deck, key) => Object.entries(coll.items[deck.id] || {}).filter(([k]) => normName(nameOfId(keyParts(k).id)) === key);
+  const inDeckN = (deck, key) => inDeckOf(deck, key).reduce((a, [, c]) => a + c, 0);
+  const listTotal = (deck, key) => ((deck.list[key] || {}).n || 0) + ((deck.list[key + '#side'] || {}).n || 0);
+  // order to take copies from: the exact printing asked for first, then boxes (Meta, Junk, Misc, Toploaders), normal
+  // before foil, cheapest first; other decks last
+  function pullOrder(deck, key, pref) {
+    const cands = (nameIndex().get(key) || []).filter(x => x.box.id !== deck.id);
+    const score = x => [isDeck(x.box) ? 1 : 0, pref && pref.id && x.id === pref.id && (pref.foil == null || x.foil === pref.foil) ? 0 : pref && pref.id && x.id === pref.id ? 1 : 2,
+      PULL_ORDER[x.box.kind] ?? 9, pref && pref.foil ? (x.foil ? 0 : 1) : (x.foil ? 1 : 0), x.price ?? 0];
+    return cands.sort((a, b) => { const p = score(a), q = score(b); for (let i = 0; i < p.length; i++) if (p[i] !== q[i]) return p[i] - q[i]; return 0; });
+  }
+  // take up to n copies of a name into the deck; returns moves [{from, to, k, n}]
+  function pullCopies(deck, key, n, pref) {
+    const moves = [];
+    for (const x of pullOrder(deck, key, pref)) {
+      if (n <= 0) break;
+      const k = Math.min(n, x.n); moveCopy(x.box.id, x.k, deck.id, k); moves.push({ from: x.box.id, to: deck.id, k: x.k, n: k }); n -= k;
+    }
+    return moves;
+  }
+  // put one copy back where the sorter would send it (current box of that pile)
+  function homeBox(id, foil) {
+    const card = cardOf(id), d = card ? decide(card, foil).dest : 'junk';
+    return coll.current[KIND[d]] || storeBoxes()[0].id;
+  }
+  function returnCopies(deck, key, n, to) { // n copies of a name out of the deck (cheapest normal copies first), to a box or home
+    const moves = [];
+    const l = inDeckOf(deck, key).map(([k, c]) => ({ k, c, ...keyParts(k), price: priceOf(keyParts(k).id) ?? 0 }));
+    l.sort((a, b) => (a.foil - b.foil) || a.price - b.price);
+    for (const x of l) { if (n <= 0) break; const k = Math.min(n, x.c), t = to || homeBox(x.id, x.foil); moveCopy(deck.id, x.k, t, k); moves.push({ from: deck.id, to: t, k: x.k, n: k }); n -= k; }
+    return moves;
+  }
+  function deckHist(deck, label, moves, adds, list) {
+    deck.hist = deck.hist || [];
+    deck.hist.unshift({ t: Date.now(), label, moves, adds, list });
+    deck.hist = deck.hist.slice(0, 30);
+  }
+  const cardLine = (k, n) => `${nameOfId(keyParts(k).id)}${keyParts(k).foil ? ' ✦' : ''}${n > 1 ? ' ×' + n : ''}`;
+  function movesSummary(moves) { // "Meta 1: Cleave ×2" one line per box the cards came from
+    const by = new Map();
+    for (const m of moves) { const b = boxById(m.from); if (!b) continue; const label = isDeck(b) ? `${b.name} (deck)` : b.name; if (!by.has(label)) by.set(label, []); by.get(label).push(cardLine(m.k, m.n)); }
+    return [...by].map(([b, l]) => `${b}: ${l.join(', ')}`).join('\n');
+  }
+  const shortPull = moves => { const n = moves.reduce((a, m) => a + m.n, 0), b = [...new Set(moves.map(m => (boxById(m.from) || {}).name).filter(Boolean))]; return `Pulled ${n} from ${b.join(', ')}`; };
+  const fromDecks = moves => [...new Set(moves.filter(m => isDeck(boxById(m.from))).map(m => boxById(m.from).name))];
+  // entries: [{name, card, id, foil (null = no preference), n, side}]
+  function addToDeck(deck, entries, mode, label) {
+    const moves = [], adds = [], list = [], miss = []; let pulled = 0, added = 0;
+    for (const e of entries) {
+      if (!e.n) continue;
+      const card = e.card || (e.id && cardOf(e.id)) || baseCard(e.name);
+      const name = card ? card.n : e.name, key = normName(name), lk = key + (e.side ? '#side' : '');
+      const L = deck.list[lk] || (deck.list[lk] = { name, n: 0, id: card ? card.i : null, side: !!e.side });
+      L.n += e.n; list.push({ key: lk, d: e.n });
+      if (mode === 'pull') {
+        const need = listTotal(deck, key) - inDeckN(deck, key), want = Math.min(Math.max(need, 0), e.n);
+        const mv = want > 0 ? pullCopies(deck, key, want, { id: e.id || (e.card && e.card.i), foil: e.foil }) : [];
+        const got = mv.reduce((a, m) => a + m.n, 0); moves.push(...mv); pulled += got;
+        if (got < want) miss.push(`${name}${want - got > 1 ? ' ×' + (want - got) : ''}`);
+      } else if (mode === 'new') {
+        if (!card) { miss.push(name); continue; }
+        const foil = card.f === 'f' ? true : card.f === 'n' ? false : !!e.foil, k = `${card.i}|${foil ? 'f' : 'n'}`;
+        coll.items[deck.id][k] = (coll.items[deck.id][k] || 0) + e.n; adds.push({ k, n: e.n }); added += e.n;
+      }
+    }
+    if (!list.length) return null;
+    deckHist(deck, label, moves, adds, list);
+    saveColl(true);
+    const missTxt = miss.length ? (mode === 'new' ? 'Unknown: ' : "Not in your boxes or other decks: ") + miss.join(', ') : '';
+    const fd = fromDecks(moves), fdTxt = fd.length ? `Taken from ${fd.join(', ')}, which ${fd.length === 1 ? 'is' : 'are'} now short` : '';
+    const head = mode === 'pull' ? (pulled ? `Pulled ${pulled} card${pulled === 1 ? '' : 's'}. Get them from:` : '') : mode === 'new' ? `Added ${added} new card${added === 1 ? '' : 's'}` : `Added ${list.reduce((a, l) => a + l.d, 0)} to the list`;
+    lastDeckMsg = [head, mode === 'pull' && pulled ? movesSummary(moves) : '', fdTxt, missTxt].filter(Boolean).join('\n') || 'Added to the list';
+    toast([mode === 'pull' ? (pulled ? (moves.length <= 2 ? `Pulled ${movesSummary(moves).replace(/\n/g, ' · ')}` : shortPull(moves)) : '') : head, fdTxt, missTxt].filter(Boolean).join(' · ') || 'Added to the list', miss.length || fd.length ? 5000 : 3000);
+    chime(miss.length && !pulled && !added && mode !== 'list' ? 'bad' : moves.some(m => boxById(m.from) && boxById(m.from).kind === 'top') ? 'top' : 'meta');
+    return { moves, miss };
+  }
+  let lastDeckMsg = '', dkText = '', dkPasteText = ''; // text kept in the add box / paste box across redraws (unread lines)
+  function undoDeck(deck) {
+    const h = (deck.hist || []).shift(); if (!h) { toast('Nothing to undo in this deck'); return; }
+    for (const m of (h.moves || []).slice().reverse()) if (coll.items[m.to] && coll.items[m.from]) moveCopy(m.to, m.k, m.from, Math.min(m.n, coll.items[m.to][m.k] || 0));
+    for (const a of h.adds || []) { const it = coll.items[deck.id]; it[a.k] = (it[a.k] || 0) - a.n; if (it[a.k] <= 0) delete it[a.k]; }
+    for (const l of h.list || []) { // was = the list entry before the change (null: it didn't exist); otherwise take the added amount off
+      if ('was' in l) { if (l.was) deck.list[l.key] = Object.assign({}, l.was); else delete deck.list[l.key]; }
+      else { const L = deck.list[l.key]; if (L) { L.n -= l.d; if (L.n <= 0) delete deck.list[l.key]; } }
+    }
+    for (const o of h.other || []) { const od = boxById(o.deck); if (!isDeck(od)) continue; if (o.was) od.list[o.key] = Object.assign({}, o.was); else delete od.list[o.key]; }
+    lastDeckMsg = 'Undone: ' + h.label; saveColl(true); renderColl(); toast(lastDeckMsg);
+  }
+  // what's still to pull for the whole list, without moving anything: [{key, n, from: [{box, k, n}]}] + missing
+  function pickPlan(deck) {
+    const plan = [], miss = [], idx = nameIndex();
+    const bases = [...new Set(Object.keys(deck.list).map(baseKey))];
+    for (const key of bases) {
+      let need = listTotal(deck, key) - inDeckN(deck, key); if (need <= 0) continue;
+      const L = deck.list[key] || deck.list[key + '#side'];
+      for (const x of pullOrder(deck, key, { id: L.id })) { if (need <= 0) break; const k = Math.min(need, x.n); plan.push({ box: x.box, k: x.k, n: k }); need -= k; }
+      if (need > 0) miss.push({ name: L.name, n: need, card: (L.id && cardOf(L.id)) || baseCard(L.name) });
+    }
+    return { plan, miss, idx };
+  }
+  function pullAll(deck) {
+    const moves = [];
+    for (const key of [...new Set(Object.keys(deck.list).map(baseKey))]) {
+      const need = listTotal(deck, key) - inDeckN(deck, key), L = deck.list[key] || deck.list[key + '#side'];
+      if (need > 0) moves.push(...pullCopies(deck, key, need, { id: L.id }));
+    }
+    if (!moves.length) { toast('Nothing to pull: the rest are missing'); chime('bad'); return; }
+    deckHist(deck, 'Pull all', moves, [], []); saveColl(true);
+    const fd = fromDecks(moves);
+    lastDeckMsg = `Pulled ${moves.reduce((a, m) => a + m.n, 0)} cards. Get them from:\n${movesSummary(moves)}` + (fd.length ? `\nTaken from ${fd.join(', ')}, which ${fd.length === 1 ? 'is' : 'are'} now short` : '');
+    toast(shortPull(moves), 4000); chime('meta'); showPick = false; renderColl();
+  }
+  function takeApart(deck, quiet) {
+    const moves = [];
+    for (const [k, n] of Object.entries(coll.items[deck.id])) { const { id, foil } = keyParts(k), to = homeBox(id, foil); moveCopy(deck.id, k, to, n); moves.push({ from: deck.id, to, k, n }); }
+    if (!moves.length) { if (!quiet) toast('The deck is already empty'); return moves; }
+    deckHist(deck, 'Take apart', moves, [], []); saveColl(true);
+    const by = new Map(); for (const m of moves) { const b = boxById(m.to); by.set(b.name, (by.get(b.name) || 0) + m.n); }
+    lastDeckMsg = `Took ${deck.name} apart: ${moves.reduce((a, m) => a + m.n, 0)} cards back in their boxes (` + [...by].map(([b, n]) => `${n} → ${b}`).join(', ') + ').';
+    if (!quiet) { lastDeckMsg += ' The list is kept.'; toast(lastDeckMsg, 5000); renderColl(); }
+    return moves;
+  }
+  // Dissolve: the deck goes away. 'home' = every card into the box the sorter picks; 'scan' = the cards leave the
+  // collection and become a sort session (Sort tab), as if you'd scanned them, so you can sort and Put away again.
+  function dissolve(deck, how) {
+    const n = boxCopies(deck.id);
+    if (how === 'home') {
+      const moves = takeApart(deck, true);
+      const by = new Map(); for (const m of moves) { const b = boxById(m.to); by.set(b.name, (by.get(b.name) || 0) + m.n); }
+      coll.putaways.unshift({ t: Date.now(), label: `Dissolved ${deck.name}: ${n} cards back in their boxes`, type: 'dissolve', deck: JSON.parse(JSON.stringify(deck)), at: coll.boxes.indexOf(deck), moves });
+      coll.putaways = coll.putaways.slice(0, 20);
+      coll.boxes = coll.boxes.filter(x => x.id !== deck.id); delete coll.items[deck.id];
+      toast(`Dissolved ${deck.name}: ` + ([...by].map(([b, c]) => `${c} → ${b}`).join(', ') || 'it was empty'), 6000);
+    } else {
+      const entries = Object.entries(coll.items[deck.id]).map(([k, c]) => { const { id, foil } = keyParts(k); return { id, name: nameOfId(id), normal: foil ? 0 : c, foil: foil ? c : 0 }; });
+      coll.putaways.unshift({ t: Date.now(), label: `Dissolved ${deck.name} into a sort session (${n} cards)`, type: 'dissolve', deck: JSON.parse(JSON.stringify(deck)), at: coll.boxes.indexOf(deck), items: Object.assign({}, coll.items[deck.id]), toSession: entries });
+      coll.putaways = coll.putaways.slice(0, 20);
+      coll.boxes = coll.boxes.filter(x => x.id !== deck.id); delete coll.items[deck.id];
+      if (entries.length) { input = merge(input, entries); files = files.concat([{ name: `${deck.name} (dissolved deck)`, copies: n }]); saveList(); build(); render(); }
+      toast(`Dissolved ${deck.name}: ${n} cards are in the sort session now. Sort them, then Put away.`, 6000);
+    }
+    openDeck = null; store.set('openDeck', null); dissolveAsk = false; saveColl(true); renderColl();
+    if (how === 'scan' && n) showTab('sort');
+  }
+
+  /* ---- reading deck lists ---- */
+  // "3 Cleave", "3x Cleave", "Cleave x3", "3 Cleave (OGN) 4", "3 OGN-004", "OGN-004"; a "Sideboard" header puts what
+  // follows in the sideboard, any other header ("Runes:", "Main Deck") switches back; comments skipped
+  function idFromText(t) {
+    const m = t.match(/\b([A-Z]{3})-((?:R|SP|T)?\d{1,3}[a-c]?(?:-STAR)?)\b/i) || t.match(/\(([A-Z]{3})\)\s*#?((?:R|SP|T)?\d{1,3}[a-c]?)\b/i);
+    if (!m) return null;
+    const set = m[1].toUpperCase(), p = m[2].match(/^(R|SP|T)?(\d+)([a-c]?)(-STAR)?$/i); if (!p) return null;
+    const pre = (p[1] || '').toUpperCase(), suf = p[3] || '', star = p[4] ? '-STAR' : '';
+    for (const w of [3, 2, 1, 0]) { const c = cardOf(`${set}-${pre}${w ? p[2].padStart(w, '0') : p[2]}${suf}${star}`); if (c) return c; }
+    return null;
+  }
+  function parseDeckText(text, startSide) {
+    const out = [], bad = []; let side = !!startSide;
+    for (const raw of String(text).split(/\r?\n/)) {
+      const line = raw.replace(/\t/g, ' ').trim();
+      if (!line || /^(\/\/|#)/.test(line)) continue;
+      if (/^side\s*-?\s*(board|deck)\b/i.test(line) && !/^\d/.test(line)) { side = true; continue; }
+      if (/:\s*(\(\d+\))?$/.test(line) || /^(main\s*deck|deck|legend|champion|runes?|battlefields?)\s*(\(\d+\))?$/i.test(line)) { side = false; continue; }
+      let n = 1, rest = line, counted = false, m;
+      if ((m = line.match(/^(\d+)\s*[x×]?\s+(.+)$/i))) { n = +m[1]; rest = m[2]; counted = true; }
+      else if ((m = line.match(/^(.+?)\s+[x×](\d+)$/i))) { rest = m[1]; n = +m[2]; counted = true; }
+      let card = idFromText(rest); const byIdHit = !!card;
+      if (!card) { const nm = rest.replace(/\s*\([^)]*\)\s*\S*$/, '').replace(/\s+[A-Z]{3}-[A-Z]{0,2}\d+\S*$/i, ''); if (byName.get(normName(nm))) card = baseCard(nm); }
+      if (card) out.push({ card, name: card.n, id: byIdHit ? card.i : null, foil: null, n, side });
+      else if (counted || /\d/.test(rest)) bad.push(line);
+    }
+    return { out, bad };
+  }
+
+  /* ---- deck tiles and the open deck ---- */
+  function deckStats(deck, idx) {
+    let want = 0, have = 0, pull = 0, miss = 0;
+    for (const key of [...new Set(Object.keys(deck.list).map(baseKey))]) {
+      const tot = listTotal(deck, key), inD = inDeckN(deck, key), short = Math.max(0, tot - inD);
+      const avail = (idx.get(key) || []).filter(x => x.box.id !== deck.id).reduce((a, x) => a + x.n, 0);
+      want += tot; have += Math.min(inD, tot); pull += Math.min(short, avail); miss += Math.max(0, short - avail);
+    }
+    return { want, have, pull, miss, cards: boxCopies(deck.id) };
+  }
+  function renderDecks() {
+    const el = $('#decks'); if (!el) return;
+    const idx = nameIndex();
+    el.innerHTML = `<div class="dhead"><h3>Decks</h3><button id="newDeck">+ New deck</button></div><div class="dlist">` +
+      (deckBoxes().length ? deckBoxes().map(d => { const s = deckStats(d, idx);
+        return `<button class="box k-deck${openDeck === d.id ? ' sel' : ''}" data-deck="${d.id}"><b>${esc(d.name)}</b><span>${s.cards} card${s.cards === 1 ? '' : 's'}${s.want ? ` · list ${s.have}/${s.want}` : ''} · ${money(boxValue(d.id)) || '$0.00'}</span>${s.pull ? `<span class="dp">${s.pull} to pull</span>` : ''}${s.miss ? `<span class="dm">${s.miss} missing</span>` : ''}</button>`; }).join('')
+        : '<p class="none">No decks yet. A deck holds real cards: adding one pulls it out of its box, so <b>Where is…</b> shows the deck.</p>') + '</div>';
+    renderDeckView(idx);
+  }
+  // the pick list: what's left to pull, one section per box, in card-number order (for walking the boxes)
+  function pickHtml(deck) {
+    const { plan, miss } = pickPlan(deck);
+    if (!plan.length && !miss.length) return '<p class="none">Nothing left to pull: the deck matches its list.</p>';
+    const by = new Map();
+    for (const p of plan) { if (!by.has(p.box.id)) by.set(p.box.id, []); by.get(p.box.id).push(p); }
+    const boxes = [...by.keys()].map(boxById).sort((a, b) => (isDeck(a) - isDeck(b)) || (PULL_ORDER[a.kind] - PULL_ORDER[b.kind]) || a.name.localeCompare(b.name, 'en', { numeric: true }));
+    const line = p => { const { id, foil } = keyParts(p.k), c = cardOf(id); return `<li><span class="pc">${esc(c ? c.c.split('/')[0] : id)}</span> ${esc(nameOfId(id))}${foil ? ' <span class="foil">✦ foil</span>' : ''}${p.n > 1 ? ` <b>×${p.n}</b>` : ''}</li>`; };
+    const sortP = l => l.sort((x, y) => { const a = cardOf(keyParts(x.k).id), b = cardOf(keyParts(y.k).id); return (setIdx(a) - setIdx(b)) || (num(a) - num(b)) || x.k.localeCompare(y.k); });
+    return boxes.map(b => `<div class="pbox k-${b.kind}"><h5>${esc(b.name)}${isDeck(b) ? ' <span class="mute">(another deck: it will be short)</span>' : ''} <span class="mute">· ${by.get(b.id).reduce((a, p) => a + p.n, 0)}</span></h5><ul>${sortP(by.get(b.id)).map(line).join('')}</ul></div>`).join('')
+      + (miss.length ? `<div class="pbox miss"><h5>Not in your collection <span class="mute">· ${miss.reduce((a, m) => a + m.n, 0)}</span></h5><ul>${miss.map(m => `<li><span class="pc">${esc(m.card ? m.card.c.split('/')[0] : '')}</span> ${esc(m.name)}${m.n > 1 ? ` <b>×${m.n}</b>` : ''}</li>`).join('')}</ul></div>` : '');
+  }
+  function printPick(deck) {
+    const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for this page to print'); return; }
+    w.document.write(`<!DOCTYPE html><title>${esc(deck.name)} pick list</title><style>body{font:13px/1.45 -apple-system,system-ui,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0 0 12px}h5{font-size:14px;margin:14px 0 4px;border-bottom:1px solid #999;padding-bottom:2px}.mute{color:#666;font-weight:400}ul{margin:0;padding:0;list-style:none;columns:2;column-gap:24px}li{padding:2px 0 2px 20px;position:relative;break-inside:avoid}li::before{content:"";position:absolute;left:0;top:5px;width:10px;height:10px;border:1.5px solid #333;border-radius:2px}.pc{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:#444}.foil{color:#8a5a00}</style><h1>${esc(deck.name)}: cards to pull</h1>${pickHtml(deck)}`);
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 200);
+  }
+  function renderDeckView(idx) {
+    const v = $('#deckView'), d = openDeck && boxById(openDeck);
+    if (!isDeck(d)) { v.innerHTML = ''; return; }
+    idx = idx || nameIndex();
+    const s = deckStats(d, idx), mode = S.deckMode || 'pull';
+    const rows = { main: [], bf: [], rune: [], side: [], extra: [] };
+    const others = deckBoxes().filter(x => x.id !== d.id);
+    for (const [lk, L] of Object.entries(d.list)) {
+      const key = baseKey(lk), side = lk !== key, inD = inDeckOf(d, key), inAll = inD.reduce((a, [, c]) => a + c, 0), mainN = (d.list[key] || {}).n || 0;
+      const inN = side ? Math.min(L.n, Math.max(0, inAll - mainN)) : Math.min(inAll, L.n), extraN = side ? 0 : Math.max(0, inAll - mainN - ((d.list[key + '#side'] || {}).n || 0));
+      const card = (L.id && cardOf(L.id)) || baseCard(L.name), all = idx.get(key) || [];
+      const avail = all.filter(x => !isDeck(x.box)), other = all.filter(x => isDeck(x.box) && x.box.id !== d.id);
+      rows[side ? 'side' : groupOf(card)].push({ lk, key, side, L, card, inD, inN, extraN, avail, other });
+    }
+    const listed = new Set(Object.keys(d.list).map(baseKey)), ex = new Map();
+    for (const [k, c] of Object.entries(coll.items[d.id])) { const key = normName(nameOfId(keyParts(k).id)); if (listed.has(key)) continue; if (!ex.has(key)) ex.set(key, []); ex.get(key).push([k, c]); }
+    for (const [key, inD] of ex) { const id = keyParts(inD[0][0]).id; rows.extra.push({ lk: key, key, L: { name: nameOfId(id), n: 0 }, card: cardOf(id), inD, inN: inD.reduce((a, [, c]) => a + c, 0), extraN: 0, avail: [], other: [], extra: true }); }
+    const where = l => { const by = new Map(); for (const x of l) by.set(x.box.name, (by.get(x.box.name) || 0) + x.n); return [...by].map(([b, n]) => `${b} ×${n}`).join(', '); };
+    // a short for a name is shared by the main and side rows: fill the main row first
+    const shortOf = r => { if (r.extra) return 0; return Math.max(0, r.L.n - r.inN); };
+    const row = r => {
+      const short = shortOf(r), availN = r.avail.reduce((a, x) => a + x.n, 0), otherN = r.other.reduce((a, x) => a + x.n, 0);
+      const canBox = Math.min(short, availN), canDeck = Math.min(short - canBox, otherN), miss = short - canBox - canDeck;
+      const printings = r.inD.map(([k, c]) => { const p = keyParts(k), cd = cardOf(p.id); return `${esc(cd ? cd.c.split('/')[0] : p.id)}${p.foil ? ' ✦' : ''}${c > 1 ? ' ×' + c : ''}`; }).join(', ');
+      const status = r.extra ? '<span class="st ex">Not on the list</span>'
+        : short === 0 ? `<span class="st ok">✓${r.extraN ? ` +${r.extraN} extra` : ''}</span>`
+        : [canBox ? `<span class="st pull" title="Copies there: ${esc(where(r.avail))}">Pull ${canBox} · ${esc([...new Set(r.avail.map(x => x.box.name))].join(', '))}</span>` : '', canDeck ? `<span class="st pull deckp" title="Copies there: ${esc(where(r.other))}">${canDeck} only in ${esc([...new Set(r.other.map(x => x.box.name))].join(', '))}</span>` : '', miss ? `<span class="st miss">Missing ${miss}</span>` : ''].join(' ');
+      const mv = r.inN || r.extra ? `<select class="dkMove" aria-label="Move a copy"><option value="">Move 1…</option><option value="home">Back to its box</option>${others.map(o => `<option value="${o.id}">To ${esc(o.name)}</option>`).join('')}</select>` : '';
+      return `<tr data-key="${esc(r.lk)}"><td class="th">${r.card && r.card.m ? `<img loading="lazy" alt="" onerror="this.style.visibility='hidden'" src="${esc(imgUrl(r.card))}" data-big="${esc(imgUrl(r.card))}">` : ''}</td>
+        <td class="qty">${r.extra ? `<b>${r.inN}</b>` : `<b>${r.inN}</b>/${r.L.n}`}</td>
+        <td class="nm"><b>${esc(r.L.name)}</b> <small>${printings || (r.card ? esc(r.card.c.split('/')[0]) : '')}</small></td>
+        <td class="stc">${status}</td>
+        <td class="pr">${money(r.card ? priceOf(r.card.i) : null)}</td>
+        <td class="acts">${r.extra ? `<button data-act="keep" title="Add it to the deck list">Add to list</button>${mv}`
+          : `${canBox || canDeck ? `<button data-act="pull" title="Move the copies into this deck${canDeck && !canBox ? ' (from the other deck)' : ''}">Pull</button>` : ''}${miss ? '<button data-act="have" title="I have this card, it just was never put in a box: add it as a new card">+ I have it</button>' : ''}<button data-act="swap" title="${r.side ? 'Move one to the main deck' : 'Move one to the sideboard'}">${r.side ? '→ Main' : '→ Side'}</button>${mv}<button data-act="minus" title="One fewer in the list (a copy goes back to its box)">−</button><button data-act="plus" title="One more in the list (pulled from a box if there is one)">+</button><button data-act="rm" title="Take it off the list; copies go back to their boxes">✕</button>`}</td></tr>`;
+    };
+    const sum = g => rows[g].reduce((a, r) => a + (r.extra ? r.inN : r.L.n), 0);
+    const tables = Object.keys(DGROUPS).filter(g => rows[g].length).map(g => `<h4 class="dg">${DGROUPS[g]} <span class="mute">${sum(g)}</span></h4><table class="dtab">${rows[g].map(row).join('')}</table>`).join('');
+    v.innerHTML = `<div class="bv k-deck dv"><header><h2>${esc(d.name)} <span class="mute">· ${s.cards} card${s.cards === 1 ? '' : 's'} in it${s.want ? ` · list ${s.have}/${s.want}` : ''}${s.pull ? ` · <span class="dp">${s.pull} to pull</span>` : ''}${s.miss ? ` · <span class="dm">${s.miss} missing</span>` : ''} · ${money(boxValue(d.id)) || '$0.00'}</span></h2>
+        <input type="text" id="deckName" value="${esc(d.name)}" aria-label="Deck name"><button id="deckRename">Rename</button><button id="deckClose">Close</button></header>
+      <div class="dadd">
+        <div class="drow"><div class="seg" role="group" aria-label="Adding a card">${Object.entries(DECK_MODES).map(([k, l]) => `<button data-mode="${k}" aria-pressed="${k === mode}">${l}</button>`).join('')}</div>
+          <div class="seg" role="group" aria-label="Main deck or sideboard"><button data-side="0" aria-pressed="${!deckSide}">Main deck</button><button data-side="1" aria-pressed="${deckSide}">Sideboard</button></div>
+          <span class="mute dmh">${mode === 'pull' ? 'Moves the card out of its box into this deck.' : mode === 'new' ? 'For cards never put in a box (a precon): adds them to the collection, in this deck.' : 'Only the list: shows what to pull or get.'}</span></div>
+        <div class="drow"><input type="text" id="dkIn" autocomplete="off" spellcheck="false" placeholder="Card number or name, then Enter${deckSide ? ' (sideboard)' : ''}"><div class="setStrip mini" id="dkSets" role="group" aria-label="Set for card numbers"></div></div>
+        <div class="hits" id="dkHits"></div>
+        <details class="dpaste"><summary>Paste a deck list or load a CSV</summary>
+          <textarea id="dkPaste" rows="7" placeholder="One card per line, e.g.&#10;3 Cleave&#10;3x Pouty Poro&#10;1 OGN-247&#10;6 Fury Rune&#10;Sideboard:&#10;2 Gust Monk&#10;Headers like &quot;Runes:&quot; are skipped; cards after &quot;Sideboard&quot; go in the sideboard."></textarea>
+          <div class="drow"><button class="primary" id="dkPasteBtn">Add these cards</button><label class="btn">Load CSV<input type="file" id="dkCsv" accept=".csv,text/csv"></label><span class="mute">The mode above decides whether they're pulled, new, or list only.</span></div>
+        </details>
+        <div class="drow dbtns"><button id="deckPick" ${s.pull || s.miss ? '' : 'disabled'} aria-pressed="${showPick}">Pick list by box</button><button id="deckPull" ${s.pull ? '' : 'disabled'}>Pull all${s.pull ? ` (${s.pull})` : ''}</button><button id="deckUndo" ${d.hist && d.hist.length ? '' : 'disabled'} title="${d.hist && d.hist[0] ? esc('Undo: ' + d.hist[0].label) : ''}">Undo</button>
+          <button id="deckRb" title="The cards in this deck, for riftbound.gg">riftbound.gg CSV</button><button id="deckMiss" ${s.miss ? '' : 'disabled'} title="Cards on the list you don't own, as a riftbound.gg CSV (a want list)">Missing list CSV</button>
+          <button id="deckApart" ${s.cards ? '' : 'disabled'} title="Every card goes back to the box the sorter picks; the deck and its list stay">Take apart</button><button id="deckDissolve" title="The deck goes away: put its cards where they belong, or rescan them">Dissolve…</button></div>
+        ${dissolveAsk ? `<div class="dask"><b>Dissolve ${esc(d.name)}?</b> <span class="mute">${s.cards} card${s.cards === 1 ? '' : 's'}; the deck and its list are removed (Undo last put away can bring it back).</span>
+          <div class="drow"><button class="primary" id="dsHome">Put every card where it belongs</button><button id="dsScan">Rescan: send the cards to a sort session</button><button id="dsNo">Cancel</button></div></div>` : ''}
+        ${showPick ? `<div class="pick"><div class="drow"><b>Pick list</b><span class="mute">What's still to pull, by box, in card-number order. Nothing moves until you press Pull all.</span><button id="pickPrint">Print</button></div>${pickHtml(d)}</div>` : ''}
+        ${lastDeckMsg ? `<p class="dmsg">${esc(lastDeckMsg)}</p>` : ''}
+      </div>
+      ${tables || '<p class="none">Empty deck. Type card numbers or names above, paste a list, or load a CSV.</p>'}</div>`;
+    if (dkText) $('#dkIn').value = dkText;
+    if (dkPasteText) { $('#dkPaste').value = dkPasteText; $('.dpaste').open = true; }
+    renderSets(); if (dkText) renderDkHits();
+  }
+  // chips for the deck add box: numbers = that number in the set; words = card names (owned copies first)
+  function renderDkHits() {
+    const el = $('#dkHits'); if (!el) return;
+    const t = $('#dkIn').value.trim(), toks = toksOf(t), tok = toks[toks.length - 1], idx = nameIndex(), d = boxById(openDeck);
+    const own = key => (idx.get(key) || []).filter(x => !d || x.box.id !== d.id);
+    let items = [];
+    if (tok && /\d/.test(tok)) { const h = numHits(tok, S.qeSet); if (h) items = h.list.map(x => ({ c: x.c, code: hitCode(x), sub: hitLabel(x) })); }
+    else if (t.length >= 2) {
+      const q = normName(t), cnt = k => own(k).reduce((a, x) => a + x.n, 0);
+      const names = [...byName.keys()].filter(k => k.includes(q)).sort((a, b) => (cnt(b) > 0) - (cnt(a) > 0) || (b.startsWith(q) - a.startsWith(q)) || a.localeCompare(b)).slice(0, 12);
+      for (const k of names) { const c = baseCard(byName.get(k)[0].n); if (c) items.push({ c, code: c.c.split('/')[0], sub: '' }); }
+    }
+    el.innerHTML = items.slice(0, 14).map(x => { const w = own(normName(x.c.n)), o = w.reduce((a, y) => a + y.n, 0);
+      const where = [...new Set(w.map(y => y.box.name + (isDeck(y.box) ? ' (deck)' : '')))].join(', ');
+      return `<button data-dk="${esc(x.c.i)}" title="${esc(where ? 'In ' + where : 'Not in your collection')}"><span class="d" style="background:${o ? 'var(--ok)' : 'var(--line)'}"></span><b>${esc(x.code)}</b>${esc(x.c.n)} <small>${[x.sub, o ? `own ${o}${where ? ' · ' + where : ''}` : 'not owned'].filter(Boolean).map(esc).join(' · ')}</small></button>`; }).join('')
+      || (t ? `<div class="none">No card matches "${esc(t)}".</div>` : '');
+  }
+  function dkSubmit() {
+    const d = boxById(openDeck); if (!isDeck(d)) return;
+    const t = $('#dkIn').value.trim(), mode = S.deckMode || 'pull';
+    if (t === '-') { dkText = ''; undoDeck(d); return; }
+    if (!t) return;
+    if (/\d/.test(t) || /^\s*\/\d\s*$/.test(t)) {
+      const { out, errs, set } = qeParse(t); if (set !== S.qeSet) setQeSet(set, true);
+      if (out.length) addToDeck(d, out.map(x => ({ card: x.card, name: x.card.n, id: x.card.i, foil: x.fx ? true : null, n: x.n, side: deckSide })), mode, t);
+      dkText = errs.join(' ');
+      if (errs.length) { toast(`Not found in ${S.qeSet}: ${errs.join(', ')}`); chime('bad'); }
+      renderColl(); $('#dkIn').focus(); return;
+    }
+    const q = normName(t), exact = byName.get(q);
+    const names = exact ? [q] : [...byName.keys()].filter(k => k.includes(q));
+    if (names.length !== 1) { toast(names.length ? `${names.length} cards match: click one of the suggestions` : 'No card with that name'); chime('bad'); return; }
+    const c = baseCard(byName.get(names[0])[0].n);
+    addToDeck(d, [{ card: c, name: c.n, id: null, foil: null, n: 1, side: deckSide }], mode, c.n); dkText = ''; renderColl(); $('#dkIn').focus();
+  }
+  $('#tabColl').addEventListener('click', e => {
+    if (e.target.id === 'newDeck') { const d = newDeck(); openDeck = d.id; store.set('openDeck', openDeck); lastDeckMsg = ''; dkText = ''; dkPasteText = ''; dissolveAsk = false; showPick = false; saveColl(true); renderColl(); setTimeout(() => { const n = $('#deckName'); if (n) { n.focus(); n.select(); } }, 0); return; }
+    const tile = e.target.closest('[data-deck]');
+    if (tile) { openDeck = openDeck === tile.dataset.deck ? null : tile.dataset.deck; store.set('openDeck', openDeck); lastDeckMsg = ''; dkText = ''; dkPasteText = ''; dissolveAsk = false; showPick = false; renderColl(); if (openDeck) $('#deckView').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    const d = boxById(openDeck); if (!isDeck(d) || !e.target.closest('#deckView')) return;
+    const b = e.target.closest('button'); if (!b) return;
+    const mode = S.deckMode || 'pull';
+    if (b.dataset.mode) { S.deckMode = b.dataset.mode; store.set('settings', S); renderColl(); $('#dkIn').focus(); return; }
+    if (b.dataset.side) { deckSide = b.dataset.side === '1'; renderColl(); $('#dkIn').focus(); return; }
+    if (b.dataset.dk) { const c = cardOf(b.dataset.dk); const tok = toksOf($('#dkIn').value).pop() || ''; addToDeck(d, [{ card: c, name: c.n, id: c.i, foil: /^\+|\+$/.test(tok) ? true : null, n: 1, side: deckSide }], mode, c.n); dkText = ''; renderColl(); $('#dkIn').focus(); return; }
+    if (b.dataset.s) return; // set buttons: handled by the set strip
+    const id = b.id, tr = b.closest('tr'), lk = tr && tr.dataset.key, key = lk && baseKey(lk), L = lk && d.list[lk];
+    if (id === 'deckClose') { openDeck = null; store.set('openDeck', null); renderColl(); }
+    else if (id === 'deckRename') { const v = $('#deckName').value.trim(); if (v && v !== d.name) { d.name = v; saveColl(true); renderColl(); } }
+    else if (id === 'deckPull') pullAll(d);
+    else if (id === 'deckPick') { showPick = !showPick; renderColl(); }
+    else if (id === 'pickPrint') printPick(d);
+    else if (id === 'deckUndo') undoDeck(d);
+    else if (id === 'deckApart') { if (window.confirm(`Take ${d.name} apart? Its ${boxCopies(d.id)} cards go back to their boxes (the deck and its list stay, so you can pull them again).`)) takeApart(d); }
+    else if (id === 'deckDissolve') { dissolveAsk = !dissolveAsk; renderColl(); }
+    else if (id === 'dsNo') { dissolveAsk = false; renderColl(); }
+    else if (id === 'dsHome') dissolve(d, 'home');
+    else if (id === 'dsScan') dissolve(d, 'scan');
+    else if (id === 'deckRb') { const l = Object.entries(coll.items[d.id]).map(([k, n]) => Object.assign(keyParts(k), { n })); if (!l.length) { toast('The deck is empty'); return; } saveBlob(rbCsv(l), `riftbound-deck-${d.name.replace(/[^\w-]+/g, '-').toLowerCase()}-${stamp()}.csv`); }
+    else if (id === 'deckMiss') {
+      const { miss } = pickPlan(d), l = miss.filter(m => m.card).map(m => ({ id: m.card.i, foil: m.card.f === 'f', n: m.n }));
+      if (!l.length) { toast('Nothing missing'); return; }
+      saveBlob(rbCsv(l), `riftbound-missing-${d.name.replace(/[^\w-]+/g, '-').toLowerCase()}-${stamp()}.csv`);
+    }
+    else if (id === 'dkPasteBtn') {
+      const { out, bad } = parseDeckText($('#dkPaste').value, deckSide);
+      if (!out.length) { toast(bad.length ? `Couldn't read: ${bad.slice(0, 4).join(' · ')}` : 'Paste a deck list first'); chime('bad'); return; }
+      addToDeck(d, out, mode, `Pasted list (${out.reduce((a, x) => a + x.n, 0)} cards)`);
+      if (bad.length) lastDeckMsg += `\nCouldn't read ${bad.length} line${bad.length === 1 ? '' : 's'} (left in the box): ${bad.slice(0, 6).join(' · ')}`;
+      dkPasteText = bad.join('\n'); renderColl();
+    }
+    else if (tr && b.dataset.act && (L || ['keep'].includes(b.dataset.act))) {
+      const act = b.dataset.act; let moves = [], list = [];
+      const was = L ? Object.assign({}, L) : null;
+      if (act === 'pull') moves = pullCopies(d, key, Math.max(0, listTotal(d, key) - inDeckN(d, key)), { id: L.id });
+      else if (act === 'have') { const c = (L.id && cardOf(L.id)) || baseCard(L.name); if (!c || listTotal(d, key) <= inDeckN(d, key)) return; const k = `${c.i}|${c.f === 'f' ? 'f' : 'n'}`; coll.items[d.id][k] = (coll.items[d.id][k] || 0) + 1; deckHist(d, `New: ${c.n}`, [], [{ k, n: 1 }], []); lastDeckMsg = `Added ${c.n} as a new card`; saveColl(true); renderColl(); return; }
+      else if (act === 'plus') { L.n++; list = [{ key: lk, d: 1 }]; if (mode === 'pull') moves = pullCopies(d, key, Math.max(0, listTotal(d, key) - inDeckN(d, key)), { id: L.id }); }
+      else if (act === 'minus') { L.n--; list = [{ key: lk, was }]; if (L.n <= 0) delete d.list[lk]; const over = inDeckN(d, key) - listTotal(d, key); if (over > 0) moves = returnCopies(d, key, over); }
+      else if (act === 'rm') { delete d.list[lk]; list = [{ key: lk, was }]; const over = inDeckN(d, key) - listTotal(d, key); if (over > 0) moves = returnCopies(d, key, over); }
+      else if (act === 'swap') { // one copy between main deck and sideboard (list only: the cards stay in the deck box)
+        const to = L.side ? key : key + '#side', T = d.list[to];
+        list = [{ key: lk, was }, { key: to, was: T ? Object.assign({}, T) : null }];
+        L.n--; if (L.n <= 0) delete d.list[lk];
+        if (T) T.n++; else d.list[to] = { name: L.name, n: 1, id: L.id, side: !L.side };
+      }
+      else if (act === 'keep') { const inN = inDeckN(d, key), id0 = keyParts(inDeckOf(d, key)[0][0]).id; d.list[key] = { name: nameOfId(id0), n: inN, id: id0, side: false }; list = [{ key, was: null }]; }
+      else return;
+      const what = (was || d.list[lk] || {}).name || key;
+      deckHist(d, `${{ pull: 'Pull', plus: '+1', minus: '−1', rm: 'Remove', keep: 'Add to list', swap: was && was.side ? 'To main' : 'To sideboard' }[act]}: ${what}`, moves, [], list);
+      const back = moves.filter(m => m.from === d.id), got = moves.filter(m => m.to === d.id);
+      lastDeckMsg = got.length ? `Pulled ${movesSummary(got)}` + (fromDecks(got).length ? `\nTaken from ${fromDecks(got).join(', ')}, which is now short` : '') : back.length ? 'Put back: ' + back.map(m => `${cardLine(m.k, m.n)} → ${boxById(m.to).name}`).join(', ') : act === 'plus' && mode === 'pull' && listTotal(d, key) > inDeckN(d, key) ? `${L.name}: none left to pull` : '';
+      if (lastDeckMsg) toast(lastDeckMsg.replace(/\n/g, ' · '), 4000);
+      saveColl(true); renderColl();
+    }
+  });
+  $('#tabColl').addEventListener('input', e => {
+    if (e.target.id === 'dkIn') { dkText = e.target.value; renderDkHits(); dkAuto(); }
+    if (e.target.id === 'dkPaste') dkPasteText = e.target.value;
+  });
+  let dkAutoAt = 0;
+  function dkAuto() { // 3 digits and only one card with that number: add it, like Quick entry
+    const toks = toksOf($('#dkIn').value); if (!autoOn() || toks.length !== 1) return;
+    const h = numHits(toks[0], S.qeSet), one = autoReady(toks[0], h); if (!one) return;
+    const d = boxById(openDeck); if (!isDeck(d)) return;
+    if (h.set !== S.qeSet) setQeSet(h.set, true);
+    addToDeck(d, [{ card: one.c, name: one.c.n, id: one.c.i, foil: h.fx ? true : null, n: 1, side: deckSide }], S.deckMode || 'pull', one.c.n);
+    dkText = ''; dkAutoAt = Date.now(); renderColl(); $('#dkIn').focus();
+  }
+  $('#tabColl').addEventListener('keydown', e => {
+    if (e.target.id === 'dkIn' && e.key === 'Enter') { e.preventDefault(); if (!$('#dkIn').value.trim() && Date.now() - dkAutoAt < AUTO_GRACE) return; dkSubmit(); }
+    if (e.target.id === 'deckName' && e.key === 'Enter') $('#deckRename').click();
+  });
+  $('#tabColl').addEventListener('change', async e => {
+    if (e.target.id === 'dkCsv') {
+      const f = e.target.files[0]; e.target.value = ''; const d = boxById(openDeck); if (!f || !isDeck(d)) return;
+      try {
+        const l = parseFile(f.name, await f.text()), out = [];
+        for (const x of l) { const c = cardOf(x.id); if (!c) continue; if (x.normal) out.push({ card: c, name: c.n, id: c.i, foil: false, n: x.normal, side: deckSide }); if (x.foil) out.push({ card: c, name: c.n, id: c.i, foil: true, n: x.foil, side: deckSide }); }
+        if (!out.length) throw new Error('has no cards I know');
+        addToDeck(d, out, S.deckMode || 'pull', `${f.name} (${out.reduce((a, x) => a + x.n, 0)} cards)`); renderColl();
+      } catch (err) { toast(f.name + ' ' + err.message, 6000); }
+    }
+    if (e.target.classList.contains('dkMove') && e.target.value) { // one copy out of this deck: home, or into another deck (its list too)
+      const d = boxById(openDeck), lk = e.target.closest('tr').dataset.key, key = baseKey(lk), to = e.target.value; e.target.value = '';
+      if (!isDeck(d) || !inDeckN(d, key)) return;
+      const L = d.list[lk], was = L ? Object.assign({}, L) : null, list = [], other = [];
+      if (L && listTotal(d, key) >= inDeckN(d, key)) { L.n--; if (L.n <= 0) delete d.list[lk]; list.push({ key: lk, was }); }
+      let moves;
+      if (to === 'home') moves = returnCopies(d, key, 1);
+      else {
+        const od = boxById(to); if (!isDeck(od)) return;
+        moves = returnCopies(d, key, 1, od.id);
+        const T = od.list[key]; other.push({ deck: od.id, key, was: T ? Object.assign({}, T) : null });
+        if (T) T.n++; else { const id0 = keyParts(moves[0].k).id; od.list[key] = { name: nameOfId(id0), n: 1, id: id0, side: false }; }
+      }
+      deckHist(d, `Move: ${nameOfId(keyParts(moves[0].k).id)} → ${boxById(moves[0].to).name}`, moves, [], list); d.hist[0].other = other;
+      lastDeckMsg = `Moved ${cardLine(moves[0].k, 1)} → ${boxById(moves[0].to).name}`; toast(lastDeckMsg); saveColl(true); renderColl();
+    }
+    if (e.target.classList.contains('toDeck') && e.target.value) {
+      const d = boxById(e.target.value), [id, f] = e.target.dataset.card.split('|'), c = cardOf(id); e.target.value = '';
+      if (!isDeck(d) || !c) return;
+      addToDeck(d, [{ card: c, name: c.n, id: c.i, foil: f === 'f', n: 1, side: false }], 'pull', c.n); renderColl();
+    }
+  });
+  $('#deckView').addEventListener('mouseover', e => { const img = e.target.closest('img[data-big]'); if (!img) { ui.prev.hidden = true; return; } ui.prev.src = img.dataset.big; ui.prev.hidden = false; });
+  $('#deckView').addEventListener('mouseleave', () => { ui.prev.hidden = true; });
+
+  // closing or reloading the page with unsaved changes: the browser asks first
+  window.addEventListener('beforeunload', e => { if (coll && coll.changes) { e.preventDefault(); e.returnValue = ''; } });
   // tabs
   function showTab(t) {
     document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
@@ -944,7 +1487,7 @@
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.28';
+  const SORT_VERSION = '1.29';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;
@@ -983,9 +1526,11 @@
     ui.qeSet.value = S.qeSet; ui.qeSet.onchange = () => { setQeSet(ui.qeSet.value, true); render(); ui.qeIn.focus(); };
     setSearchHint(); renderSets();
     build(); render(); renderColl();
+    { const l = boxCheck(), n = l ? l.reduce((a, x) => a + x.n, 0) : 0, sig = n + '|' + priceDate + '|' + usageDay;
+      if (n && store.get('checkSeen', '') !== sig) { store.set('checkSeen', sig); setTimeout(() => toast(`Box check: ${n} card${n === 1 ? '' : 's'} belong in a different box now (prices or play rates changed). See the Collection tab.`, 7000), 800); } }
     const h = qeHist[0]; if (h && byId.get(h.id.toUpperCase())) qeShow(byId.get(h.id.toUpperCase()), h.foil, h.n); else renderQeLog();
     showTab(store.get('tab', 'sort'));
   }
-  window.__sort = { get rows() { return rows; }, csvFor, S, build, render, get over() { return over; }, get pulled() { return pulled; }, get coll() { return coll; }, get input() { return input; }, qeParse, numHits };
+  window.__sort = { get rows() { return rows; }, csvFor, S, build, render, get over() { return over; }, get pulled() { return pulled; }, get coll() { return coll; }, get input() { return input; }, qeParse, numHits, boxCheck: () => boxCheck(), parseDeckText: (t, sd) => parseDeckText(t, sd) };
   boot();
 })();
