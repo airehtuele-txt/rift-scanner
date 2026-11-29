@@ -138,6 +138,12 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 .setStrip.mini button+button{border-left:1px solid var(--line)}
 .setStrip.mini button b{font-size:12px}
 .setStrip.mini button[aria-pressed=true]{background:var(--acc);color:#1a1404;font-weight:700}
+.setStrip.mini button{align-items:center}
+/* one height for everything in the bar: 36px outside, 34px inside the joined controls */
+.tools input[type=search],.tools select,.tools>button{height:36px;min-height:36px;box-sizing:border-box}
+.tools .seg button,.tools .setStrip.mini button{height:34px;min-height:34px}
+.tools .grow{flex:1}
+.tools.row2{margin-top:-2px}
 .setStrip.mini small{display:none}
 .hits{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .hits:empty{display:none}
@@ -299,8 +305,11 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
     <input type="search" id="search" placeholder="Card number or name" title="Same keys as Quick entry: 247, +247 foil, then + or *3 and Enter to redo the last one. Enter marks it pulled.">
     <div class="setStrip mini" id="srSets" role="group" aria-label="Set for card numbers (type /1 to /6 to switch)"></div>
     <div class="seg" role="group" aria-label="View"><button data-view="list">List</button><button data-view="grid">Grid</button></div>
+  </div>
+  <div class="tools row2">
     <label><input type="checkbox" id="hideDone"> Hide pulled</label>
     <label>Order <select id="sortSel"><option value="set">Set and number</option><option value="name">Name</option><option value="price">Price, highest first</option></select></label>
+    <span class="grow"></span>
     <button id="rbBtn" title="Every card in this session in one CSV, for riftbound.gg's main collection">riftbound.gg CSV</button>
     <button class="primary" id="putBtn" title="Record every card in this session in its box, then start a new session">Put away</button>
   </div>
@@ -334,6 +343,6 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="sort.js?v=1.27"></script>
+<script src="sort.js?v=1.28"></script>
 </body>
 </html>
