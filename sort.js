@@ -438,7 +438,7 @@
     setQeSet(b.dataset.s, true); render(); renderQeHits(); renderSrHits();
     (id === '#qeSets' ? ui.qeIn : ui.search).focus();
   }));
-  const setSearchHint = () => { ui.search.placeholder = `Card number (/${SET_ORDER.indexOf(S.qeSet) + 1} ${S.qeSet}) or name, then Enter to mark pulled`; };
+  const setSearchHint = () => { ui.search.placeholder = `Card number (${S.qeSet}) or name`; };
 
   // chips under the search bar: session cards with the number typed so far
   function renderSrHits() {
@@ -944,7 +944,7 @@
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.26';
+  const SORT_VERSION = '1.27';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;

@@ -54,7 +54,7 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px;margin-top:10px}
 .logBox li{display:flex;align-items:baseline;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:13.5px}
 .logBox li:first-child{border-top:0}
 .logBox li span{flex:1}
-.tools input[type=search]{flex:1;min-width:200px}
+.tools input[type=search]{flex:1;min-width:230px}
 .tools label{color:var(--mute);font-size:13px;display:flex;align-items:center;gap:6px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{border:0;border-radius:0;min-height:34px;background:var(--panel2)}
@@ -133,8 +133,11 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 .setStrip button small{color:var(--mute);font-size:12px}
 .setStrip button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a1404;font-weight:700}
 .setStrip button[aria-pressed=true] b,.setStrip button[aria-pressed=true] small{color:#1a1404}
-.setStrip.mini{margin:0;gap:4px}
-.setStrip.mini button{min-height:30px;padding:0 8px;font-size:12.5px}
+.setStrip.mini{margin:0;gap:0;flex-wrap:nowrap;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.setStrip.mini button{min-height:34px;padding:0 10px;font-size:13px;border:0;border-radius:0;background:var(--panel2);gap:3px}
+.setStrip.mini button+button{border-left:1px solid var(--line)}
+.setStrip.mini button b{font-size:12px}
+.setStrip.mini button[aria-pressed=true]{background:var(--acc);color:#1a1404;font-weight:700}
 .setStrip.mini small{display:none}
 .hits{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .hits:empty{display:none}
@@ -293,7 +296,7 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
   <div class="summary" id="summary"></div>
   <div class="bar">
   <div class="tools">
-    <input type="search" id="search" placeholder="Card number or name, then Enter to mark pulled" title="Numpad keys work here like Quick entry: 247 marks it (by itself at 3 digits when only one card in the list has that number) · +247 foil · + Enter right after = it was the foil · *3 Enter right after = three · 30. alt art · 307/ signed · /6 switch set · - undo last tick · Enter on empty = one more of the last card. Click a suggestion to mark that exact card. Words search card names.">
+    <input type="search" id="search" placeholder="Card number or name" title="Same keys as Quick entry: 247, +247 foil, then + or *3 and Enter to redo the last one. Enter marks it pulled.">
     <div class="setStrip mini" id="srSets" role="group" aria-label="Set for card numbers (type /1 to /6 to switch)"></div>
     <div class="seg" role="group" aria-label="View"><button data-view="list">List</button><button data-view="grid">Grid</button></div>
     <label><input type="checkbox" id="hideDone"> Hide pulled</label>
@@ -331,6 +334,6 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="sort.js?v=1.26"></script>
+<script src="sort.js?v=1.27"></script>
 </body>
 </html>
