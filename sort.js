@@ -1065,8 +1065,10 @@
       coll.putaways.unshift({ t: Date.now(), label: `Dissolved ${deck.name}: ${n} cards back in their boxes`, type: 'dissolve', deck: copy, at, moves });
       coll.putaways = coll.putaways.slice(0, 20);
       coll.boxes = coll.boxes.filter(x => x.id !== deck.id); delete coll.items[deck.id];
-      putBack = { deck: deck.name, t: Date.now(), moves: moves.map(m => ({ to: boxById(m.to).name, kind: boxById(m.to).kind, k: m.k, n: m.n })) }; store.set('putBack', putBack);
-      toast(`Dissolved ${deck.name}: the put-back list shows which box each card goes in`, 5000);
+      if (moves.length) {
+        putBack = { deck: deck.name, t: Date.now(), moves: moves.map(m => ({ to: boxById(m.to).name, kind: boxById(m.to).kind, k: m.k, n: m.n })) }; store.set('putBack', putBack);
+        toast(`Dissolved ${deck.name}: the put-back list shows which box each card goes in`, 5000);
+      } else { coll.putaways[0].label = `Removed the list ${deck.name}`; toast(`Removed the list ${deck.name} (Undo brings it back)`, 4000); }
     } else {
       const items = Object.assign({}, coll.items[deck.id]), rid = 'r' + Date.now();
       coll.rescans = (coll.rescans || []).concat([{ id: rid, deck: deck.name, t: Date.now(), items }]);
@@ -1274,12 +1276,13 @@
     const sum = l => l.reduce((a, r) => a + (r.tot || 0), 0), cnt = l => l.reduce((a, r) => a + r.n, 0);
     const sb = r => r.side ? (r.side >= r.n ? ' <span class="sbtag">Sideboard</span>' : ` <span class="sbtag">${r.side} sideboard</span>`) : '';
     const ck = (sect, r) => { if (forPrint) return ''; const key = normName(r.name), o = selOf(deck, sect, key), mn = r.n - r.side;
-      return `<td class="cp">${mn ? `<label title="Copy the ${mn} main-deck cop${mn === 1 ? 'y' : 'ies'}"><input type="checkbox" data-ms="${sect}|${esc(key)}|m" ${o.m ? 'checked' : ''}>${mn}</label>` : '<span class="cpe"></span>'}</td><td class="cp">${r.side ? `<label class="sbl" title="Copy the ${r.side} sideboard cop${r.side === 1 ? 'y' : 'ies'}"><input type="checkbox" data-ms="${sect}|${esc(key)}|s" ${o.s ? 'checked' : ''}>SB ${r.side}</label>` : ''}</td>`; };
-    const tr = (r, sect) => `<tr>${ck(sect, r)}<td class="q">${r.n}×</td><td class="nm"><b>${esc(r.name)}</b>${sb(r)}${r.extra ? ` <small>in ${esc(r.extra)}</small>` : ''}</td>
+      const box = (part, n, label, on) => `<label class="by ${part === 's' ? 'bys' : ''}" title="Include ${n} ${label} cop${n === 1 ? 'y' : 'ies'} in the TCGplayer copy"><input type="checkbox" data-ms="${sect}|${esc(key)}|${part}" ${on ? 'checked' : ''}>${n} ${label}</label>`;
+      return `<td class="cp">${mn ? box('m', mn, 'main', o.m) : '<span class="by nil"></span>'}${r.side ? box('s', r.side, 'sideboard', o.s) : ''}</td>`; };
+    const tr = (r, sect) => `<tr>${forPrint ? `<td class="q">${r.n}×${r.side ? ` <small>(${r.side >= r.n ? 'sideboard' : r.side + ' sideboard'})</small>` : ''}</td>` : ck(sect, r)}<td class="nm"><b>${esc(r.name)}</b>${r.extra ? ` <small>in ${esc(r.extra)}</small>` : ''}</td>
       <td class="cd">${r.c ? `<span class="pc">${esc(r.c.c.split('/')[0])}</span> ${esc(setNameOf2(r.c))} · ${esc(r.c.r)}${r.c.f === 'f' ? ' · foil' : ''}` : ''}</td>
       <td class="pr">${r.p != null ? money(r.p) : '—'}</td><td class="pr"><b>${r.tot != null ? money(r.tot) : '—'}</b></td>
       <td class="oth" title="${esc(r.others.map(o => `${o.c.split('/')[0]} ${setNameOf2(o)} ${o.r}${priceOf(o.i) != null ? ' ' + money(priceOf(o.i)) : ''}`).join('\n'))}">${r.others.slice(0, 3).map(o => `${esc(o.c.split('/')[0])}${priceOf(o.i) != null ? ' ' + money(priceOf(o.i)) : ''}`).join(', ')}${r.others.length > 3 ? ` <span class="more">+${r.others.length - 3} more</span>` : ''}</td></tr>`;
-    const head = `<tr>${forPrint ? '' : '<th>Copy</th><th>SB</th>'}<th></th><th>Card</th><th>Cheapest printing</th><th>Each</th><th>Total</th><th>Other printings</th></tr>`;
+    const head = `<tr>${forPrint ? '<th>Need</th>' : '<th title="Tick what to put in the TCGplayer copy below">Buy</th>'}<th>Card</th><th>Cheapest printing</th><th>Each</th><th>Total</th><th>Other printings</th></tr>`;
     const sbN = l => l.reduce((a, r) => a + r.side, 0), sbTxt = l => sbN(l) ? ` · ${sbN(l)} sideboard` : '';
     return (A.length ? `<h5>Not in your collection <span class="mute">· ${cnt(A)} cards${sbTxt(A)} · ${money(sum(A))}</span></h5><table class="mtab">${head}${A.map(r => tr(r, 'A')).join('')}</table>` : '')
       + (B.length ? `<h5>Only in your other decks <span class="mute">· ${cnt(B)} cards${sbTxt(B)} · ${money(sum(B))} to buy instead of taking them</span></h5><table class="mtab">${head}${B.map(r => tr(r, 'B')).join('')}</table>` : '')
@@ -1352,10 +1355,10 @@
         </details>
         <div class="drow dbtns"><button id="deckPick" ${s.pull || s.miss ? '' : 'disabled'} aria-pressed="${showPick}">Pick list by box</button><button id="deckPull" ${s.pull ? '' : 'disabled'}>Pull all${s.pull ? ` (${s.pull})` : ''}</button><button id="deckUndo" ${d.hist && d.hist.length ? '' : 'disabled'} title="${d.hist && d.hist[0] ? esc('Undo: ' + d.hist[0].label) : ''}">Undo</button>
           <button id="deckRb" title="The cards in this deck, for riftbound.gg">riftbound.gg CSV</button><button id="deckMissShow" aria-pressed="${showMiss}" title="What you'd need to get: cheapest printing, set, rarity, price, total">Missing cards</button><button id="deckMiss" ${s.miss ? '' : 'disabled'} title="Cards on the list you don't own, as a riftbound.gg CSV (a want list)">Missing list CSV</button>
-          <button id="deckApart" ${s.cards ? '' : 'disabled'} title="Every card goes back to the box the sorter picks; the deck and its list stay">Take apart</button><button id="deckDissolve" title="The deck goes away: put its cards where they belong, or rescan them">Dissolve…</button></div>
+          <button id="deckApart" ${s.cards ? '' : 'disabled'} title="Every card goes back to the box the sorter picks; the deck and its list stay">Take apart</button><button id="deckDissolve" title="${s.cards ? 'The deck goes away: put its cards where they belong, or rescan them' : 'Nothing is in this deck, so the list just goes away (Undo brings it back)'}">${s.cards ? 'Dissolve…' : 'Remove list'}</button></div>
         ${dissolveAsk ? `<div class="dask"><b>Dissolve ${esc(d.name)}?</b> <span class="mute">${s.cards} card${s.cards === 1 ? '' : 's'}; the deck and its list are removed (Undo at the top of the tab brings it back).</span>
           <div class="drow"><button class="primary" id="dsScan" title="The deck leaves your collection now. Scan its cards with the scanner (the pile cue says where each goes), load the CSV on the Sort tab: it checks every card got scanned, then Put away.">Rescan with the scanner</button><button id="dsHome" title="Every card moves to the box the sorter picks; you get a put-back list by box to print">Put every card where it belongs</button><button id="dsNo">Cancel</button></div></div>` : ''}
-        ${showMiss ? `<div class="pick miss"><div class="drow"><b>Missing cards</b><span class="mute">Priced at the cheapest printing of each card. Hover a row's other printings for codes.</span><button id="missPrint">Print</button></div>${missHtml(d)}</div>` : ''}
+        ${showMiss ? `<div class="pick miss"><div class="drow"><b>Missing cards</b><span class="mute">Priced at the cheapest printing of each card.</span><button id="missPrint">Print</button></div><p class="mhelp">Each row shows how many you still need, split into <b>main</b> deck and <b>sideboard</b> copies. Ticked boxes go into the TCGplayer copy at the bottom; untick what you don't want to buy.</p>${missHtml(d)}</div>` : ''}
         ${showPick ? `<div class="pick"><div class="drow"><b>Pick list</b><span class="mute">What's still to pull, by box, in card-number order. Nothing moves until you press Pull all.</span><button id="pickPrint">Print</button></div>${pickHtml(d)}</div>` : ''}
         ${lastDeckMsg ? `<p class="dmsg">${esc(lastDeckMsg)}</p>` : ''}
       </div>
@@ -1431,7 +1434,10 @@
     }
     else if (id === 'deckUndo') undoDeck(d);
     else if (id === 'deckApart') { if (window.confirm(`Take ${d.name} apart? Its ${boxCopies(d.id)} cards go back to their boxes (the deck and its list stay, so you can pull them again).`)) takeApart(d); }
-    else if (id === 'deckDissolve') { dissolveAsk = !dissolveAsk; renderColl(); }
+    else if (id === 'deckDissolve') { // a list-only deck (no cards in it) just goes away; Undo brings it back
+      if (!boxCopies(d.id)) { dissolve(d, 'home'); return; }
+      dissolveAsk = !dissolveAsk; renderColl();
+    }
     else if (id === 'dsNo') { dissolveAsk = false; renderColl(); }
     else if (id === 'dsHome') dissolve(d, 'home');
     else if (id === 'dsScan') dissolve(d, 'scan');
@@ -1682,7 +1688,7 @@
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.33';
+  const SORT_VERSION = '1.34';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;

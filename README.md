@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.33 (shown next to the title in the app).
+Version 1.34 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -445,10 +445,11 @@ A deck is a place in your collection, like a box: its cards are physically out o
 - **Missing cards**: what you'd have to get, priced at each card's cheapest printing (code, set,
   rarity, foil), with the line total and the other printings. Two sections: **Not in your collection**,
   and **Only in your other decks** (what it'd cost to buy instead of taking them), plus the grand total.
-  **Print** makes a sheet. **Missing list CSV** uses the same cheapest printings. Sideboard cards are
-  tagged (**Sideboard**, or **2 sideboard** when only some copies are); the deck fills its main deck
-  first, so the copies you're missing count as sideboard first.
-- **TCGplayer Mass Entry** (bottom of Missing cards): tick what to buy in the **Copy** and **SB** columns
+  **Print** makes a sheet. **Missing list CSV** uses the same cheapest printings. The **Buy** column
+  says how many you still need, split into **main** and **sideboard** copies (e.g. "3 main" and
+  "1 sideboard" = 4 to get); the deck fills its main deck first, so the copies you're missing count as
+  sideboard first. **Total** is the price for all of them.
+- **TCGplayer Mass Entry** (bottom of Missing cards): tick what to buy in the **Buy** column
   (main-deck and sideboard copies separately; cards you don't own start ticked, cards only in your
   other decks start unticked), or use **Sideboard: all / none**, **Other decks: all / none**, **Reset**.
   The box and "Selected: N cards · $X" update as you tick. **Copy selected** copies lines like
@@ -462,6 +463,8 @@ A deck is a place in your collection, like a box: its cards are physically out o
 - **Undo** reverses the deck's last change. **riftbound.gg CSV** = the cards in the deck; **Missing list
   CSV** = what you don't own (a want list).
 - **Take apart**: every card goes back to the box the sorter picks; the deck and its list stay.
+- **Remove list** (a deck with no cards in it, only a list): goes away at once, no questions;
+  **Undo** on the Collection tab brings it back.
 - **Dissolve…**: the deck goes away, two ways:
   - **Rescan with the scanner**: the deck leaves your collection right away. Scan its cards with the
     phone scanner (the pile cue tells you where each one goes), then **Load** the scanner's CSV on the

@@ -258,8 +258,11 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 .tcg .drow button{min-height:30px;font-size:13px}
 .tcg textarea{display:block;width:100%;box-sizing:border-box;margin:8px 0 4px;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical}
 .tcgh{font-size:12.5px;margin:0}
-.mtab td.cp{white-space:nowrap;width:46px;min-width:46px;padding-right:4px}
-.mtab td.cp label{margin-right:0}
+.mtab td.cp{white-space:nowrap;width:1%;padding-right:12px}
+.mtab td.cp .by{display:inline-flex;align-items:center;gap:5px;width:78px;font-size:13px;cursor:pointer}
+.mtab td.cp .by.bys{width:auto;color:#e98ab8}
+.mtab td.cp .by.nil{visibility:hidden}
+.mhelp{margin:6px 0 2px;font-size:12.5px;color:var(--mute)}
 .tcg #tcgSel,.tcg .drow .mute{white-space:nowrap}
 .mtab td.cp label{display:inline-flex;align-items:center;gap:3px;font-size:12.5px;margin-right:8px;cursor:pointer}
 .mtab td.cp label.sbl{color:#e98ab8}
@@ -425,6 +428,6 @@ h4.dg .mute{margin-left:4px}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="sort.js?v=1.33"></script>
+<script src="sort.js?v=1.34"></script>
 </body>
 </html>
