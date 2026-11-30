@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.29 (shown next to the title in the app).
+Version 1.30 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -390,8 +390,10 @@ Firefox in mind; any browser works). It has two tabs: **Sort a session** and **C
 - Click a box to open it: every card in it with counts and prices. **Rename** the box, **Put new …
   cards here** (go back to an older box), **− 1** removes a copy (sold, traded, lost), **Move to…**
   moves all copies of that card to another box, and **Delete empty box**.
-- **Undo last put away** takes the last put-away cards back out of their boxes (and back into the
-  session if the session is empty).
+- **Undo** (top of the tab; it says what it will undo) reverses the last change to your boxes: a put away
+  (cards come back out, and back into the session if the session is empty), a **− 1**, a **Move to…**, a
+  box check move, or a dissolved deck. It goes back up to 20 steps, one at a time. **− 1** has no
+  confirmation; Undo is the safety net.
 - **riftbound.gg CSV**: the **Whole collection** in one file, or only the **Last put away**. Try a
   small import first: if riftbound.gg adds to your counts, import each put away; if it replaces them,
   import the whole collection.
@@ -401,7 +403,7 @@ Firefox in mind; any browser works). It has two tabs: **Sort a session** and **C
   in a box is run through the sorter's rules again. Cards that now belong elsewhere are listed by the
   box they're in, with why: **Now played**, **Out of the meta**, **Banned**, **Price changed** (for
   example a Junk card that's now in 4.5% of decks → Meta 1). **Move** one, **Move them all** (into the
-  newest box of each kind; **Undo last put away** reverses it), **Keep here** (stop listing that card in
+  newest box of each kind; **Undo** reverses it), **Keep here** (stop listing that card in
   that box), or **Print** a checklist. The Collection tab shows "· N to re-sort", and the page tells you
   once when new prices or play rates make cards move. Cards in decks aren't checked.
 - **Saving:** the collection (boxes, decks, where every card is) is kept in the browser (it asks
@@ -444,9 +446,16 @@ A deck is a place in your collection, like a box: its cards are physically out o
 - **Undo** reverses the deck's last change. **riftbound.gg CSV** = the cards in the deck; **Missing list
   CSV** = what you don't own (a want list).
 - **Take apart**: every card goes back to the box the sorter picks; the deck and its list stay.
-- **Dissolve…**: the deck goes away. **Put every card where it belongs**, or **Rescan**: the cards leave
-  the collection and become the session on the Sort tab, as if you'd scanned them, so you can sort
-  and **Put away** again. **Undo last put away** brings a dissolved deck back.
+- **Dissolve…**: the deck goes away, two ways:
+  - **Rescan with the scanner**: the deck leaves your collection right away. Scan its cards with the
+    phone scanner (the pile cue tells you where each one goes), then **Load** the scanner's CSV on the
+    Sort tab. The **rescan check** at the top shows "54 of 56 scanned", which cards weren't scanned yet
+    (with **+** to add one you know you have, or **Add missing to session**), cards that scanned as
+    another printing, and foil-switch differences. **Put away** as usual; it warns if cards from the
+    deck still aren't scanned. **Put the deck back** cancels (the deck returns as it was).
+  - **Put every card where it belongs**: each card moves to the box the sorter picks, and a
+    **put-back list** (by box, in card-number order, **Print**able) shows where each one goes.
+  - **Undo** on the Collection tab brings a dissolved deck back.
 
 The sorter shows the same version number as the app next to its title (click it to reload). If the
 site has a newer version than the page you have open, a gold **Reload for v…** button appears.

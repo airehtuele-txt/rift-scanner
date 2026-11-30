@@ -235,6 +235,7 @@
   }
   function render() {
     store.set('settings', S);
+    if (typeof renderRescan === 'function' && DATA) renderRescan();
     ui.rules.innerHTML = `<li><b>Misc:</b> every rune, token, and battlefield (banned battlefields go to Junk; battlefields worth $${S.top} or more go to Toploaders).</li>
       <li><b>Meta:</b> played in at least ${S.play}% of tournament decks (Radiance or Vendetta), or from a set too new to have data. ${+S.cap > 0 ? 'Up to ' + S.cap + ' copies per card name, foils first.' : 'Every copy goes here (no copy limit).'}</li>
       <li><b>Toploaders:</b> anything else worth $${S.top} or more, and meta cards worth $${S.metaTop} or more${+S.metaTop > 0 ? '' : ' (off)'}.</li>
@@ -659,14 +660,16 @@
     const by = {}; let total = 0, untick = 0;
     for (const r of rows) { by[r.dest] = (by[r.dest] || 0) + r.n; total += r.n; if (r.dest !== 'junk') untick += r.n - pulledOf(r); }
     const lines = DESTS.filter(d => by[d]).map(d => `${by[d]} → ${dName(d)}`).join(', ');
-    if (!window.confirm(`Put away ${total} card${total === 1 ? '' : 's'}: ${lines}?` + (untick ? `\n\n${untick} card${untick === 1 ? '' : 's'} to pull ${untick === 1 ? "isn't" : "aren't"} ticked yet.` : '') + '\n\nThis records them in your collection and starts a new session (Undo last put away can reverse it).')) return;
+    const rs = rescanStatus(), unscanned = rs.filter(o => o.got < o.want).map(o => `${o.r.deck}: ${o.want - o.got} of ${o.want} cards weren't scanned, so they won't be in your collection.`);
+    if (!window.confirm(`Put away ${total} card${total === 1 ? '' : 's'}: ${lines}?` + (untick ? `\n\n${untick} card${untick === 1 ? '' : 's'} to pull ${untick === 1 ? "isn't" : "aren't"} ticked yet.` : '') + (unscanned.length ? '\n\nRescan check: ' + unscanned.join(' ') : '') + '\n\nThis records them in your collection and starts a new session (Undo on the Collection tab can reverse it).')) return;
     const adds = [];
     for (const r of rows) {
       const box = coll.current[KIND[r.dest]], key = `${r.id}|${r.foil ? 'f' : 'n'}`;
       coll.items[box][key] = (coll.items[box][key] || 0) + r.n; adds.push({ box, key, n: r.n });
       if (!r.card) { coll.names = coll.names || {}; coll.names[r.id] = r.name; } // keep names of IDs that aren't in the card list
     }
-    coll.putaways.unshift({ t: Date.now(), label: `${total} cards: ${lines}`, adds, session: { input, files, over } });
+    coll.putaways.unshift({ t: Date.now(), label: `${total} cards: ${lines}`, adds, session: { input, files, over }, rescans: coll.rescans || [] });
+    coll.rescans = []; // the rescanned decks are done once their cards are put away
     coll.putaways = coll.putaways.slice(0, 20);
     saveColl(true);
     input = []; files = []; over = {}; pulled = {}; tickLog = []; store.set('ticklog', tickLog); qeHist = []; store.set('qehist', qeHist);
@@ -675,11 +678,17 @@
   }
   function undoPutAway() {
     const e = coll.putaways[0]; if (!e) return;
-    if (e.type === 'reorg' || e.type === 'dissolve') { // a box check move, or a dissolved deck
+    if (e.type === 'remove') { // a − 1 in a box
+      const m = coll.items[e.box]; if (m) m[e.key] = (m[e.key] || 0) + e.n;
+      coll.putaways.shift(); saveColl(true); renderColl(); toast('Undone: ' + e.label); return;
+    }
+    if (e.type === 'reorg' || e.type === 'dissolve') { // a box check move, a Move to, or a dissolved deck
       if (!window.confirm(`Undo: ${e.label}?`)) return;
       if (e.type === 'dissolve' && !boxById(e.deck.id)) { coll.boxes.splice(e.at >= 0 ? Math.min(e.at, coll.boxes.length) : coll.boxes.length, 0, e.deck); coll.items[e.deck.id] = {}; }
       for (const m of (e.moves || []).slice().reverse()) if (coll.items[m.to] && coll.items[m.from]) moveCopy(m.to, m.k, m.from, Math.min(m.n, coll.items[m.to][m.k] || 0));
-      if (e.items) { // dissolved into a sort session: the cards come back out of the session
+      if (e.rescan) coll.rescans = (coll.rescans || []).filter(x => x.id !== e.rescan);
+      if (e.type === 'dissolve' && e.moves && putBack && putBack.deck === e.deck.name) { putBack = null; store.set('putBack', null); }
+      if (e.items) { // dissolved to rescan (or, before v1.30, into a sort session): the cards come back out of the session
         coll.items[e.deck.id] = Object.assign({}, e.items);
         for (const x of e.toSession || []) { const r = input.find(i => i.id === x.id); if (r) { r.normal = Math.max(0, r.normal - x.normal); r.foil = Math.max(0, r.foil - x.foil); } }
         input = input.filter(i => i.normal || i.foil); files = files.filter(f => f.name !== `${e.deck.name} (dissolved deck)`); saveList(); build();
@@ -689,6 +698,7 @@
     if (!window.confirm(`Undo the last put away (${e.label})? The cards come out of their boxes` + (input.length ? '.' : ' and back into the session.'))) return;
     for (const a of e.adds) { const m = coll.items[a.box]; if (!m) continue; m[a.key] = (m[a.key] || 0) - a.n; if (m[a.key] <= 0) delete m[a.key]; }
     coll.putaways.shift();
+    if (e.rescans && e.rescans.length) coll.rescans = (coll.rescans || []).concat(e.rescans);
     if (!input.length && e.session) { input = e.session.input || []; files = e.session.files || []; over = e.session.over || {}; pulled = {}; saveList(); build(); }
     saveColl(true); render(); renderColl(); toast('Put away undone');
   }
@@ -700,7 +710,8 @@
     if (!coll) return;
     renderSaveState();
     $('#undoPut').disabled = !coll.putaways.length;
-    $('#undoPut').title = coll.putaways.length ? 'Undo: ' + coll.putaways[0].label : '';
+    $('#undoPut').title = coll.putaways.length ? 'Undo: ' + coll.putaways[0].label : 'Nothing to undo';
+    $('#undoPut').textContent = coll.putaways.length ? 'Undo: ' + (coll.putaways[0].label.length > 44 ? coll.putaways[0].label.slice(0, 42) + '…' : coll.putaways[0].label) : 'Undo';
     let html = '';
     for (const k of KINDS) {
       const list = coll.boxes.filter(b => b.kind === k);
@@ -709,7 +720,7 @@
         list.slice().reverse().map(b => `<button class="box k-${k}${openBox === b.id ? ' sel' : ''}" data-box="${b.id}">${coll.current[k] === b.id ? '<em>New cards go here</em>' : ''}<b>${esc(b.name)}</b><span>${cnt(b.id)} · ${money(boxValue(b.id)) || '$0.00'}</span></button>`).join('') + '</div></div>';
     }
     $('#boxes').innerHTML = html;
-    renderCheck(); renderDecks();
+    renderCheck(); renderPutBack(); renderDecks();
     // where-is search
     const q = $('#cSearch').value.trim().toLowerCase();
     if (q) {
@@ -742,7 +753,7 @@
       ${items.length ? `<table>${items.map(it => `<tr data-ck="${esc(it.k)}"><td class="th">${it.card && it.card.m ? `<img loading="lazy" alt="" onerror="this.style.visibility='hidden'" src="${esc(imgUrl(it.card))}" data-big="${esc(imgUrl(it.card))}">` : ''}</td>
         <td class="nm"><b>${esc(it.name)}</b>${it.foil ? ' <span class="foil">✦ foil</span>' : ''} <small>${esc(it.card ? it.card.c : it.id)}${it.card ? ' · ' + esc(it.card.r) : ''}</small></td>
         <td class="qty">×${it.n}</td><td class="pr">${money(it.price)}</td>
-        <td><button class="rm1" title="Remove one copy from the collection (sold, traded, lost)">− 1</button></td>
+        <td><button class="rm1" title="Remove one copy from the collection (sold, traded, lost). Undo is at the top of this tab.">− 1</button></td>
         <td class="mv"><select class="mvSel" aria-label="Move to"><option value="">Move to…</option>${others.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select></td></tr>`).join('')}</table>` : '<p class="none">Empty box.</p>'}</div>`;
   }
   $('#boxes').addEventListener('click', e => {
@@ -761,12 +772,18 @@
       coll.boxes = coll.boxes.filter(x => x.id !== b.id); delete coll.items[b.id];
       if (coll.current[b.kind] === b.id) coll.current[b.kind] = coll.boxes.filter(x => x.kind === b.kind).slice(-1)[0].id;
       openBox = null; saveColl(true); render(); renderColl(); }
-    else if (t.classList.contains('rm1')) { const k = t.closest('tr').dataset.ck, m = coll.items[b.id]; m[k]--; if (m[k] <= 0) delete m[k]; saveColl(true); renderColl(); }
+    else if (t.classList.contains('rm1')) {
+      const k = t.closest('tr').dataset.ck, m = coll.items[b.id]; m[k]--; if (m[k] <= 0) delete m[k];
+      const { id, foil } = keyParts(k), label = `Removed 1 ${nameOfId(id)}${foil ? ' (foil)' : ''} from ${b.name}`;
+      coll.putaways.unshift({ t: Date.now(), label, type: 'remove', box: b.id, key: k, n: 1 }); coll.putaways = coll.putaways.slice(0, 20);
+      saveColl(true); renderColl(); toast(label + ' · Undo is at the top of this tab', 4000);
+    }
   });
   $('#boxView').addEventListener('change', e => {
     const b = boxById(openBox); if (!b || !e.target.classList.contains('mvSel') || !e.target.value) return;
     const k = e.target.closest('tr').dataset.ck, to = e.target.value, n = coll.items[b.id][k];
     coll.items[to][k] = (coll.items[to][k] || 0) + n; delete coll.items[b.id][k];
+    coll.putaways.unshift({ t: Date.now(), label: `Moved ${n} ${nameOfId(keyParts(k).id)} from ${b.name} to ${boxById(to).name}`, type: 'reorg', moves: [{ from: b.id, to, k, n }] }); coll.putaways = coll.putaways.slice(0, 20);
     saveColl(true); renderColl(); toast(`Moved ${n} to ${boxById(to).name}`);
   });
   $('#boxView').addEventListener('keydown', e => { if (e.target.id === 'boxName' && e.key === 'Enter') $('#boxRename').click(); });
@@ -797,7 +814,7 @@
   function collCopies() { const out = []; for (const b of coll.boxes) for (const [k, n] of Object.entries(coll.items[b.id])) { const { id, foil } = keyParts(k); out.push({ id, foil, n, box: b }); } return out; }
   $('#cRbBtn').onclick = () => {
     if ($('#cRbWhat').value === 'last') {
-      const e = coll.putaways[0]; if (!e) { toast('Nothing put away yet'); return; }
+      const e = coll.putaways.find(x => !x.type && x.adds); if (!e) { toast('Nothing put away yet'); return; }
       saveBlob(rbCsv(e.adds.map(a => Object.assign(keyParts(a.key), { n: a.n }))), `riftbound-putaway-${stamp()}.csv`);
     } else saveBlob(rbCsv(collCopies()), `riftbound-collection-${stamp()}.csv`);
   };
@@ -855,7 +872,7 @@
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'chkShow') { showCheck = !showCheck; renderCheck(); return; }
     const l = boxCheck() || [];
-    if (b.id === 'chkMove') { const n = l.reduce((a, x) => a + x.n, 0); if (window.confirm(`Move ${n} card${n === 1 ? '' : 's'} into their new boxes? (Undo last put away can reverse it.)`)) checkMove(l, `Box check: moved ${n} cards`); return; }
+    if (b.id === 'chkMove') { const n = l.reduce((a, x) => a + x.n, 0); if (window.confirm(`Move ${n} card${n === 1 ? '' : 's'} into their new boxes? (Undo can reverse it.)`)) checkMove(l, `Box check: moved ${n} cards`); return; }
     if (b.id === 'chkPrint') {
       const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for this page to print'); return; }
       const by = new Map(); for (const x of l) { if (!by.has(x.box.name)) by.set(x.box.name, []); by.get(x.box.name).push(x); }
@@ -1034,26 +1051,110 @@
   }
   // Dissolve: the deck goes away. 'home' = every card into the box the sorter picks; 'scan' = the cards leave the
   // collection and become a sort session (Sort tab), as if you'd scanned them, so you can sort and Put away again.
+  // Dissolve: the deck goes away.
+  //  'home' = every card into the box the sorter picks; a put-back list (by box, printable) shows where each goes.
+  //  'scan' = the cards leave the collection now; you rescan them with the scanner (its pile cue says where each goes),
+  //           load that CSV on the Sort tab, and the rescan check there shows any card of the deck not scanned yet.
   function dissolve(deck, how) {
-    const n = boxCopies(deck.id);
+    const n = boxCopies(deck.id), at = coll.boxes.indexOf(deck), copy = JSON.parse(JSON.stringify(deck));
     if (how === 'home') {
       const moves = takeApart(deck, true);
-      const by = new Map(); for (const m of moves) { const b = boxById(m.to); by.set(b.name, (by.get(b.name) || 0) + m.n); }
-      coll.putaways.unshift({ t: Date.now(), label: `Dissolved ${deck.name}: ${n} cards back in their boxes`, type: 'dissolve', deck: JSON.parse(JSON.stringify(deck)), at: coll.boxes.indexOf(deck), moves });
+      coll.putaways.unshift({ t: Date.now(), label: `Dissolved ${deck.name}: ${n} cards back in their boxes`, type: 'dissolve', deck: copy, at, moves });
       coll.putaways = coll.putaways.slice(0, 20);
       coll.boxes = coll.boxes.filter(x => x.id !== deck.id); delete coll.items[deck.id];
-      toast(`Dissolved ${deck.name}: ` + ([...by].map(([b, c]) => `${c} → ${b}`).join(', ') || 'it was empty'), 6000);
+      putBack = { deck: deck.name, t: Date.now(), moves: moves.map(m => ({ to: boxById(m.to).name, kind: boxById(m.to).kind, k: m.k, n: m.n })) }; store.set('putBack', putBack);
+      toast(`Dissolved ${deck.name}: the put-back list shows which box each card goes in`, 5000);
     } else {
-      const entries = Object.entries(coll.items[deck.id]).map(([k, c]) => { const { id, foil } = keyParts(k); return { id, name: nameOfId(id), normal: foil ? 0 : c, foil: foil ? c : 0 }; });
-      coll.putaways.unshift({ t: Date.now(), label: `Dissolved ${deck.name} into a sort session (${n} cards)`, type: 'dissolve', deck: JSON.parse(JSON.stringify(deck)), at: coll.boxes.indexOf(deck), items: Object.assign({}, coll.items[deck.id]), toSession: entries });
+      const items = Object.assign({}, coll.items[deck.id]), rid = 'r' + Date.now();
+      coll.rescans = (coll.rescans || []).concat([{ id: rid, deck: deck.name, t: Date.now(), items }]);
+      coll.putaways.unshift({ t: Date.now(), label: `Dissolved ${deck.name} to rescan (${n} cards)`, type: 'dissolve', deck: copy, at, items, rescan: rid });
       coll.putaways = coll.putaways.slice(0, 20);
       coll.boxes = coll.boxes.filter(x => x.id !== deck.id); delete coll.items[deck.id];
-      if (entries.length) { input = merge(input, entries); files = files.concat([{ name: `${deck.name} (dissolved deck)`, copies: n }]); saveList(); build(); render(); }
-      toast(`Dissolved ${deck.name}: ${n} cards are in the sort session now. Sort them, then Put away.`, 6000);
+      toast(`Dissolved ${deck.name}: scan its ${n} cards with the scanner, then load the CSV on the Sort tab. It checks every card got scanned.`, 7000);
     }
-    openDeck = null; store.set('openDeck', null); dissolveAsk = false; saveColl(true); renderColl();
+    openDeck = null; store.set('openDeck', null); dissolveAsk = false; saveColl(true); render(); renderColl();
     if (how === 'scan' && n) showTab('sort');
   }
+
+  /* ---- put-back list after dissolving a deck into its boxes ---- */
+  let putBack = store.get('putBack', null);
+  function putBackHtml(pb) {
+    const by = new Map(); for (const m of pb.moves) { if (!by.has(m.to)) by.set(m.to, { kind: m.kind, l: [] }); by.get(m.to).l.push(m); }
+    const sortL = l => l.sort((x, y) => { const a = cardOf(keyParts(x.k).id), b = cardOf(keyParts(y.k).id); return (setIdx(a) - setIdx(b)) || (num(a) - num(b)) || x.k.localeCompare(y.k); });
+    return [...by].map(([bn, g]) => `<div class="pbox k-${g.kind}"><h5>${esc(bn)} <span class="mute">· ${g.l.reduce((a, m) => a + m.n, 0)}</span></h5><ul>${sortL(g.l).map(m => { const { id, foil } = keyParts(m.k), c = cardOf(id); return `<li><span class="pc">${esc(c ? c.c.split('/')[0] : id)}</span> ${esc(nameOfId(id))}${foil ? ' <span class="foil">✦ foil</span>' : ''}${m.n > 1 ? ` <b>×${m.n}</b>` : ''}</li>`; }).join('')}</ul></div>`).join('');
+  }
+  function renderPutBack() {
+    const el = $('#putBackBox'); if (!el) return;
+    if (!putBack || !putBack.moves.length) { el.innerHTML = ''; return; }
+    el.innerHTML = `<div class="pick pb"><div class="drow"><b>Put back: ${esc(putBack.deck)}</b><span class="mute">${putBack.moves.reduce((a, m) => a + m.n, 0)} cards, by box, in card-number order.</span><button id="pbPrint">Print</button><button id="pbDone">Done</button></div>${putBackHtml(putBack)}</div>`;
+  }
+  $('#putBackBox').addEventListener('click', e => {
+    if (e.target.id === 'pbDone') { putBack = null; store.set('putBack', null); renderPutBack(); }
+    if (e.target.id === 'pbPrint') {
+      const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for this page to print'); return; }
+      w.document.write(`<!DOCTYPE html><title>Put back ${esc(putBack.deck)}</title><style>body{font:13px/1.45 -apple-system,system-ui,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0 0 12px}h5{font-size:14px;margin:14px 0 4px;border-bottom:1px solid #999;padding-bottom:2px}.mute{color:#666;font-weight:400}ul{margin:0;padding:0;list-style:none;columns:2;column-gap:24px}li{padding:2px 0 2px 20px;position:relative;break-inside:avoid}li::before{content:"";position:absolute;left:0;top:5px;width:10px;height:10px;border:1.5px solid #333;border-radius:2px}.pc{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:#444}.foil{color:#8a5a00}</style><h1>Put back: ${esc(putBack.deck)}</h1>${putBackHtml(putBack)}`);
+      w.document.close(); w.focus(); setTimeout(() => w.print(), 200);
+    }
+  });
+
+  /* ---- rescan check (Sort tab): the session against the cards of decks dissolved to rescan ----
+     Matches by printing first, then by card name (a different printing scanned), so the counts add up even when the
+     scanner reads an alt art or the foil switch was set differently. Several pending rescans share the session. */
+  function rescanStatus() {
+    const pend = coll.rescans || []; if (!pend.length) return [];
+    const pool = new Map(); // ID -> {n, f} left in the session
+    for (const e of input) { const id = String(e.id).toUpperCase(); const p = pool.get(id) || { n: 0, f: 0 }; p.n += e.normal; p.f += e.foil; pool.set(id, p); }
+    const out = [];
+    for (const r of pend) {
+      let want = 0, got = 0; const miss = [], other = [], foilDiff = [];
+      const need = new Map(); for (const [k, c] of Object.entries(r.items)) { const { id, foil } = keyParts(k), u = id.toUpperCase(); const x = need.get(u) || { id, n: 0, f: 0 }; if (foil) x.f += c; else x.n += c; need.set(u, x); want += c; }
+      for (const [u, x] of need) { // same printing: foil and normal both count, a foil-switch difference is noted
+        const p = pool.get(u); if (!p) continue;
+        for (const [a, b] of [['n', 'n'], ['f', 'f'], ['n', 'f'], ['f', 'n']]) { const k = Math.min(x[a], p[b]); if (!k) continue; x[a] -= k; p[b] -= k; got += k; if (a !== b) foilDiff.push({ id: x.id, n: k, want: a === 'f' }); }
+      }
+      for (const [u, x] of need) { // a different printing of the same card
+        let left = x.n + x.f; if (!left) continue;
+        const nm = normName(nameOfId(x.id));
+        for (const [pid, p] of pool) { if (left <= 0) break; if (normName(nameOfId(pid)) !== nm || !(p.n + p.f)) continue; const k = Math.min(left, p.n + p.f); const kn = Math.min(k, p.n); p.n -= kn; p.f -= k - kn; left -= k; got += k; other.push({ id: x.id, as: pid, n: k }); }
+        if (left > 0) { const f = Math.min(x.f, left); miss.push({ id: x.id, n: left - f, f }); }
+      }
+      out.push({ r, want, got, miss: miss.filter(m => m.n || m.f), other, foilDiff });
+    }
+    const extra = [...pool.values()].reduce((a, p) => a + p.n + p.f, 0);
+    out.forEach(o => { o.extra = extra; });
+    return out;
+  }
+  function renderRescan() {
+    const el = $('#rescanBox'); if (!el) return;
+    const st = rescanStatus(); if (!st.length) { el.innerHTML = ''; return; }
+    el.innerHTML = st.map(o => {
+      const done = o.got >= o.want, missN = o.miss.reduce((a, m) => a + m.n + m.f, 0);
+      return `<div class="rescan ${done ? 'ok' : ''}" data-rid="${o.r.id}"><div class="drow"><b>Rescan check · ${esc(o.r.deck)}</b><span class="rbar"><i style="width:${Math.round(100 * o.got / Math.max(1, o.want))}%"></i></span><b>${o.got} of ${o.want} scanned</b>
+        ${!input.length ? '<span class="mute">Scan the cards with the scanner, then Load its CSV above.</span>' : done ? '<span class="okt">✓ Every card from the deck is here. Put away when you\'re done.</span>' : ''}
+        <span class="grow"></span>${missN ? '<button data-rs="addall" title="Add the cards that weren\'t scanned to this session (only if you have them)">Add missing to session</button>' : ''}<button data-rs="restore" title="Cancel: the deck goes back into your collection as it was">Put the deck back</button><button data-rs="drop" title="Stop checking this deck">Stop checking</button></div>
+        ${missN && input.length ? `<div class="rsl"><span class="st miss">Not scanned ${missN}</span> ${o.miss.map(m => `<span class="rsc">${esc(nameOfId(m.id))} <small>${esc((cardOf(m.id) || {}).c ? cardOf(m.id).c.split('/')[0] : m.id)}${m.f ? ` ✦${m.f > 1 || m.n ? '×' + m.f : ''}` : ''}${m.n > 1 || (m.n && m.f) ? ` ×${m.n}` : ''}</small><button data-rs="add1" data-id="${esc(m.id)}" data-f="${m.f && !m.n ? 1 : 0}" title="Add one to the session">+</button></span>`).join('')}</div>` : ''}
+        ${o.other.length ? `<div class="rsl mute">Scanned as another printing: ${o.other.map(x => `${esc(nameOfId(x.id))} (${esc(x.id)} → ${esc(x.as)}${x.n > 1 ? ' ×' + x.n : ''})`).join(', ')}</div>` : ''}
+        ${o.foilDiff.length ? `<div class="rsl mute">Foil switch differs from the deck: ${o.foilDiff.map(x => `${esc(nameOfId(x.id))} (deck had ${x.want ? 'foil' : 'normal'}${x.n > 1 ? ' ×' + x.n : ''})`).join(', ')}</div>` : ''}
+        ${o.extra && input.length ? `<div class="rsl mute">${o.extra} other card${o.extra === 1 ? ' in this session isn\'t' : 's in this session aren\'t'} from ${st.length > 1 ? 'these decks' : 'the deck'} (that's fine if you scanned more).</div>` : ''}</div>`;
+    }).join('');
+  }
+  $('#rescanBox').addEventListener('click', e => {
+    const b = e.target.closest('[data-rs]'); if (!b) return;
+    const rid = b.closest('[data-rid]').dataset.rid, r = (coll.rescans || []).find(x => x.id === rid); if (!r) return;
+    const o = rescanStatus().find(x => x.r.id === rid);
+    const addIn = l => { input = merge(input, l); if (!files.some(f => f.name === 'Added by the rescan check')) files = files.concat([{ name: 'Added by the rescan check', copies: 0 }]); const f = files.find(f => f.name === 'Added by the rescan check'); f.copies += l.reduce((a, x) => a + x.normal + x.foil, 0); saveList(); build(); render(); };
+    if (b.dataset.rs === 'add1') { const id = b.dataset.id; addIn([{ id, name: nameOfId(id), normal: b.dataset.f === '1' ? 0 : 1, foil: b.dataset.f === '1' ? 1 : 0 }]); toast(`Added ${nameOfId(id)}`); }
+    else if (b.dataset.rs === 'addall') { if (!o) return; addIn(o.miss.map(m => ({ id: m.id, name: nameOfId(m.id), normal: m.n, foil: m.f }))); toast(`Added ${o.miss.reduce((a, m) => a + m.n + m.f, 0)} cards to the session`); }
+    else if (b.dataset.rs === 'drop') { if (!window.confirm(`Stop checking ${r.deck}? The deck stays out of your collection; cards you don't scan won't be in it.`)) return; coll.rescans = coll.rescans.filter(x => x.id !== rid); saveColl(true); render(); }
+    else if (b.dataset.rs === 'restore') {
+      const i = coll.putaways.findIndex(x => x.rescan === rid), e2 = coll.putaways[i];
+      if (!e2) { toast("Can't find that deck any more"); return; }
+      if (!window.confirm(`Put ${r.deck} back in your collection as it was? (Cards you already scanned stay in this session: remove them or clear the session.)`)) return;
+      if (!boxById(e2.deck.id)) coll.boxes.splice(Math.min(e2.at >= 0 ? e2.at : coll.boxes.length, coll.boxes.length), 0, e2.deck);
+      coll.items[e2.deck.id] = Object.assign({}, e2.items); coll.rescans = coll.rescans.filter(x => x.id !== rid); coll.putaways.splice(i, 1);
+      saveColl(true); render(); renderColl(); toast(`${r.deck} is back in your collection`);
+    }
+  });
 
   /* ---- reading deck lists ---- */
   // "3 Cleave", "3x Cleave", "Cleave x3", "3 Cleave (OGN) 4", "3 OGN-004", "OGN-004"; a "Sideboard" header puts what
@@ -1173,8 +1274,8 @@
         <div class="drow dbtns"><button id="deckPick" ${s.pull || s.miss ? '' : 'disabled'} aria-pressed="${showPick}">Pick list by box</button><button id="deckPull" ${s.pull ? '' : 'disabled'}>Pull all${s.pull ? ` (${s.pull})` : ''}</button><button id="deckUndo" ${d.hist && d.hist.length ? '' : 'disabled'} title="${d.hist && d.hist[0] ? esc('Undo: ' + d.hist[0].label) : ''}">Undo</button>
           <button id="deckRb" title="The cards in this deck, for riftbound.gg">riftbound.gg CSV</button><button id="deckMiss" ${s.miss ? '' : 'disabled'} title="Cards on the list you don't own, as a riftbound.gg CSV (a want list)">Missing list CSV</button>
           <button id="deckApart" ${s.cards ? '' : 'disabled'} title="Every card goes back to the box the sorter picks; the deck and its list stay">Take apart</button><button id="deckDissolve" title="The deck goes away: put its cards where they belong, or rescan them">Dissolve…</button></div>
-        ${dissolveAsk ? `<div class="dask"><b>Dissolve ${esc(d.name)}?</b> <span class="mute">${s.cards} card${s.cards === 1 ? '' : 's'}; the deck and its list are removed (Undo last put away can bring it back).</span>
-          <div class="drow"><button class="primary" id="dsHome">Put every card where it belongs</button><button id="dsScan">Rescan: send the cards to a sort session</button><button id="dsNo">Cancel</button></div></div>` : ''}
+        ${dissolveAsk ? `<div class="dask"><b>Dissolve ${esc(d.name)}?</b> <span class="mute">${s.cards} card${s.cards === 1 ? '' : 's'}; the deck and its list are removed (Undo at the top of the tab brings it back).</span>
+          <div class="drow"><button class="primary" id="dsScan" title="The deck leaves your collection now. Scan its cards with the scanner (the pile cue says where each goes), load the CSV on the Sort tab: it checks every card got scanned, then Put away.">Rescan with the scanner</button><button id="dsHome" title="Every card moves to the box the sorter picks; you get a put-back list by box to print">Put every card where it belongs</button><button id="dsNo">Cancel</button></div></div>` : ''}
         ${showPick ? `<div class="pick"><div class="drow"><b>Pick list</b><span class="mute">What's still to pull, by box, in card-number order. Nothing moves until you press Pull all.</span><button id="pickPrint">Print</button></div>${pickHtml(d)}</div>` : ''}
         ${lastDeckMsg ? `<p class="dmsg">${esc(lastDeckMsg)}</p>` : ''}
       </div>
@@ -1487,7 +1588,7 @@
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.29';
+  const SORT_VERSION = '1.30';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;

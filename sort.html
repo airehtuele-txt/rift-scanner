@@ -231,6 +231,15 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 .dask{border:1px solid var(--bad);border-radius:10px;padding:10px 12px;background:rgba(239,107,91,.06)}
 .dask .drow{margin-top:8px}
 .dtab select.dkMove{min-height:28px;font-size:12.5px;margin-left:4px;max-width:130px}
+.rescan{margin:0 0 12px;background:var(--panel);border:1px solid var(--line);border-left:4px solid #e98ab8;border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:6px}
+.rescan.ok{border-left-color:var(--ok)}
+.rescan .drow{gap:10px}.rescan .grow{flex:1}.rescan button{min-height:30px;font-size:13px}
+.rbar{display:inline-block;width:140px;height:8px;border-radius:4px;background:var(--panel2);overflow:hidden}.rbar i{display:block;height:100%;background:#e98ab8}.rescan.ok .rbar i{background:var(--ok)}
+.okt{color:var(--ok);font-size:13.5px}
+.rsl{font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rsc{display:inline-flex;align-items:center;gap:4px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:2px 4px 2px 8px}
+.rsc small{color:var(--mute)}.rsc button{min-height:22px;padding:0 7px;font-size:13px}
+.pick.pb{margin-top:12px;border-left:4px solid #e98ab8}
 .k-deck{--c:#e98ab8}
 #decks{margin-top:22px}
 .dhead{display:flex;align-items:center;gap:8px;margin:0 0 8px}.dhead h3{margin:0;font-size:15px}
@@ -343,6 +352,7 @@ h4.dg .mute{margin-left:4px}
     <p class="note"><button class="link" id="resetSet">Back to the defaults</button> · Box names and new boxes are on the <b>Collection</b> tab.</p>
   </details>
 
+  <div id="rescanBox"></div>
   <div class="summary" id="summary"></div>
   <div class="bar">
   <div class="tools">
@@ -374,10 +384,11 @@ h4.dg .mute{margin-left:4px}
       <button id="cRbBtn">riftbound.gg CSV</button>
       <select id="cRbWhat" aria-label="What to export"><option value="all">Whole collection</option><option value="last">Last put away</option></select>
       <button id="whereBtn">Where-everything-is CSV</button>
-      <button id="undoPut" disabled>Undo last put away</button>
+      <button id="undoPut" disabled>Undo</button>
     </div>
     <p class="note" id="saveNote"></p>
     <div id="cResults"></div>
+    <div id="putBackBox"></div>
     <div id="checkBox"></div>
     <div id="boxes"></div>
     <div id="boxView"></div>
@@ -390,6 +401,6 @@ h4.dg .mute{margin-left:4px}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="sort.js?v=1.29"></script>
+<script src="sort.js?v=1.30"></script>
 </body>
 </html>
