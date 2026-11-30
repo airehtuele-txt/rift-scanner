@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.31 (shown next to the title in the app).
+Version 1.32 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -445,7 +445,14 @@ A deck is a place in your collection, like a box: its cards are physically out o
 - **Missing cards**: what you'd have to get, priced at each card's cheapest printing (code, set,
   rarity, foil), with the line total and the other printings. Two sections: **Not in your collection**,
   and **Only in your other decks** (what it'd cost to buy instead of taking them), plus the grand total.
-  **Print** makes a sheet. **Missing list CSV** uses the same cheapest printings.
+  **Print** makes a sheet. **Missing list CSV** uses the same cheapest printings. Sideboard cards are
+  tagged (**Sideboard**, or **2 sideboard** when only some copies are); the deck fills its main deck
+  first, so the copies you're missing count as sideboard first.
+- **TCGplayer Mass Entry** (bottom of Missing cards): **Copy: cards I don't own** (or **also the ones in
+  other decks**) copies lines like `2 Ezreal, Prodigy (Alternate Art) [SFD]`. On TCGplayer: Buy → Mass
+  Entry, paste, add to cart, then the Cart Optimizer. Names use TCGplayer's comma style; special
+  printings (SP, signed, overnumbered) are swapped for the cheapest plain or alt-art printing because
+  their TCGplayer names aren't known. Check the first paste: lines Mass Entry can't match are skipped.
 - **Pick list by box**: everything still to pull, one section per box in card-number order, plus what
   you don't own; **Print** makes a checklist. Nothing moves until **Pull all**, which then lists
   "Get them from: Meta 1: …, Junk 1: …".

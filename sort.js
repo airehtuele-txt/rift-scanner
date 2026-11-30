@@ -1219,26 +1219,55 @@
     return boxes.map(b => `<div class="pbox k-${b.kind}"><h5>${esc(b.name)}${isDeck(b) ? ' <span class="mute">(another deck: it will be short)</span>' : ''} <span class="mute">· ${by.get(b.id).reduce((a, p) => a + p.n, 0)}</span></h5><ul>${sortP(by.get(b.id)).map(line).join('')}</ul></div>`).join('')
       + (miss.length ? `<div class="pbox miss"><h5>Not in your collection <span class="mute">· ${miss.reduce((a, m) => a + m.n, 0)}</span></h5><ul>${miss.map(m => `<li><span class="pc">${esc(m.card ? m.card.c.split('/')[0] : '')}</span> ${esc(m.name)}${m.n > 1 ? ` <b>×${m.n}</b>` : ''}</li>`).join('')}</ul></div>` : '');
   }
-  // what you'd have to get: cards you don't own at all, and cards you only have in other decks; cheapest printing priced
-  function missHtml(deck, forPrint) {
+  // what you'd have to get: cards you don't own at all, and cards you only have in other decks; cheapest printing priced.
+  // Sideboard: the deck fills its main deck first, so missing copies come off the sideboard first.
+  function missRows(deck) {
     const { plan, miss } = pickPlan(deck);
     const inDecks = new Map(); for (const p of plan) if (isDeck(p.box)) { const nm = nameOfId(keyParts(p.k).id); const x = inDecks.get(nm) || { n: 0, decks: new Set() }; x.n += p.n; x.decks.add(p.box.name); inDecks.set(nm, x); }
-    const row = (name, n, extra) => {
+    const missN = new Map(miss.map(m => [normName(m.name), m.n]));
+    const sideOf = name => ((deck.list[normName(name) + '#side'] || {}).n || 0);
+    const row = (name, n, extra, side) => {
       const ch = cheapestOf(name), c = ch ? ch.c : baseCard(name), others = printingsOf(name).filter(x => !ch || x.i !== ch.c.i);
-      return { name, n, c, p: ch ? ch.p : null, tot: ch ? ch.p * n : null, others, extra };
+      return { name, n, side, c, p: ch ? ch.p : null, tot: ch ? ch.p * n : null, others, extra };
     };
-    const A = miss.map(m => row(m.name, m.n)).sort((a, b) => (b.tot ?? 0) - (a.tot ?? 0));
-    const B = [...inDecks].map(([nm, x]) => row(nm, x.n, [...x.decks].join(', '))).sort((a, b) => (b.tot ?? 0) - (a.tot ?? 0));
+    const A = miss.map(m => row(m.name, m.n, null, Math.min(sideOf(m.name), m.n))).sort((a, b) => (b.tot ?? 0) - (a.tot ?? 0));
+    const B = [...inDecks].map(([nm, x]) => { const sm = Math.min(sideOf(nm), missN.get(normName(nm)) || 0); return row(nm, x.n, [...x.decks].join(', '), Math.min(sideOf(nm) - sm, x.n)); }).sort((a, b) => (b.tot ?? 0) - (a.tot ?? 0));
+    return { A, B };
+  }
+  // TCGplayer Mass Entry: "2 Ezreal, Prodigy [SFD]"; names use a comma, alt arts end in "(Alternate Art)". Special
+  // printings whose TCGplayer names aren't known (SP, signed, overnumbered) are skipped for the cheapest plain/alt-art one.
+  const plainPrint = c => { const m = c.i.match(/^([A-Z]{3})-(\d{3})(a?)$/); if (!m) return false; const st = DATA.sets.find(x => x.id === m[1]); return !st || +m[2] <= st.max; };
+  const tcgName = c => c.n.replace(/ - /, ', ') + (/\d{3}a$/.test(c.i) ? ' (Alternate Art)' : '');
+  function tcgPick(name) {
+    let best = null; for (const c of printingsOf(name)) { if (!plainPrint(c) && !/-R\d\d$/.test(c.i)) continue; const p = priceOf(c.i); if (p == null) continue; if (!best || p < best.p) best = { c, p }; }
+    return best ? best.c : (printingsOf(name).find(plainPrint) || baseCard(name));
+  }
+  function tcgText(deck, withDecks) {
+    const { A, B } = missRows(deck), lines = new Map();
+    for (const r of withDecks ? A.concat(B) : A) { const c = tcgPick(r.name); if (!c) continue; const k = `${tcgName(c)} [${c.s}]`; lines.set(k, (lines.get(k) || 0) + r.n); }
+    return [...lines].map(([k, n]) => `${n} ${k}`).join('\n');
+  }
+  async function copyText(t) {
+    try { await navigator.clipboard.writeText(t); return true; }
+    catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e2) {} ta.remove(); return ok; }
+  }
+  function missHtml(deck, forPrint) {
+    const { A, B } = missRows(deck);
     if (!A.length && !B.length) return '<p class="none">Nothing missing: you own every card on the list (outside your other decks too).</p>';
     const sum = l => l.reduce((a, r) => a + (r.tot || 0), 0), cnt = l => l.reduce((a, r) => a + r.n, 0);
-    const tr = r => `<tr><td class="q">${r.n}×</td><td class="nm"><b>${esc(r.name)}</b>${r.extra ? ` <small>in ${esc(r.extra)}</small>` : ''}</td>
+    const sb = r => r.side ? (r.side >= r.n ? ' <span class="sbtag">Sideboard</span>' : ` <span class="sbtag">${r.side} sideboard</span>`) : '';
+    const tr = r => `<tr><td class="q">${r.n}×</td><td class="nm"><b>${esc(r.name)}</b>${sb(r)}${r.extra ? ` <small>in ${esc(r.extra)}</small>` : ''}</td>
       <td class="cd">${r.c ? `<span class="pc">${esc(r.c.c.split('/')[0])}</span> ${esc(setNameOf2(r.c))} · ${esc(r.c.r)}${r.c.f === 'f' ? ' · foil' : ''}` : ''}</td>
       <td class="pr">${r.p != null ? money(r.p) : '—'}</td><td class="pr"><b>${r.tot != null ? money(r.tot) : '—'}</b></td>
       <td class="oth" title="${esc(r.others.map(o => `${o.c.split('/')[0]} ${setNameOf2(o)} ${o.r}${priceOf(o.i) != null ? ' ' + money(priceOf(o.i)) : ''}`).join('\n'))}">${r.others.slice(0, 3).map(o => `${esc(o.c.split('/')[0])}${priceOf(o.i) != null ? ' ' + money(priceOf(o.i)) : ''}`).join(', ')}${r.others.length > 3 ? ` <span class="more">+${r.others.length - 3} more</span>` : ''}</td></tr>`;
     const head = '<tr><th></th><th>Card</th><th>Cheapest printing</th><th>Each</th><th>Total</th><th>Other printings</th></tr>';
-    return (A.length ? `<h5>Not in your collection <span class="mute">· ${cnt(A)} cards · ${money(sum(A))}</span></h5><table class="mtab">${head}${A.map(tr).join('')}</table>` : '')
-      + (B.length ? `<h5>Only in your other decks <span class="mute">· ${cnt(B)} cards · ${money(sum(B))} to buy instead of taking them</span></h5><table class="mtab">${head}${B.map(tr).join('')}</table>` : '')
-      + `<p class="mtot">To buy everything above: <b>${money(sum(A) + sum(B))}</b>${A.length && B.length ? ` · just the cards you don't own: <b>${money(sum(A))}</b>` : ''} <span class="mute">(market prices, cheapest printing; a dash means no price)</span></p>`;
+    const sbN = l => l.reduce((a, r) => a + r.side, 0), sbTxt = l => sbN(l) ? ` · ${sbN(l)} sideboard` : '';
+    return (A.length ? `<h5>Not in your collection <span class="mute">· ${cnt(A)} cards${sbTxt(A)} · ${money(sum(A))}</span></h5><table class="mtab">${head}${A.map(tr).join('')}</table>` : '')
+      + (B.length ? `<h5>Only in your other decks <span class="mute">· ${cnt(B)} cards${sbTxt(B)} · ${money(sum(B))} to buy instead of taking them</span></h5><table class="mtab">${head}${B.map(tr).join('')}</table>` : '')
+      + `<p class="mtot">To buy everything above: <b>${money(sum(A) + sum(B))}</b>${A.length && B.length ? ` · just the cards you don't own: <b>${money(sum(A))}</b>` : ''} <span class="mute">(market prices, cheapest printing; a dash means no price)</span></p>`
+      + (forPrint ? '' : `<div class="tcg"><div class="drow"><b>TCGplayer Mass Entry</b><button id="tcgCopy" ${A.length ? '' : 'disabled'}>Copy: cards I don't own</button>${B.length ? '<button id="tcgCopyAll">Copy: also the ones in other decks</button>' : ''}</div>
+        <textarea id="tcgText" rows="${Math.min(10, Math.max(3, A.length + 1))}" readonly>${esc(tcgText(deck, false))}</textarea>
+        <p class="mute tcgh">On TCGplayer: Buy → Mass Entry, paste, add to cart, then run the Cart Optimizer (lowest price, or fewest packages for free shipping). Lines are "quantity Name [set]"; any card can be swapped to another printing in the cart.</p></div>`);
   }
   function printMiss(deck) {
     const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for this page to print'); return; }
@@ -1369,6 +1398,7 @@
     else if (id === 'pickPrint') printPick(d);
     else if (id === 'deckMissShow') { showMiss = !showMiss; renderColl(); }
     else if (id === 'missPrint') printMiss(d);
+    else if (id === 'tcgCopy' || id === 'tcgCopyAll') { const t = tcgText(d, id === 'tcgCopyAll'); $('#tcgText').value = t; copyText(t).then(ok => toast(ok ? `Copied ${t.split('\n').length} line${t.includes('\n') ? 's' : ''} for TCGplayer Mass Entry` : 'Copy failed: select the text in the box and copy it')); }
     else if (id === 'deckUndo') undoDeck(d);
     else if (id === 'deckApart') { if (window.confirm(`Take ${d.name} apart? Its ${boxCopies(d.id)} cards go back to their boxes (the deck and its list stay, so you can pull them again).`)) takeApart(d); }
     else if (id === 'deckDissolve') { dissolveAsk = !dissolveAsk; renderColl(); }
@@ -1621,7 +1651,7 @@
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.31';
+  const SORT_VERSION = '1.32';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;
@@ -1665,6 +1695,6 @@
     const h = qeHist[0]; if (h && byId.get(h.id.toUpperCase())) qeShow(byId.get(h.id.toUpperCase()), h.foil, h.n); else renderQeLog();
     showTab(store.get('tab', 'sort'));
   }
-  window.__sort = { get rows() { return rows; }, csvFor, S, build, render, get over() { return over; }, get pulled() { return pulled; }, get coll() { return coll; }, get input() { return input; }, qeParse, numHits, boxCheck: () => boxCheck(), parseDeckText: (t, sd) => parseDeckText(t, sd) };
+  window.__sort = { get rows() { return rows; }, csvFor, S, build, render, get over() { return over; }, get pulled() { return pulled; }, get coll() { return coll; }, get input() { return input; }, qeParse, numHits, tcgText: (d, w) => tcgText(d, w), boxCheck: () => boxCheck(), parseDeckText: (t, sd) => parseDeckText(t, sd) };
   boot();
 })();
