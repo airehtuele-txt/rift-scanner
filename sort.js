@@ -1242,11 +1242,28 @@
     let best = null; for (const c of printingsOf(name)) { if (!plainPrint(c) && !/-R\d\d$/.test(c.i)) continue; const p = priceOf(c.i); if (p == null) continue; if (!best || p < best.p) best = { c, p }; }
     return best ? best.c : (printingsOf(name).find(plainPrint) || baseCard(name));
   }
-  function tcgText(deck, withDecks) {
+  // which rows go into the TCGplayer copy: per section (A = don't own, B = only in other decks) and card, the main-deck
+  // copies (m) and the sideboard copies (s) separately. Not owned starts ticked, other-deck cards start unticked.
+  let missSel = { deck: null, map: new Map() };
+  function selOf(deck, sect, key) {
+    if (missSel.deck !== deck.id) missSel = { deck: deck.id, map: new Map() };
+    const k = sect + '|' + key; if (!missSel.map.has(k)) missSel.map.set(k, { m: sect === 'A', s: sect === 'A' });
+    return missSel.map.get(k);
+  }
+  function selCount(deck, sect, r) { const o = selOf(deck, sect, normName(r.name)); return (o.m ? r.n - r.side : 0) + (o.s ? r.side : 0); }
+  function tcgText(deck, withDecks) { // withDecks: true = everything, false = cards you don't own, undefined = the ticked rows
     const { A, B } = missRows(deck), lines = new Map();
-    for (const r of withDecks ? A.concat(B) : A) { const c = tcgPick(r.name); if (!c) continue; const k = `${tcgName(c)} [${c.s}]`; lines.set(k, (lines.get(k) || 0) + r.n); }
+    const add = (r, n) => { if (n <= 0) return; const c = tcgPick(r.name); if (!c) return; const k = `${tcgName(c)} [${c.s}]`; lines.set(k, (lines.get(k) || 0) + n); };
+    for (const r of A) add(r, withDecks === undefined ? selCount(deck, 'A', r) : r.n);
+    for (const r of B) add(r, withDecks === undefined ? selCount(deck, 'B', r) : withDecks ? r.n : 0);
     return [...lines].map(([k, n]) => `${n} ${k}`).join('\n');
   }
+  function selTotals(deck) {
+    const { A, B } = missRows(deck); let n = 0, t = 0;
+    for (const [sect, l] of [['A', A], ['B', B]]) for (const r of l) { const k = selCount(deck, sect, r); n += k; if (r.p != null) t += r.p * k; }
+    return { n, t };
+  }
+  function refreshTcg(deck) { const ta = $('#tcgText'); if (!ta) return; ta.value = tcgText(deck); const st = selTotals(deck); $('#tcgSel').textContent = `Selected: ${st.n} card${st.n === 1 ? '' : 's'} · ${money(st.t) || '$0.00'}`; $('#tcgCopy').disabled = !st.n; }
   async function copyText(t) {
     try { await navigator.clipboard.writeText(t); return true; }
     catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e2) {} ta.remove(); return ok; }
@@ -1256,17 +1273,20 @@
     if (!A.length && !B.length) return '<p class="none">Nothing missing: you own every card on the list (outside your other decks too).</p>';
     const sum = l => l.reduce((a, r) => a + (r.tot || 0), 0), cnt = l => l.reduce((a, r) => a + r.n, 0);
     const sb = r => r.side ? (r.side >= r.n ? ' <span class="sbtag">Sideboard</span>' : ` <span class="sbtag">${r.side} sideboard</span>`) : '';
-    const tr = r => `<tr><td class="q">${r.n}×</td><td class="nm"><b>${esc(r.name)}</b>${sb(r)}${r.extra ? ` <small>in ${esc(r.extra)}</small>` : ''}</td>
+    const ck = (sect, r) => { if (forPrint) return ''; const key = normName(r.name), o = selOf(deck, sect, key), mn = r.n - r.side;
+      return `<td class="cp">${mn ? `<label title="Copy the ${mn} main-deck cop${mn === 1 ? 'y' : 'ies'}"><input type="checkbox" data-ms="${sect}|${esc(key)}|m" ${o.m ? 'checked' : ''}>${mn}</label>` : '<span class="cpe"></span>'}</td><td class="cp">${r.side ? `<label class="sbl" title="Copy the ${r.side} sideboard cop${r.side === 1 ? 'y' : 'ies'}"><input type="checkbox" data-ms="${sect}|${esc(key)}|s" ${o.s ? 'checked' : ''}>SB ${r.side}</label>` : ''}</td>`; };
+    const tr = (r, sect) => `<tr>${ck(sect, r)}<td class="q">${r.n}×</td><td class="nm"><b>${esc(r.name)}</b>${sb(r)}${r.extra ? ` <small>in ${esc(r.extra)}</small>` : ''}</td>
       <td class="cd">${r.c ? `<span class="pc">${esc(r.c.c.split('/')[0])}</span> ${esc(setNameOf2(r.c))} · ${esc(r.c.r)}${r.c.f === 'f' ? ' · foil' : ''}` : ''}</td>
       <td class="pr">${r.p != null ? money(r.p) : '—'}</td><td class="pr"><b>${r.tot != null ? money(r.tot) : '—'}</b></td>
       <td class="oth" title="${esc(r.others.map(o => `${o.c.split('/')[0]} ${setNameOf2(o)} ${o.r}${priceOf(o.i) != null ? ' ' + money(priceOf(o.i)) : ''}`).join('\n'))}">${r.others.slice(0, 3).map(o => `${esc(o.c.split('/')[0])}${priceOf(o.i) != null ? ' ' + money(priceOf(o.i)) : ''}`).join(', ')}${r.others.length > 3 ? ` <span class="more">+${r.others.length - 3} more</span>` : ''}</td></tr>`;
-    const head = '<tr><th></th><th>Card</th><th>Cheapest printing</th><th>Each</th><th>Total</th><th>Other printings</th></tr>';
+    const head = `<tr>${forPrint ? '' : '<th>Copy</th><th>SB</th>'}<th></th><th>Card</th><th>Cheapest printing</th><th>Each</th><th>Total</th><th>Other printings</th></tr>`;
     const sbN = l => l.reduce((a, r) => a + r.side, 0), sbTxt = l => sbN(l) ? ` · ${sbN(l)} sideboard` : '';
-    return (A.length ? `<h5>Not in your collection <span class="mute">· ${cnt(A)} cards${sbTxt(A)} · ${money(sum(A))}</span></h5><table class="mtab">${head}${A.map(tr).join('')}</table>` : '')
-      + (B.length ? `<h5>Only in your other decks <span class="mute">· ${cnt(B)} cards${sbTxt(B)} · ${money(sum(B))} to buy instead of taking them</span></h5><table class="mtab">${head}${B.map(tr).join('')}</table>` : '')
+    return (A.length ? `<h5>Not in your collection <span class="mute">· ${cnt(A)} cards${sbTxt(A)} · ${money(sum(A))}</span></h5><table class="mtab">${head}${A.map(r => tr(r, 'A')).join('')}</table>` : '')
+      + (B.length ? `<h5>Only in your other decks <span class="mute">· ${cnt(B)} cards${sbTxt(B)} · ${money(sum(B))} to buy instead of taking them</span></h5><table class="mtab">${head}${B.map(r => tr(r, 'B')).join('')}</table>` : '')
       + `<p class="mtot">To buy everything above: <b>${money(sum(A) + sum(B))}</b>${A.length && B.length ? ` · just the cards you don't own: <b>${money(sum(A))}</b>` : ''} <span class="mute">(market prices, cheapest printing; a dash means no price)</span></p>`
-      + (forPrint ? '' : `<div class="tcg"><div class="drow"><b>TCGplayer Mass Entry</b><button id="tcgCopy" ${A.length ? '' : 'disabled'}>Copy: cards I don't own</button>${B.length ? '<button id="tcgCopyAll">Copy: also the ones in other decks</button>' : ''}</div>
-        <textarea id="tcgText" rows="${Math.min(10, Math.max(3, A.length + 1))}" readonly>${esc(tcgText(deck, false))}</textarea>
+      + (forPrint ? '' : `<div class="tcg"><div class="drow"><b>TCGplayer Mass Entry</b><button class="primary" id="tcgCopy">Copy selected</button><span id="tcgSel" class="mute"></span>
+          <span class="grow"></span>${A.concat(B).some(r => r.side) ? '<span class="mute">Sideboard:</span><button data-sel="s1">all</button><button data-sel="s0">none</button>' : ''}${B.length ? '<span class="mute">Other decks:</span><button data-sel="b1">all</button><button data-sel="b0">none</button>' : ''}<button data-sel="reset">Reset</button></div>
+        <textarea id="tcgText" rows="${Math.min(12, Math.max(3, A.length + B.length + 1))}" readonly>${esc(tcgText(deck))}</textarea>
         <p class="mute tcgh">On TCGplayer: Buy → Mass Entry, paste, add to cart, then run the Cart Optimizer (lowest price, or fewest packages for free shipping). Lines are "quantity Name [set]"; any card can be swapped to another printing in the cart.</p></div>`);
   }
   function printMiss(deck) {
@@ -1340,6 +1360,7 @@
         ${lastDeckMsg ? `<p class="dmsg">${esc(lastDeckMsg)}</p>` : ''}
       </div>
       ${tables || '<p class="none">Empty deck. Type card numbers or names above, paste a list, or load a CSV.</p>'}</div>`;
+    if (showMiss) refreshTcg(d);
     if (dkText) $('#dkIn').value = dkText;
     if (dkPasteText) { $('#dkPaste').value = dkPasteText; $('.dpaste').open = true; }
     renderSets(); if (dkText) renderDkHits();
@@ -1398,7 +1419,16 @@
     else if (id === 'pickPrint') printPick(d);
     else if (id === 'deckMissShow') { showMiss = !showMiss; renderColl(); }
     else if (id === 'missPrint') printMiss(d);
-    else if (id === 'tcgCopy' || id === 'tcgCopyAll') { const t = tcgText(d, id === 'tcgCopyAll'); $('#tcgText').value = t; copyText(t).then(ok => toast(ok ? `Copied ${t.split('\n').length} line${t.includes('\n') ? 's' : ''} for TCGplayer Mass Entry` : 'Copy failed: select the text in the box and copy it')); }
+    else if (id === 'tcgCopy') { const t = tcgText(d); if (!t) { toast('Nothing ticked'); return; } $('#tcgText').value = t; copyText(t).then(ok => toast(ok ? `Copied ${t.split('\n').length} line${t.includes('\n') ? 's' : ''} for TCGplayer Mass Entry` : 'Copy failed: select the text in the box and copy it')); }
+    else if (b.dataset.sel) { // quick selection: sideboard all/none, other decks all/none, reset
+      const { A, B } = missRows(d), v = b.dataset.sel;
+      if (v === 'reset') missSel = { deck: d.id, map: new Map() };
+      else for (const [sect, l] of [['A', A], ['B', B]]) for (const r of l) { const o = selOf(d, sect, normName(r.name));
+        if (v === 's1' || v === 's0') { if (r.side) o.s = v === 's1'; }
+        else if (sect === 'B') { o.m = v === 'b1'; o.s = v === 'b1'; } }
+      document.querySelectorAll('#deckView [data-ms]').forEach(x => { const [sect, key, part] = x.dataset.ms.split('|'); x.checked = selOf(d, sect, key)[part]; });
+      refreshTcg(d);
+    }
     else if (id === 'deckUndo') undoDeck(d);
     else if (id === 'deckApart') { if (window.confirm(`Take ${d.name} apart? Its ${boxCopies(d.id)} cards go back to their boxes (the deck and its list stay, so you can pull them again).`)) takeApart(d); }
     else if (id === 'deckDissolve') { dissolveAsk = !dissolveAsk; renderColl(); }
@@ -1469,6 +1499,7 @@
         addToDeck(d, out, S.deckMode || 'pull', `${f.name} (${out.reduce((a, x) => a + x.n, 0)} cards)`); renderColl();
       } catch (err) { toast(f.name + ' ' + err.message, 6000); }
     }
+    if (e.target.dataset && e.target.dataset.ms) { const d = boxById(openDeck); if (!isDeck(d)) return; const [sect, key, part] = e.target.dataset.ms.split('|'); selOf(d, sect, key)[part] = e.target.checked; refreshTcg(d); return; }
     if (e.target.classList.contains('dkMove') && e.target.value) { // one copy out of this deck: home, or into another deck (its list too)
       const d = boxById(openDeck), lk = e.target.closest('tr').dataset.key, key = baseKey(lk), to = e.target.value; e.target.value = '';
       if (!isDeck(d) || !inDeckN(d, key)) return;
@@ -1651,7 +1682,7 @@
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.32';
+  const SORT_VERSION = '1.33';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;
