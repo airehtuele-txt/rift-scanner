@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.30 (shown next to the title in the app).
+Version 1.31 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -439,7 +439,13 @@ A deck is a place in your collection, like a box: its cards are physically out o
 - Each card: **have/need**, and **✓**, **Pull 2 · Meta 1**, **only in Zed deck**, or **Missing 1**.
   Buttons: **Pull**, **+ I have it** (a missing card you do have: add it as new), **Move 1…** (back to
   its box or into another deck), **−** / **+** (the list; extra copies go back to their box), **✕**.
-- The list is by card name, so any printing counts (6 Calm Rune can be 3 Origins and 3 Vendetta).
+- The list is by card name, so any printing counts (6 Calm Rune can be 3 Origins and 3 Vendetta). Each
+  row says **Any of:** with every printing's code (hover for set, rarity, price), and **In it:** with the
+  printings actually in the deck.
+- **Missing cards**: what you'd have to get, priced at each card's cheapest printing (code, set,
+  rarity, foil), with the line total and the other printings. Two sections: **Not in your collection**,
+  and **Only in your other decks** (what it'd cost to buy instead of taking them), plus the grand total.
+  **Print** makes a sheet. **Missing list CSV** uses the same cheapest printings.
 - **Pick list by box**: everything still to pull, one section per box in card-number order, plus what
   you don't own; **Print** makes a checklist. Nothing moves until **Pull all**, which then lists
   "Get them from: Meta 1: …, Junk 1: …".

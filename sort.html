@@ -230,7 +230,7 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 .st.deckp{background:rgba(233,138,184,.14);color:#e98ab8}
 .dask{border:1px solid var(--bad);border-radius:10px;padding:10px 12px;background:rgba(239,107,91,.06)}
 .dask .drow{margin-top:8px}
-.dtab select.dkMove{min-height:28px;font-size:12.5px;margin-left:4px;max-width:130px}
+.dtab select.dkMove{min-height:28px;font-size:12.5px;margin-left:3px;width:84px}
 .rescan{margin:0 0 12px;background:var(--panel);border:1px solid var(--line);border-left:4px solid #e98ab8;border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:6px}
 .rescan.ok{border-left-color:var(--ok)}
 .rescan .drow{gap:10px}.rescan .grow{flex:1}.rescan button{min-height:30px;font-size:13px}
@@ -240,6 +240,19 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 .rsc{display:inline-flex;align-items:center;gap:4px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:2px 4px 2px 8px}
 .rsc small{color:var(--mute)}.rsc button{min-height:22px;padding:0 7px;font-size:13px}
 .pick.pb{margin-top:12px;border-left:4px solid #e98ab8}
+.dtab td.acts button.nil,.dtab td.acts select.nil{visibility:hidden}
+.dtab td.acts .nilw{display:inline-block;width:0}
+.dtab td.nm .allp{display:block;font-size:11.5px;color:var(--mute);margin-top:1px}
+.dtab td.stc{white-space:normal;min-width:150px}
+.dtab td.stc .st{margin:1px 0}
+.pick.miss{border-left:4px solid var(--bad)}
+.mtab{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}
+.mtab th{font-size:11.5px;color:var(--mute);font-weight:500;text-align:left;padding:3px 6px;border-bottom:1px solid var(--line)}
+.mtab td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.mtab td.q{width:34px;color:var(--mute)}.mtab td.pr{text-align:right;white-space:nowrap}.mtab td.cd{white-space:nowrap}
+.mtab td.oth{font-size:12px;color:var(--mute);cursor:help}.mtab .more{white-space:nowrap}.mtab td.nm small{color:var(--mute)}
+.mtot{margin:10px 0 2px;font-size:13.5px}
+.pick.miss h5{color:var(--ink)}
 .k-deck{--c:#e98ab8}
 #decks{margin-top:22px}
 .dhead{display:flex;align-items:center;gap:8px;margin:0 0 8px}.dhead h3{margin:0;font-size:15px}
@@ -262,11 +275,10 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 h4.dg{margin:14px 16px 4px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}
 h4.dg .mute{margin-left:4px}
 .dtab td.qty{width:60px;font-weight:400;color:var(--mute)}.dtab td.qty b{color:var(--ink)}
-.dtab td.stc{width:1%;white-space:nowrap}
 .st{display:inline-block;font-size:12.5px;padding:2px 8px;border-radius:999px;white-space:nowrap}
 .st.ok{color:var(--ok)}.st.pull{background:var(--accdk);color:var(--acc)}.st.miss{background:rgba(239,107,91,.14);color:var(--bad)}.st.ex{color:var(--mute)}
 .dtab td.acts{white-space:nowrap;text-align:right;width:1%}
-.dtab td.acts button{min-height:28px;padding:0 9px;font-size:13px;margin-left:4px}
+.dtab td.acts button{min-height:28px;padding:0 7px;font-size:13px;margin-left:3px}
 .res{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .res h4{margin:0;padding:10px 16px;font-size:14px}
 .bx{display:inline-block;font-size:12px;font-weight:650;padding:1px 8px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--c);margin:1px 4px 1px 0;white-space:nowrap}
@@ -401,6 +413,6 @@ h4.dg .mute{margin-left:4px}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="sort.js?v=1.30"></script>
+<script src="sort.js?v=1.31"></script>
 </body>
 </html>
