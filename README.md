@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.34 (shown next to the title in the app).
+Version 1.35 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -114,7 +114,7 @@ The outline and box are saved on the phone. **Reset** puts both back to the defa
 
 ## 4. Scan
 
-**Typing a card in:** tap **Type the card number** (in the black strip at the bottom of the camera
+**Typing a card in:** tap **Type a number** (in the black strip at the bottom of the camera
 view, or just under it). A keypad slides up with a magnified live view of the blue code box at the
 top, so you can read the number off the card, then a row of sets and the keys.
 - The set follows whatever you're scanning; tap another set to switch (your pick sticks for 20 s).
@@ -125,6 +125,24 @@ top, so you can read the number off the card, then a row of sets and the keys.
 - The app's own keypad is used instead of the phone keyboard, so there's no autofill bar and the page
   doesn't jump. The camera stops reading while the keypad is open.
 - A card you type in while it's still under the camera isn't counted again when the camera reads it.
+
+**Keypad mode (a whole stack, no camera):** tap **Keypad mode** next to **Type a number**. It works
+without the camera (it's ready as soon as the card list loads) and keeps the screen awake.
+- **Set bar** at the top: tap the set once; it stays picked until you tap another (and is remembered
+  next time).
+- Type the number on each card. When only one card has that number it's added on the third digit, with
+  the same sound, pile cue, and spoken name as a scanned card. A card with an alt art or signature
+  version waits: tap **a** for the alt art (`030a`), tap a suggestion, or **OK** for the regular one.
+  Runes, tokens, and specials: type the number, then tap it in the suggestions.
+- A number that doesn't exist plays a low tone and turns red; the next key starts a new number.
+- The panel shows the card's picture, code and rarity, name, play rate, how many you have in the list
+  (normal / foil), price, and the pile (Toploader / Meta / Misc / Junk). **Make foil** switches the copy
+  just added; **+1 again** adds another copy; **✦ Next foil** makes only the next card foil;
+  **Foil batch** (top) makes every common and uncommon foil until you turn it off; **Undo** takes the last
+  card off the list. The row under the panel shows the last 12 cards added here, colored by pile.
+- Cards go into the same list as scanned cards (into the binder picked under **Into**), so export and
+  **Load** in the box sorter work the same. A Bluetooth or computer keyboard works too: digits, `a`,
+  Backspace, Enter = OK, `-` = Undo, Esc = Done.
 
 - Drop a card. When it's read, the phone sounds, the frame flashes, and the name shows in gold.
   The sound tells you what it is without looking: the usual short **beep** for junk, runes, and

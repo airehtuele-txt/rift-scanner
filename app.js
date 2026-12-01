@@ -85,7 +85,7 @@ if (typeof document !== 'undefined') {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
   };
-  const APP_VERSION = '1.34';
+  const APP_VERSION = '1.35';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), quickWrap: $('#quickWrap'), qOpen: $('#qOpen'), pad: $('#pad'), padBack: $('#padBack'), padZoom: $('#padZoom'), padClose: $('#padClose'), qSets: $('#qSets'), qSetShow: $('#qSetShow'), qNumShow: $('#qNumShow'), qHint: $('#qHint'), keys: $('#keys'), qHits: $('#qHits'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
@@ -481,6 +481,7 @@ if (typeof document !== 'undefined') {
   function setNextFoil(on) {
     nextFoil = on;
     ui.nextFoil.setAttribute('aria-pressed', on);
+    const k = document.querySelector('#kpKeys [data-k="nf"]'); if (k) k.setAttribute('aria-pressed', on);
   }
   // Running list: every copy in the order it was added, newest first. Undone copies stay greyed out until something new is added.
   function renderLog() {
@@ -785,6 +786,150 @@ if (typeof document !== 'undefined') {
   function qFollow(card) { if (card && card.s && ui.pad.hidden && Date.now() - qSetPicked > 20000 && SET_ORDER.includes(card.s)) qSet = card.s; }
   ui.manualIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ui.manualBtn.onclick(); } });
 
+
+  /* ---- Keypad mode: a full-screen keypad for typing a whole stack in by number, no camera.
+     The set stays picked until you change it (remembered between visits). Every card goes into the list like a
+     scanned one, with its picture, stats, pile cue and sound. ---- */
+  const kp = { el: $('#kp'), open: $('#kpOpen'), done: $('#kpDone'), sets: $('#kpSets'), card: $('#kpCard'), img: $('#kpImg'), code: $('#kpCode'), name: $('#kpName'), stats: $('#kpStats'),
+    pile: $('#kpPile'), pileName: $('#kpPileName'), pileSub: $('#kpPileSub'), foil: $('#kpFoil'), again: $('#kpAgain'), state: $('#kpState'), recent: $('#kpRecent'),
+    setShow: $('#kpSetShow'), num: $('#kpNum'), hint: $('#kpHint'), hits: $('#kpHits'), keys: $('#kpKeys'), count: $('#kpCount'), batch: $('#kpBatch') };
+  let kpSet = store.get('kpSet', null), kpTyped = '', kpRecs = [], kpBad = false, kpWake = null;
+  function kpFillSets() {
+    const order = SET_ORDER.slice().reverse(); // newest first
+    if (!order.includes(kpSet)) kpSet = order[0];
+    kp.sets.innerHTML = order.map(c => `<button data-s="${c}" title="${esc(SET_NAMES[c] || c)}">${c}</button>`).join('');
+  }
+  const kpLive = () => kpRecs.filter(r => log.includes(r));
+  function kpPulse(cls, color) {
+    kp.card.classList.remove('go', 'miss'); void kp.card.offsetWidth;
+    if (color) kp.card.style.setProperty('--kpc', color);
+    kp.card.classList.add(cls);
+  }
+  const PILE_COL = { top: 'var(--acc)', meta: '#5fc98a', misc: '#b48cf0', junk: '#7a828f' };
+  // The card panel: the last copy added (from here or from the camera).
+  function kpShowCard(state) {
+    let card = lastCard, rec = lastRec && log.includes(lastRec) ? lastRec : null;
+    if (!rec && log.length) { rec = log[log.length - 1]; card = IX && IX.byId.get(rec.id); } // after a reload: the last card in the list
+    kp.state.textContent = state || '';
+    if (!rec) {
+      kp.img.hidden = true; kp.code.textContent = ''; kp.name.textContent = 'Pick the set, then type the number on each card';
+      kp.stats.innerHTML = '<span></span><span></span><span></span>'; kp.pile.hidden = true; kp.foil.disabled = true; kp.again.disabled = !log.length;
+      return;
+    }
+    if (card && DATA && DATA.img && card.m) {
+      const full = DATA.img + card.m;
+      kp.img.onerror = () => { kp.img.onerror = () => { kp.img.hidden = true; }; kp.img.src = full; };
+      if (kp.img.dataset.src !== full) { kp.img.dataset.src = full; kp.img.src = full + '?w=480'; }
+      kp.img.alt = card.n; kp.img.hidden = false;
+    } else kp.img.hidden = true;
+    kp.code.textContent = card ? `${card.c} · ${card.r}${binders.length > 1 ? ' · ' + rec.binder : ''}` : rec.id;
+    kp.name.innerHTML = esc(card ? card.n : 'Code not in card list') + (rec.foil ? `<span class="nameStar" aria-label="foil">${STAR}</span>` : '');
+    kp.stats.innerHTML = chipsFor(card, rec);
+    const pl = pileOf(card);
+    if (pl && settings.pile !== '0') { kp.pile.className = 'pile kpPile pile-' + pl.p; kp.pile.hidden = false; kp.pileName.textContent = PILES[pl.p]; kp.pileSub.textContent = pl.sub || ''; }
+    else kp.pile.hidden = true;
+    const canFoil = !!card && card.f === 'b';
+    kp.foil.disabled = !canFoil; kp.foil.setAttribute('aria-pressed', !!rec.foil);
+    kp.foil.querySelector('span').textContent = canFoil ? (rec.foil ? 'Foil ✓' : 'Make foil') : card && card.f === 'f' ? 'Foil only' : 'No foil';
+    kp.again.disabled = !log.length;
+  }
+  function kpShowList() {
+    const live = kpLive(), n = live.length;
+    kp.count.textContent = `${n} added · ${log.length} in list`;
+    kp.recent.innerHTML = n ? live.slice(-12).reverse().map(r => {
+      const c = IX && IX.byId.get(r.id), pl = pileOf(c);
+      return `<span class="pile-${pl ? pl.p : 'junk'}"><b>${esc(c ? c.s + ' ' + c.c.split('/')[0].replace(/^[A-Z]+-?/, '') : r.id)}</b>${esc(c ? c.n : '')}${r.foil ? ' ✦' : ''}</span>`;
+    }).join('') : '<span class="none">Cards added here: none yet</span>';
+  }
+  function kpAdd(c, how) {
+    const rec = addCard(c); if (!rec) return;
+    afterAdd(c, rec, how || 'Added by keypad'); markHandled(c.i);
+    kpRecs.push(rec); kpTyped = ''; kpBad = false;
+    const pl = pileOf(c); kpPulse('go', pl ? PILE_COL[pl.p] : null);
+    kpRender(); kpShowCard(`Added ${c.n}${rec.foil ? ' (foil)' : ''}`); kpShowList();
+  }
+  function kpMatches() {
+    const alt = kpTyped.endsWith('a'), digits = kpTyped.replace(/a$/, '');
+    let hits = qMatches(kpSet, digits); if (alt) hits = hits.filter(x => x.suf === 'a');
+    return { hits, digits, alt };
+  }
+  function kpRender(auto) {
+    kp.setShow.textContent = kpSet;
+    [...kp.sets.children].forEach(b => b.setAttribute('aria-pressed', b.dataset.s === kpSet));
+    kp.num.textContent = kpTyped; kp.num.classList.toggle('bad', kpBad);
+    if (!kpTyped) { kp.hint.textContent = ''; kp.hits.innerHTML = `<div class="none">Type the number on the card, e.g. 011 from ${esc(kpSet)} • 011. Runes: type the number, then tap it.</div>`; return; }
+    const { hits, digits } = kpMatches();
+    // Three digits: add straight away when exactly one card has that number (no alt art or signature version).
+    if (auto && digits.length >= 3) {
+      const same = hits.filter(x => !x.pre && x.dig === digits.padStart(3, '0'));
+      if (same.length === 1) { kpAdd(same[0].c); return; }
+      if (!hits.length && !kpBad) { kpBad = true; beep(false); kpPulse('miss'); kp.num.classList.add('bad'); }
+    }
+    kp.hint.textContent = kpBad ? 'not found: type the next number' : hits.length > 1 && digits.length >= 3 ? 'tap one, or OK for the regular' : '';
+    kp.hits.innerHTML = hits.length
+      ? hits.slice(0, 12).map(x => `<button data-q="${esc(x.c.i)}"><b>${esc(x.pre + x.dig + (x.suf === 'a' ? 'a' : x.suf ? '★' : ''))}</b>${esc(x.c.n)}${qLabel(x) ? ` <small>${qLabel(x)}</small>` : ''}</button>`).join('')
+      : `<div class="none">No ${esc(kpSet)} card numbered ${esc(kpTyped)}.</div>`;
+  }
+  function kpKey(k) {
+    if (k === 'ok') {
+      if (!kpTyped) return;
+      const { hits, digits } = kpMatches();
+      const pick = hits.find(x => !x.pre && !x.suf && x.dig === digits.padStart(3, '0')) || (hits.length === 1 ? hits[0] : null);
+      if (pick) kpAdd(pick.c); else { beep(false); kpPulse('miss'); kpBad = true; kpRender(); }
+      return;
+    }
+    if (k === 'undo') {
+      const last = log[log.length - 1]; if (!last) return;
+      const name = recName(last) + (last.foil ? ' (foil)' : '');
+      undo(); kpTyped = ''; kpBad = false; kpRender(); kpShowCard(`Undid ${name}`); kpShowList(); return;
+    }
+    if (k === 'nf') { setNextFoil(!nextFoil); return; }
+    if (kpBad && k !== 'del') { kpTyped = ''; kpBad = false; } // a number that wasn't found: the next key starts a new one
+    if (k === 'del') { kpTyped = kpTyped.slice(0, -1); kpBad = false; }
+    else if (k === 'a') { if (/^\d+$/.test(kpTyped)) kpTyped += 'a'; }
+    else if (!kpTyped.endsWith('a') && kpTyped.length < 4) kpTyped += k;
+    kpRender(k !== 'del');
+  }
+  kp.keys.addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) kpKey(b.dataset.k); });
+  kp.hits.addEventListener('click', e => { const b = e.target.closest('button[data-q]'); if (b) kpAdd(IX.byId.get(b.dataset.q)); });
+  kp.sets.addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; kpSet = b.dataset.s; store.set('kpSet', kpSet); kpTyped = ''; kpBad = false; kpRender(); });
+  kp.foil.onclick = () => {
+    if (!lastRec || !lastCard) return;
+    setFoil(lastRec, !lastRec.foil); afterAdd(lastCard, lastRec, lastRec.foil ? 'Changed to foil' : 'Changed to normal', true);
+    kpShowCard(lastRec.foil ? 'Changed to foil' : 'Changed to normal'); kpShowList();
+  };
+  kp.again.onclick = () => {
+    const n = log.length; ui.again.onclick(); if (log.length === n) return;
+    const rec = log[log.length - 1]; kpRecs.push(rec); cueFor(lastCard);
+    const pl = pileOf(lastCard); kpPulse('go', pl ? PILE_COL[pl.p] : null);
+    kpShowCard('Added another copy'); kpShowList();
+  };
+  kp.batch.onclick = () => ui.foil.onclick();
+  // A keyboard works too (a computer, or a Bluetooth numpad): digits, a, Backspace, Enter = OK, Escape = Done.
+  document.addEventListener('keydown', e => {
+    if (kp.el.hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key;
+    if (/^\d$/.test(k)) kpKey(k); else if (k === 'a' || k === 'A') kpKey('a'); else if (k === 'Backspace') kpKey('del');
+    else if (k === 'Enter') kpKey('ok'); else if (k === '-' || k === 'u') kpKey('undo'); else if (k === 'Escape') kpClose(); else return;
+    e.preventDefault();
+  });
+  async function kpOpenIt() {
+    if (!IX) return;
+    kp.el.hidden = false; document.body.classList.add('kpOn');
+    kpTyped = ''; kpBad = false; kp.batch.setAttribute('aria-pressed', foilBatch);
+    kpRender(); kpShowCard(''); kpShowList();
+    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { /* no audio */ }
+    try { if (navigator.wakeLock && !kpWake) kpWake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
+  }
+  function kpClose() {
+    kp.el.hidden = true; document.body.classList.remove('kpOn');
+    try { if (kpWake) kpWake.release(); } catch (e) { /* ignore */ }
+    kpWake = null; render();
+    const n = kpLive().length; if (n) toast(`${n} card${n === 1 ? '' : 's'} added by keypad`);
+  }
+  kp.open.onclick = kpOpenIt;
+  kp.done.onclick = kpClose;
+
   /* ---- read display ---- */
   function showRead(card, state, added, code, chips) {
     ui.readCode.textContent = card ? `${card.c} · ${card.r}` : (code || '');
@@ -805,20 +950,33 @@ if (typeof document !== 'undefined') {
     try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt); u.rate = 1.15; speechSynthesis.speak(u); } catch (e) { /* no speech */ }
   }
   // Everything that happens after a card goes into the list: read panel, value flag, sound, speech, Foil button.
-  function afterAdd(card, rec, state, quiet) {
-    if (!rec) return;
+  const STAR = '<svg class="ic"><use href="#i-foil"/></svg>';
+  // The three stat chips under a card's name: play label, copies in the list (normal / foil), price.
+  function chipsFor(card, rec) {
     const rows = Object.values(tally).filter(x => x.id === rec.id);
     const haveN = rows.reduce((a, x) => a + x.normal, 0), haveF = rows.reduce((a, x) => a + x.foil, 0);
-    const STAR = '<svg class="ic"><use href="#i-foil"/></svg>';
     const NORM = '<svg class="ic nrm"><use href="#i-card"/></svg>';
     const have = `<b class="cn${haveN ? '' : ' z'}" aria-label="${haveN} normal">${NORM}${haveN}</b><b class="cn${haveF ? '' : ' z'}" aria-label="${haveF} foil">${STAR}${haveF}</b>`;
     const pr = card ? priceOf(card.i) : undefined, flag = +settings.val, rich = flag && pr != null && pr >= flag;
     const cl = classify(card);
-    const chips = [
+    return [
       cl ? `<span class="t-${cl.k}">${esc(cl.label)}</span>` : `<span class="t-none">${card ? 'No play data' : ''}</span>`,
       `<span class="have">${have}</span>`,
       `<span class="${priceTier(pr)}">${pr != null ? money(pr) + (rich ? ' ★' : '') : ''}</span>`
     ].join('');
+  }
+  // The sound (pile chime, or value/meta chime with the pile cue off) and spoken name for a card that just came in.
+  function cueFor(card) {
+    const pr = card ? priceOf(card.i) : undefined, flag = +settings.val, rich = flag && pr != null && pr >= flag;
+    const cl = classify(card), pl = pileOf(card);
+    if (!card) beep(false);
+    else if (settings.pile !== '0' && pl) chime(pl.p === 'top' ? 'money' : pl.p === 'meta' ? 'meta' : pl.p === 'misc' ? 'misc' : 'plain');
+    else chime(rich ? 'money' : cl && (cl.k === 'meta' || cl.k === 'play') ? 'meta' : 'plain');
+    say((card ? card.n : 'Unknown code') + (rich ? ', worth ' + Math.round(pr) + ' dollars' : ''));
+  }
+  function afterAdd(card, rec, state, quiet) {
+    if (!rec) return;
+    const chips = chipsFor(card, rec);
     showRead(card, state, true, card ? '' : rec.id, chips);
     const pl = pileOf(card); showPile(pl);
     if (rec.foil) ui.readName.insertAdjacentHTML('beforeend', `<span class="nameStar" aria-label="foil">${STAR}</span>`);
@@ -829,11 +987,7 @@ if (typeof document !== 'undefined') {
     ui.foilLast.setAttribute('aria-pressed', !!rec.foil);
     ui.foilLast.querySelector('span').textContent = canFoil ? (rec.foil ? 'Foil ✓' : 'Make foil') : card && card.f === 'f' ? 'Foil only' : 'No foil';
     if (quiet) return;
-    if (!card) beep(false);
-    else if (settings.pile !== '0' && pl) chime(pl.p === 'top' ? 'money' : pl.p === 'meta' ? 'meta' : pl.p === 'misc' ? 'misc' : 'plain');
-    else chime(rich ? 'money' : cl && (cl.k === 'meta' || cl.k === 'play') ? 'meta' : 'plain');
-    flash();
-    say((card ? card.n : 'Unknown code') + (rich ? ', worth ' + Math.round(pr) + ' dollars' : ''));
+    cueFor(card); flash();
   }
   // Foil button in the read panel: switches the copy that was just added between normal and foil.
   ui.foilLast.onclick = () => {
@@ -1195,7 +1349,7 @@ if (typeof document !== 'undefined') {
     drawOverlay();
     const settled = now - lastMotion > 350;
     const idleWait = (!armed && heldId) ? 1200 : 0; // same card sitting there: check less often
-    if (settled && !ocrBusy && worker && !edit && ui.pad.hidden && now - lastOcrAt > idleWait) liveOCR();
+    if (settled && !ocrBusy && worker && !edit && ui.pad.hidden && kp.el.hidden && now - lastOcrAt > idleWait) liveOCR();
     setTimeout(() => requestAnimationFrame(loop), 60);
   }
   async function liveOCR() {
@@ -1314,7 +1468,7 @@ if (typeof document !== 'undefined') {
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden && running) { stopCam(); setStart('Resume camera', 'camera'); setStatus('Paused'); } });
 
-  ui.foil.onclick = () => { foilBatch = !foilBatch; ui.foil.setAttribute('aria-pressed', foilBatch); toast(foilBatch ? 'Commons and uncommons now count as foil' : 'Commons and uncommons now count as normal'); };
+  ui.foil.onclick = () => { foilBatch = !foilBatch; ui.foil.setAttribute('aria-pressed', foilBatch); $('#kpBatch').setAttribute('aria-pressed', foilBatch); toast(foilBatch ? 'Commons and uncommons now count as foil' : 'Commons and uncommons now count as normal'); };
   ui.nextFoil.onclick = () => setNextFoil(!nextFoil);
   ui.undo.onclick = undo;
   ui.redo.onclick = redo;
@@ -1387,7 +1541,7 @@ if (typeof document !== 'undefined') {
     try {
       DATA = await (await fetch('cards.json', { cache: 'no-cache' })).json();
       IX = RS.makeIndex(DATA);
-      qFillSets(); placeQuick();
+      qFillSets(); placeQuick(); kpFillSets(); kp.open.disabled = false;
       byName = new Map(); for (const c of DATA.cards) { const k = normName(c.n); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(c); }
       usageNote(); fetchUsage();
       ui.cardList.innerHTML = DATA.cards.map(c => `<option value="${esc(c.c + ' · ' + c.n)}"></option>`).join('');
