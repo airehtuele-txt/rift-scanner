@@ -85,7 +85,7 @@ if (typeof document !== 'undefined') {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
   };
-  const APP_VERSION = '1.35';
+  const APP_VERSION = '1.36';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), quickWrap: $('#quickWrap'), qOpen: $('#qOpen'), pad: $('#pad'), padBack: $('#padBack'), padZoom: $('#padZoom'), padClose: $('#padClose'), qSets: $('#qSets'), qSetShow: $('#qSetShow'), qNumShow: $('#qNumShow'), qHint: $('#qHint'), keys: $('#keys'), qHits: $('#qHits'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
@@ -825,6 +825,7 @@ if (typeof document !== 'undefined') {
     kp.code.textContent = card ? `${card.c} · ${card.r}${binders.length > 1 ? ' · ' + rec.binder : ''}` : rec.id;
     kp.name.innerHTML = esc(card ? card.n : 'Code not in card list') + (rec.foil ? `<span class="nameStar" aria-label="foil">${STAR}</span>` : '');
     kp.stats.innerHTML = chipsFor(card, rec);
+    showOwn($('#kpOwn'), card);
     const pl = pileOf(card);
     if (pl && settings.pile !== '0') { kp.pile.className = 'pile kpPile pile-' + pl.p; kp.pile.hidden = false; kp.pileName.textContent = PILES[pl.p]; kp.pileSub.textContent = pl.sub || ''; }
     else kp.pile.hidden = true;
@@ -930,6 +931,264 @@ if (typeof document !== 'undefined') {
   kp.open.onclick = kpOpenIt;
   kp.done.onclick = kpClose;
 
+
+  /* ---- My collection: rift-collection.json from the box sorter, opened on the phone.
+     Browse and search every card (count, foil, which box or deck, price, play rate), show "In collection" while
+     scanning or typing, and change it (−1, +1, move a copy, add a copy) then save it back for the sorter.
+     Kept on the phone as riftscan.mycoll = { coll, saved, name, openedAt }; coll is the sorter's format:
+     boxes [{id, kind top|meta|misc|junk|deck, name, list?}], items {boxId: {'ID|n' | 'ID|f': copies}}. ---- */
+  let my = store.get('mycoll', null), myIdx = new Map(), myUndo = [], cvBox = '', cvShown = 150, cvCur = null;
+  const mc = { sum: $('#mcSum'), note: $('#mcNote'), open: $('#mcOpenIn'), browse: $('#mcBrowse'), save: $('#mcSave'), hdr: $('#collBtn'),
+    cv: $('#cv'), cvSum: $('#cvSum'), q: $('#cvQ'), boxes: $('#cvBoxes'), set: $('#cvSet'), foil: $('#cvFoil'), sort: $('#cvSort'), count: $('#cvCount'),
+    list: $('#cvList'), more: $('#cvMore'), undo: $('#cvUndo'), cvSave: $('#cvSave'), done: $('#cvDone'),
+    det: $('#cvDet'), back: $('#cvBack'), dTitle: $('#cvDTitle'), dUndo: $('#cvDUndo'), dImg: $('#cvDImg'), dInfo: $('#cvDInfo'), where: $('#cvWhere'),
+    addBox: $('#cvAddBox'), addFoil: $('#cvAddFoil'), addBtn: $('#cvAddBtn'), decks: $('#cvDecks'), decksWrap: $('#cvDecksWrap'), other: $('#cvOther'), otherWrap: $('#cvOtherWrap') };
+  const keyOf = (id, foil) => id + '|' + (foil ? 'f' : 'n');
+  const myBox = id => my && my.coll.boxes.find(b => b.id === id);
+  const boxLabel = b => b.name + (b.kind === 'deck' ? ' (deck)' : '');
+  function myReindex() {
+    myIdx = new Map();
+    if (!my) return;
+    for (const b of my.coll.boxes) for (const [k, n] of Object.entries(my.coll.items[b.id] || {})) {
+      if (!(n > 0)) continue;
+      const bar = k.lastIndexOf('|'), id = k.slice(0, bar), foil = k.slice(bar + 1) === 'f';
+      if (!myIdx.has(id)) myIdx.set(id, []);
+      myIdx.get(id).push({ box: b, foil, n });
+    }
+  }
+  const myCount = id => (myIdx.get(id) || []).reduce((a, x) => a + x.n, 0);
+  const myTotal = () => [...myIdx.values()].reduce((a, w) => a + w.reduce((x, y) => x + y.n, 0), 0);
+  const whenStr = t => t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  function whereText(w) {
+    const by = new Map(); // one entry per box: normal ×n, foil ✦n
+    for (const x of w) { const e = by.get(x.box.id) || { box: x.box, n: 0, f: 0 }; if (x.foil) e.f += x.n; else e.n += x.n; by.set(x.box.id, e); }
+    return [...by.values()].map(e => `${e.box.name}${e.n ? ' ×' + e.n : ''}${e.f ? ' ✦' + e.f : ''}`).join(' · ');
+  }
+  // One line for the read panel and keypad: where this printing is in the collection.
+  function ownText(card) {
+    if (!my || !card) return { t: '', none: false };
+    const w = myIdx.get(card.i) || [], n = w.reduce((a, x) => a + x.n, 0);
+    if (n) return { t: `In collection ${n}: ${whereText(w)}`, none: false };
+    const other = (byName.get(normName(card.n)) || []).filter(c => c.i !== card.i).reduce((a, c) => a + myCount(c.i), 0);
+    return { t: other ? `Not in collection (${other} of other printings)` : 'Not in your collection', none: true };
+  }
+  function showOwn(el, card) { const o = ownText(card); el.textContent = o.t; el.classList.toggle('none', o.none); }
+  function mcStatus() {
+    document.body.classList.toggle('hasColl', !!my);
+    const ch = my ? my.coll.changes || 0 : 0;
+    if (!my) {
+      mc.sum.textContent = '';
+      mc.note.innerHTML = 'Open <b>rift-collection.json</b> (in your Riftbound folder in Files) to look through every card you own, see where a card is while you scan, and make changes to save back.';
+    } else {
+      const total = myTotal();
+      mc.sum.textContent = `${total} cards`;
+      mc.note.innerHTML = `${esc(my.name || 'rift-collection.json')}, saved ${esc(whenStr(Date.parse(my.saved)))}` +
+        (ch ? ` · <b>${ch} change${ch === 1 ? '' : 's'} not saved yet</b>` : '') + '. Open it again after saving it on the computer.';
+    }
+    mc.save.hidden = !ch;
+    mc.save.innerHTML = `<svg class="ic"><use href="#i-share"/></svg>Save ${ch} change${ch === 1 ? '' : 's'}`;
+    mc.browse.disabled = false;
+    mc.undo.disabled = mc.dUndo.disabled = !myUndo.length;
+    mc.cvSave.disabled = !ch; mc.cvSave.textContent = ch ? `Save (${ch})` : 'Save';
+    if (my) {
+      let val = 0; for (const [id, w] of myIdx) { const p = priceOf(id); if (p != null) val += p * w.reduce((a, x) => a + x.n, 0); }
+      mc.cvSum.textContent = `${myTotal()} cards · ${money(val) || '$0'} · file saved ${whenStr(Date.parse(my.saved))}`;
+    } else mc.cvSum.textContent = 'No file open';
+  }
+  function myPersist() { store.set('mycoll', my); }
+  // Apply ops [{box, key, d}] (d = +n / −n), as one change; Undo reverses the whole group.
+  function myApply(ops, noUndo) {
+    for (const o of ops) {
+      const it = my.coll.items[o.box] || (my.coll.items[o.box] = {});
+      const v = (it[o.key] || 0) + o.d;
+      if (v > 0) it[o.key] = v; else delete it[o.key];
+    }
+    if (!noUndo) { myUndo.push(ops); if (myUndo.length > 50) myUndo.shift(); my.coll.changes = (my.coll.changes || 0) + 1; }
+    else my.coll.changes = Math.max(0, (my.coll.changes || 0) - 1);
+    myPersist(); myReindex(); mcStatus(); mcRefresh();
+  }
+  function mcRefresh() {
+    if (!mc.cv.hidden) cvRender(true);
+    if (!mc.det.hidden && cvCur) cvDetail(cvCur, true);
+    if (lastCard) { showOwn($('#readOwn'), lastCard); }
+    if (!kp.el.hidden) showOwn($('#kpOwn'), lastCard);
+  }
+  function myUndoLast() {
+    const ops = myUndo.pop(); if (!ops) return;
+    myApply(ops.map(o => ({ box: o.box, key: o.key, d: -o.d })), true);
+    toast('Undid the last change');
+  }
+  async function mcOpenFile(f) {
+    let d; try { d = JSON.parse(await f.text()); } catch (e) { toast(`${f.name} isn't a collection file`); return; }
+    if (!d || d.app !== 'rift-box-collection' || !d.coll || !Array.isArray(d.coll.boxes) || typeof d.coll.items !== 'object') { toast(`${f.name} isn't a collection file from the box sorter`); return; }
+    const go = () => {
+      my = { coll: d.coll, saved: d.saved || new Date().toISOString(), name: f.name, openedAt: Date.now() };
+      my.coll.changes = 0; myUndo = []; myPersist(); myReindex(); mcStatus(); cvFillBoxes(); mcRefresh();
+      toast(`Opened ${f.name}: ${myTotal()} cards in ${my.coll.boxes.length} boxes and decks`);
+    };
+    if (my && my.coll.changes) confirmAsk(`Open ${f.name} (saved ${whenStr(Date.parse(d.saved))})? Your ${my.coll.changes} unsaved change${my.coll.changes === 1 ? '' : 's'} on the phone will be lost. Save them first if you want them.`, 'Open', go);
+    else go();
+  }
+  mc.open.onchange = () => { const f = mc.open.files[0]; mc.open.value = ''; if (f) mcOpenFile(f); };
+  // Save: the same file the box sorter writes, so its Open file takes it. Share sheet → Save to Files → Riftbound folder.
+  async function mcSaveFile() {
+    if (!my) return;
+    const saved = new Date().toISOString();
+    const out = Object.assign({}, my.coll, { changes: 0, savedAt: Date.parse(saved) });
+    const json = JSON.stringify({ app: 'rift-box-collection', version: 1, saved, from: 'phone', coll: out }, null, 1);
+    const file = new File([json], 'rift-collection.json', { type: 'application/json' });
+    const done = () => { my.saved = saved; my.coll.changes = 0; my.coll.savedAt = Date.parse(saved); myUndo = []; myPersist(); mcStatus(); toast('Saved. On the computer: box sorter → Collection → Open file'); };
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'rift-collection.json' }); done(); return; } }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+    const url = URL.createObjectURL(file), a = document.createElement('a'); a.href = url; a.download = 'rift-collection.json'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000); done();
+  }
+  mc.save.onclick = mc.cvSave.onclick = mcSaveFile;
+  mc.undo.onclick = mc.dUndo.onclick = myUndoLast;
+
+  /* browse */
+  function cvFillBoxes() {
+    if (my && cvBox && !myBox(cvBox)) cvBox = '';
+    const count = id => Object.values((my && my.coll.items[id]) || {}).reduce((a, n) => a + n, 0);
+    mc.boxes.innerHTML = `<button data-b="" aria-pressed="${!cvBox}">All<b>${my ? myTotal() : 0}</b></button>` +
+      (my ? my.coll.boxes.map(b => `<button data-b="${esc(b.id)}" aria-pressed="${cvBox === b.id}">${esc(b.name)}<b>${count(b.id)}</b></button>`).join('') : '');
+  }
+  function cvRows() {
+    const q = normName(mc.q.value), qRaw = mc.q.value.trim().toUpperCase(), num = /^\d{1,3}$/.test(qRaw) ? +qRaw : null;
+    const set = mc.set.value, foil = mc.foil.value;
+    const hit = c => {
+      if (set && c.s !== set) return false;
+      if (!q) return true;
+      if (num != null) { const m = c.i.match(/-[A-Z]*(\d+)/); return !!m && +m[1] === num; }
+      return normName(c.n).includes(q) || c.i.includes(qRaw) || c.c.toUpperCase().includes(qRaw);
+    };
+    const rows = [];
+    for (const [id, w0] of myIdx) {
+      const card = IX.byId.get(id); if (card && !hit(card)) continue;
+      if (!card && (set || (q && !id.includes(qRaw)))) continue;
+      const w = w0.filter(x => (!cvBox || x.box.id === cvBox) && (!foil || (foil === 'f') === x.foil));
+      const n = w.reduce((a, x) => a + x.n, 0); if (!n) continue;
+      rows.push({ id, card, w, n });
+    }
+    const pr = r => priceOf(r.id) || 0, play = r => r.card && USAGE && USAGE.cur && byName ? rateIn(r.card, USAGE.cur) : 0;
+    const nm = r => r.card ? r.card.n : r.id;
+    const numKey = r => (r.card ? SET_ORDER.indexOf(r.card.s) : 99) * 10000 + (parseInt((r.id.match(/-[A-Z]*(\d+)/) || [])[1], 10) || 0);
+    const by = { name: (a, b) => nm(a).localeCompare(nm(b)) || a.id.localeCompare(b.id), num: (a, b) => numKey(a) - numKey(b) || a.id.localeCompare(b.id),
+      price: (a, b) => pr(b) - pr(a), value: (a, b) => pr(b) * b.n - pr(a) * a.n, n: (a, b) => b.n - a.n || nm(a).localeCompare(nm(b)), play: (a, b) => play(b) - play(a) || nm(a).localeCompare(nm(b)) }[mc.sort.value];
+    rows.sort(by);
+    // Searching also lists printings you don't own (to look one up, or to add it).
+    let extra = [];
+    if (q && q.length >= 2 && !cvBox && foil !== 'f') extra = DATA.cards.filter(c => !myIdx.has(c.i) && hit(c)).slice(0, 30);
+    else if (num != null && !cvBox) extra = DATA.cards.filter(c => !myIdx.has(c.i) && hit(c)).slice(0, 30);
+    return { rows, extra };
+  }
+  const cvThumb = card => card && DATA.img && card.m ? `<img loading="lazy" alt="" src="${esc(DATA.img + card.m)}?w=240" onerror="this.onerror=null;this.src='${esc(DATA.img + card.m)}'">` : '<img alt="">';
+  function cvRender(keep) {
+    if (!keep) cvShown = 150;
+    mcStatus();
+    if (!my) { mc.list.innerHTML = '<li class="sep">Open rift-collection.json first: tap Done, then Open file under My collection.</li>'; mc.count.textContent = ''; mc.more.hidden = true; return; }
+    const { rows, extra } = cvRows();
+    const copies = rows.reduce((a, r) => a + r.n, 0);
+    let val = 0; for (const r of rows) { const p = priceOf(r.id); if (p != null) val += p * r.n; }
+    mc.count.textContent = `${rows.length} printing${rows.length === 1 ? '' : 's'} · ${copies} cop${copies === 1 ? 'y' : 'ies'} · ${money(val) || '$0'}`;
+    const li = r => {
+      const c = r.card, p = priceOf(r.id), cl = classify(c);
+      return `<li data-id="${esc(r.id)}">${cvThumb(c)}<div class="t"><b>${esc(c ? c.n : r.id)}</b><small>${esc(c ? c.c + ' · ' + c.r : 'not in card list')}${cl ? ' · ' + esc(cl.label) : ''}</small><small class="w">${esc(whereText(r.w))}</small></div><div class="r"><b>${r.n}</b><small>${p != null ? money(p) : ''}</small></div></li>`;
+    };
+    let html = rows.slice(0, cvShown).map(li).join('');
+    if (!rows.length) html = `<li class="sep">No cards you own match.</li>`;
+    if (extra.length && cvShown >= rows.length) html += `<li class="sep">Not in your collection</li>` + extra.map(c => { const p = priceOf(c.i); return `<li class="unowned" data-id="${esc(c.i)}">${cvThumb(c)}<div class="t"><b>${esc(c.n)}</b><small>${esc(c.c + ' · ' + c.r)}</small></div><div class="r"><b>0</b><small>${p != null ? money(p) : ''}</small></div></li>`; }).join('');
+    mc.list.innerHTML = html;
+    mc.more.hidden = rows.length <= cvShown;
+    mc.more.textContent = `Show more (${rows.length - cvShown} left)`;
+  }
+  mc.more.onclick = () => { cvShown += 300; cvRender(true); };
+  mc.list.addEventListener('click', e => { const li = e.target.closest('li[data-id]'); if (li) cvDetail(li.dataset.id); });
+  let cvQT = null;
+  mc.q.addEventListener('input', () => { clearTimeout(cvQT); cvQT = setTimeout(() => { cvRender(); mc.cv.scrollTop = 0; }, 150); });
+  mc.set.onchange = mc.foil.onchange = mc.sort.onchange = () => { store.set('cvSort', mc.sort.value); cvRender(); mc.cv.scrollTop = 0; };
+  mc.boxes.addEventListener('click', e => { const b = e.target.closest('button[data-b]'); if (!b) return; cvBox = b.dataset.b; cvFillBoxes(); cvRender(); mc.cv.scrollTop = 0; });
+
+  /* one card */
+  function cvDetail(id, keep) {
+    cvCur = id;
+    const card = IX.byId.get(id), w = myIdx.get(id) || [], n = w.reduce((a, x) => a + x.n, 0);
+    mc.dTitle.textContent = card ? card.n : id;
+    if (card && DATA.img && card.m) { const full = DATA.img + card.m; mc.dImg.onerror = () => { mc.dImg.onerror = null; mc.dImg.src = full; }; if (mc.dImg.dataset.src !== full) { mc.dImg.dataset.src = full; mc.dImg.src = full + '?w=480'; } mc.dImg.hidden = false; }
+    else mc.dImg.hidden = true;
+    const p = priceOf(id), cl = classify(card), pl = card ? pileOf(card) : null;
+    const nN = w.filter(x => !x.foil).reduce((a, x) => a + x.n, 0), nF = n - nN;
+    mc.dInfo.innerHTML = `<div class="nm">${esc(card ? card.n : id)}</div><div class="cd">${esc(card ? `${card.c} · ${card.r} · ${SET_NAMES[card.s] || card.s}${card.f === 'f' ? ' · foil only' : card.f === 'n' ? ' · no foil' : ''}` : 'not in card list')}</div>` +
+      (cl ? `<div class="ln t-${cl.k}">${esc(cl.label)}</div>` : '') +
+      `<div class="ln">${p != null ? money(p) + ' each' : 'No price'}${p != null && n ? ` · ${money(p * n)} for yours` : ''}</div>` +
+      (pl ? `<div class="ln">Sorts to: <b>${esc(PILES[pl.p])}</b></div>` : '') +
+      `<div class="tot">You own <b>${n}</b>${n ? ` (${nN} normal, ${nF} foil)` : ''}</div>`;
+    const boxes = my ? my.coll.boxes : [];
+    const opt = (cur) => `<option value="">Move 1…</option>` + boxes.filter(b => b.id !== cur).map(b => `<option value="${esc(b.id)}">${esc(boxLabel(b))}</option>`).join('');
+    mc.where.innerHTML = w.length ? w.slice().sort((a, b) => boxes.indexOf(a.box) - boxes.indexOf(b.box) || a.foil - b.foil).map(x =>
+      `<li data-box="${esc(x.box.id)}" data-key="${esc(keyOf(id, x.foil))}"><span class="bx">${esc(x.box.name)}${x.box.kind === 'deck' ? '<small>deck</small>' : ''}${x.foil ? ` <small>${STAR}foil</small>` : ''}</span><span class="n">×${x.n}</span><button data-a="-" aria-label="Remove 1">−</button><button data-a="+" aria-label="Add 1">+</button><select data-a="mv" aria-label="Move 1 copy to">${opt(x.box.id)}</select></li>`).join('')
+      : `<li class="none">${my ? 'None in your collection.' : 'Open rift-collection.json to see this.'}</li>`;
+    // add a copy: box + normal/foil (only what this card comes in)
+    const prevBox = mc.addBox.value;
+    mc.addBox.innerHTML = boxes.map(b => `<option value="${esc(b.id)}">${esc(boxLabel(b))}</option>`).join('');
+    const suggest = w.length ? w[0].box.id : (pl && boxes.find(b => b.kind === pl.p) || boxes.find(b => b.kind !== 'deck') || {}).id;
+    mc.addBox.value = keep && prevBox && boxes.some(b => b.id === prevBox) ? prevBox : suggest || '';
+    const kinds = !card || card.f === 'b' ? ['n', 'f'] : [card.f];
+    const prevF = mc.addFoil.value;
+    mc.addFoil.innerHTML = kinds.map(k => `<option value="${k}">${k === 'f' ? 'Foil' : 'Normal'}</option>`).join('');
+    if (keep && kinds.includes(prevF)) mc.addFoil.value = prevF;
+    mc.addBtn.disabled = !my || !boxes.length;
+    // deck lists that want this card (by name, any printing)
+    const nn = card ? normName(card.n) : '';
+    const dl = [];
+    for (const b of boxes) if (b.kind === 'deck' && b.list && nn) {
+      const main = b.list[nn], side = b.list[nn + '#side'];
+      if (!main && !side) continue;
+      const inDeck = Object.entries(my.coll.items[b.id] || {}).reduce((a, [k, c]) => { const cid = k.slice(0, k.lastIndexOf('|')), cc = IX.byId.get(cid); return a + (cc && normName(cc.n) === nn ? c : 0); }, 0);
+      const want = (main ? main.n : 0) + (side ? side.n : 0);
+      dl.push(`<div><b>${esc(b.name)}</b>: list ${main ? main.n : 0}${side ? ` + ${side.n} sideboard` : ''} · in the deck ${inDeck}${inDeck < want ? ` · <small>missing ${want - inDeck}</small>` : ''}</div>`);
+    }
+    mc.decksWrap.hidden = !dl.length; mc.decks.innerHTML = dl.join('');
+    // other printings of the same name
+    const others = card ? (byName.get(nn) || []).filter(c => c.i !== id) : [];
+    mc.otherWrap.hidden = !others.length;
+    mc.other.innerHTML = others.map(c => { const k = myCount(c.i), pp = priceOf(c.i); return `<li data-id="${esc(c.i)}">${cvThumb(c)}<b>${esc(c.c)} <small>${esc(c.r)}</small></b><small>${pp != null ? money(pp) : ''}</small><b style="flex:none">${k ? 'own ' + k : '—'}</b></li>`; }).join('');
+    mc.det.hidden = false; document.body.classList.add('cvOn');
+    if (!keep) mc.det.scrollTop = 0;
+    mcStatus();
+  }
+  mc.other.addEventListener('click', e => { const li = e.target.closest('li[data-id]'); if (li) cvDetail(li.dataset.id); });
+  mc.where.addEventListener('click', e => {
+    const b = e.target.closest('button[data-a]'); if (!b || !my) return;
+    const li = b.closest('li'), box = li.dataset.box, key = li.dataset.key;
+    myApply([{ box, key, d: b.dataset.a === '+' ? 1 : -1 }]);
+  });
+  mc.where.addEventListener('change', e => {
+    const s = e.target.closest('select[data-a="mv"]'); if (!s || !s.value || !my) return;
+    const li = s.closest('li'), from = li.dataset.box, key = li.dataset.key, to = s.value;
+    myApply([{ box: from, key, d: -1 }, { box: to, key, d: 1 }]);
+    toast(`Moved 1 to ${myBox(to).name}`);
+  });
+  mc.addBtn.onclick = () => { if (!my || !cvCur || !mc.addBox.value) return; myApply([{ box: mc.addBox.value, key: keyOf(cvCur, mc.addFoil.value === 'f'), d: 1 }]); toast(`Added 1 to ${myBox(mc.addBox.value).name}`); };
+  mc.back.onclick = () => { mc.det.hidden = true; cvCur = null; if (mc.cv.hidden) document.body.classList.remove('cvOn'); else cvRender(true); };
+  function cvOpen() {
+    if (!IX) return;
+    mc.cv.hidden = false; document.body.classList.add('cvOn');
+    cvFillBoxes(); cvRender(); mc.cv.scrollTop = 0;
+  }
+  function cvClose() { mc.cv.hidden = true; mc.det.hidden = true; cvCur = null; document.body.classList.remove('cvOn'); }
+  mc.browse.onclick = mc.hdr.onclick = cvOpen;
+  mc.done.onclick = cvClose;
+  // From the read panel or keypad: tap the "In collection" line to open that card.
+  $('#readOwn').onclick = () => { if (my && lastCard) cvDetail(lastCard.i); };
+  $('#kpOwn').onclick = () => { if (my && lastCard) cvDetail(lastCard.i); };
+  document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!mc.det.hidden) mc.back.onclick(); else if (!mc.cv.hidden) cvClose(); });
+  function mcInit() {
+    mc.set.innerHTML = '<option value="">All sets</option>' + SET_ORDER.slice().reverse().map(c => `<option value="${c}">${esc(SET_NAMES[c] || c)}</option>`).join('');
+    mc.sort.value = store.get('cvSort', 'name');
+    myReindex(); mcStatus();
+  }
+
   /* ---- read display ---- */
   function showRead(card, state, added, code, chips) {
     ui.readCode.textContent = card ? `${card.c} · ${card.r}` : (code || '');
@@ -978,6 +1237,7 @@ if (typeof document !== 'undefined') {
     if (!rec) return;
     const chips = chipsFor(card, rec);
     showRead(card, state, true, card ? '' : rec.id, chips);
+    showOwn($('#readOwn'), card);
     const pl = pileOf(card); showPile(pl);
     if (rec.foil) ui.readName.insertAdjacentHTML('beforeend', `<span class="nameStar" aria-label="foil">${STAR}</span>`);
     lastRec = rec; lastCard = card; lastState = state; qFollow(card);
@@ -1543,6 +1803,7 @@ if (typeof document !== 'undefined') {
       IX = RS.makeIndex(DATA);
       qFillSets(); placeQuick(); kpFillSets(); kp.open.disabled = false;
       byName = new Map(); for (const c of DATA.cards) { const k = normName(c.n); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(c); }
+      mcInit();
       usageNote(); fetchUsage();
       ui.cardList.innerHTML = DATA.cards.map(c => `<option value="${esc(c.c + ' · ' + c.n)}"></option>`).join('');
       ui.dataNote.textContent = `Card list: ${DATA.cards.length} printings from ${DATA.sets.map(s => s.name).join(', ')} (${DATA.source}, ${DATA.fetched}). Promo cards are not in it; add those by hand.`;

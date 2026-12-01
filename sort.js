@@ -806,7 +806,8 @@
       const d = JSON.parse(await f.text());
       if (!d || d.app !== 'rift-box-collection' || !d.coll || !Array.isArray(d.coll.boxes)) throw new Error("isn't a collection file from this page");
       const total = d.coll.boxes.reduce((a, b) => a + Object.values(d.coll.items[b.id] || {}).reduce((x, n) => x + n, 0), 0);
-      if (!window.confirm(`Replace the collection in this browser with ${f.name} (${d.coll.boxes.length} boxes, ${total} cards, saved ${new Date(d.saved).toLocaleString()})?`)) return;
+      const lost = coll.changes ? `\n\nThis browser has ${coll.changes} change${coll.changes === 1 ? '' : 's'} not saved to a file; they'll be replaced.` : '';
+      if (!window.confirm(`Replace the collection in this browser with ${f.name} (${d.coll.boxes.length} boxes, ${total} cards, saved ${new Date(d.saved).toLocaleString()}${d.from === 'phone' ? ' on the phone' : ''})?${lost}`)) return;
       coll = d.coll; coll.changes = 0; coll.savedAt = Date.parse(d.saved) || Date.now(); openBox = null;
       store.set('coll', coll); render(); renderColl(); toast(`Opened ${f.name}`);
     } catch (err) { toast(f.name + ' ' + err.message, 6000); }
@@ -1688,7 +1689,7 @@
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.35';
+  const SORT_VERSION = '1.36';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;

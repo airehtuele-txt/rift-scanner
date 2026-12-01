@@ -80,6 +80,67 @@ html,body{overflow-x:hidden}
 .quickWrap{margin:8px 10px 0}
 .quickWrap{display:flex;gap:6px}.quickWrap .qOpen{flex:1;width:auto}
 .qOpen.kpOpen{flex:none;padding:0 14px;color:var(--acc)}
+/* My collection (rift-collection.json from the box sorter) */
+.hdrBtn{flex:none;height:32px;padding:0 10px;border-radius:10px;font-size:13px;display:inline-flex;align-items:center;gap:5px;color:var(--acc)}
+.hdrBtn .ic{width:16px;height:16px}
+.read .own,.kp .own{display:none}
+body.hasColl .read{height:204px}
+body.hasColl .read .own,body.hasColl .kp .own{display:block;font-size:13px;line-height:1.35;height:1.35em;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#9fd3ff}
+.own.none{color:var(--mute)!important}
+.mcPanel{padding:12px}.mcPanel .note{margin:0 0 10px}
+.mcBtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mcBtns .w2{grid-column:1/-1}
+body.cvOn{overflow:hidden}
+.cv{position:fixed;inset:0;z-index:46;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 10px calc(16px + env(safe-area-inset-bottom))}
+.cv[hidden],.cvDet[hidden]{display:none}
+.cvHead{position:sticky;top:0;z-index:2;background:var(--bg);padding:calc(8px + env(safe-area-inset-top)) 0 8px;display:flex;flex-direction:column;gap:7px;max-width:640px;margin:0 auto}
+.cvTop{display:flex;align-items:center;gap:6px;min-height:34px}
+.cvTop>b{font-size:17px}.cvTop .cvSp{flex:1}
+.cvSum{color:var(--mute);font-size:13px;margin-top:-3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cvTop button{min-height:32px;padding:0 11px;font-size:14px;border-radius:10px;flex:none}
+.cvTop button.save:not(:disabled){background:var(--acc);color:#1a1404;border-color:var(--acc)}
+.cvHead input[type=search]{width:100%;font-size:16px}
+.cvBoxes{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.cvBoxes button{flex:none;min-height:32px;padding:0 11px;font-size:13px;border-radius:999px;white-space:nowrap}
+.cvBoxes button b{font-weight:650;color:var(--mute);margin-left:5px;font-variant-numeric:tabular-nums}
+.cvBoxes button[aria-pressed=true]{background:var(--acc);color:#1a1404;border-color:var(--acc)}.cvBoxes button[aria-pressed=true] b{color:#1a1404}
+.cvOpts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.cvOpts select{min-width:0;font-size:14px;min-height:34px}
+.cvCount{font-size:12px;color:var(--mute)}
+.cvList,.cvWhere,.cvOther{list-style:none;margin:0 auto;padding:0;max-width:640px}
+.cvList li{display:flex;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.cvList li img{width:42px;aspect-ratio:63/88;object-fit:cover;border-radius:4px;background:#000;flex:none}
+.cvList .t{flex:1;min-width:0}
+.cvList .t b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cvList .t small{display:block;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cvList .t .w{color:#9fd3ff}
+.cvList .r{text-align:right;flex:none;font-variant-numeric:tabular-nums}
+.cvList .r b{display:block;font-size:17px}.cvList .r small{font-size:12px;color:var(--mute)}
+.cvList li.unowned{opacity:.62}.cvList li.unowned .r b{color:var(--mute)}
+.cvList .sep{cursor:default;color:var(--mute);font-size:12px;font-weight:650;padding:12px 4px 4px;border-bottom:0}
+.cvMore{display:block;margin:10px auto;min-height:40px;padding:0 18px}
+.cvDet{position:fixed;inset:0;z-index:47;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 12px calc(20px + env(safe-area-inset-bottom))}
+.cvDet .cvHead{padding-bottom:4px}
+.cvDet .cvTop>b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cvDBody{max-width:640px;margin:0 auto}
+.cvHero{display:flex;gap:12px;align-items:flex-start}
+.cvHero img{width:42%;max-width:220px;aspect-ratio:63/88;object-fit:cover;border-radius:10px;background:#000;flex:none}
+.cvHero .i{flex:1;min-width:0}
+.cvHero .i .nm{font-size:20px;font-weight:750;color:var(--acc);line-height:1.2}
+.cvHero .i .cd{font-size:13px;color:var(--mute);margin:3px 0 8px}
+.cvHero .i .ln{font-size:14px;margin:4px 0}
+.cvHero .i .tot{font-size:15px;margin-top:10px}
+.cvDBody h3{font-size:14px;margin:16px 2px 6px;color:var(--mute);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.cvWhere li{display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid var(--line)}
+.cvWhere .bx{flex:1;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cvWhere .bx small{color:var(--mute);margin-left:5px;font-size:12px}
+.cvWhere .n{font-size:17px;font-weight:750;width:44px;text-align:right;font-variant-numeric:tabular-nums}
+.cvWhere button{width:40px;min-height:38px;padding:0;font-size:20px;flex:none;border-radius:10px}
+.cvWhere select{width:88px;min-height:38px;font-size:13px;flex:none}
+.cvWhere .ic{width:13px;height:13px;color:var(--acc);vertical-align:-1px}
+.cvWhere .none{color:var(--mute);font-size:14px;border:0}
+.cvAdd{display:grid;grid-template-columns:1fr auto auto;gap:6px;margin-top:8px}.cvAdd select{min-width:0;min-height:38px}.cvAdd button{min-height:38px;padding:0 12px}
+.cvDecks{font-size:14px;line-height:1.5}.cvDecks div{padding:3px 0}.cvDecks small{color:var(--mute)}
+.cvOther li{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px}
+.cvOther li b{flex:1;min-width:0}.cvOther li small{color:var(--mute)}
 /* Keypad entry: full screen, no camera */
 body.kpOn{overflow:hidden}
 .kp{position:fixed;inset:0;z-index:45;background:var(--bg);display:flex;flex-direction:column;gap:7px;padding:calc(8px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
@@ -118,7 +179,7 @@ body.kpOn{overflow:hidden}
 .kpInfo>*{flex:none}
 @media (max-height:740px){.kp{gap:5px}.kpKeys{gap:5px}.kpKeys button{min-height:42px;font-size:21px}.kpKeys button.wide{font-size:14px}.kpCard{min-height:0;padding:8px}
   .kpName{font-size:18px;-webkit-line-clamp:1}.kpPile{flex-direction:row;align-items:baseline;gap:8px;padding:4px 10px;margin-top:5px}.kpPile b{font-size:18px}
-  .kpActs{margin-top:5px}.kpActs button{min-height:30px}.kpState{display:none}.kp .padShow{height:30px}.kp .padNum{font-size:26px}.kpTop{min-height:32px}.kpTop button{min-height:30px}}
+  .kpActs{margin-top:5px}.kpActs button{min-height:30px}body.hasColl .kpRecent{display:none}body.hasColl .kp .own{margin-top:3px}.kpState{display:none}.kp .padShow{height:30px}.kp .padNum{font-size:26px}.kpTop{min-height:32px}.kpTop button{min-height:30px}}
 .quickWrap.inStage{position:absolute;left:8px;right:8px;bottom:4px;margin:0;z-index:3}
 .stage.drawing .quickWrap{display:none}
 .qOpen{width:100%;min-height:38px;height:38px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;color:var(--mute);background:rgba(15,17,20,.88)}
@@ -344,6 +405,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <h1><i></i>Rift Scanner<small class="ver" id="appVer"></small></h1>
   <button class="updBtn" id="updateBtn" hidden>Update</button>
   <span class="pill" id="status">Loading…</span>
+  <button class="hdrBtn" id="collBtn" title="My collection: every card you own, where it is"><svg class="ic"><use href="#i-binder"/></svg>Collection</button>
 </header>
 <main>
 <div>
@@ -378,6 +440,33 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     </div>
     <button class="padClose" id="padClose">Close</button>
   </div>
+  <div class="cv" id="cv" hidden role="dialog" aria-label="My collection">
+    <div class="cvHead">
+      <div class="cvTop"><b>Collection</b><span class="cvSp"></span><button id="cvUndo" disabled>Undo</button><button class="save" id="cvSave" disabled>Save</button><button id="cvDone">Done</button></div>
+      <div class="cvSum" id="cvSum"></div>
+      <input type="search" id="cvQ" placeholder="Name, code or number (Kai'Sa, OGN-247, 247)" autocomplete="off" enterkeyhint="search">
+      <div class="cvBoxes" id="cvBoxes"></div>
+      <div class="cvOpts">
+        <select id="cvSet" aria-label="Set"><option value="">All sets</option></select>
+        <select id="cvFoil" aria-label="Foil"><option value="">Any finish</option><option value="f">Foil only</option><option value="n">Normal only</option></select>
+        <select id="cvSort" aria-label="Sort"><option value="name">Name</option><option value="num">Set, number</option><option value="price">Price</option><option value="value">Total value</option><option value="n">Copies</option><option value="play">Play rate</option></select>
+      </div>
+      <div class="cvCount" id="cvCount"></div>
+    </div>
+    <ul class="cvList" id="cvList"></ul>
+    <button class="cvMore" id="cvMore" hidden>Show more</button>
+  </div>
+  <div class="cvDet" id="cvDet" hidden role="dialog" aria-label="Card">
+    <div class="cvHead"><div class="cvTop"><button id="cvBack">‹ Back</button><b id="cvDTitle"></b><button id="cvDUndo" disabled>Undo</button></div></div>
+    <div class="cvDBody">
+      <div class="cvHero"><img id="cvDImg" alt=""><div class="i" id="cvDInfo"></div></div>
+      <h3>Where it is</h3>
+      <ul class="cvWhere" id="cvWhere"></ul>
+      <div class="cvAdd"><select id="cvAddBox" aria-label="Box to add to"></select><select id="cvAddFoil" aria-label="Normal or foil"></select><button id="cvAddBtn">+ Add 1</button></div>
+      <div id="cvDecksWrap"><h3>Deck lists</h3><div class="cvDecks" id="cvDecks"></div></div>
+      <div id="cvOtherWrap"><h3>Other printings</h3><ul class="cvOther" id="cvOther"></ul></div>
+    </div>
+  </div>
   <div class="kp" id="kp" hidden role="dialog" aria-label="Keypad entry">
     <div class="kpTop"><b>Keypad</b><span class="kpCount" id="kpCount"></span><button class="toggle" id="kpBatch" aria-pressed="false" title="Count every common and uncommon as foil until you turn it off">Foil batch</button><button id="kpDone">Done</button></div>
     <div class="padSets" id="kpSets"></div>
@@ -387,6 +476,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
         <div class="kpCode" id="kpCode"></div>
         <div class="kpName" id="kpName"></div>
         <div class="rstats kpStats" id="kpStats"><span></span><span></span><span></span></div>
+        <div class="own" id="kpOwn"></div>
         <div class="pile kpPile" id="kpPile" hidden><b id="kpPileName"></b><span id="kpPileSub"></span></div>
         <div class="kpActs"><button class="toggle" id="kpFoil" aria-pressed="false" disabled><svg class="ic"><use href="#i-foil"/></svg><span>Make foil</span></button><button id="kpAgain" disabled><svg class="ic"><use href="#i-plus"/></svg>+1 again</button></div>
         <div class="kpState" id="kpState"></div>
@@ -410,6 +500,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       <div class="code" id="readCode">No card read yet</div>
       <div class="name" id="readName"></div>
       <div class="rstats" id="readChips"><span></span><span></span><span></span></div>
+      <div class="own" id="readOwn"></div>
       <div class="acts"><button class="toggle mini" id="foilLastBtn" aria-pressed="false"><svg class="ic"><use href="#i-foil"/></svg><span>Make foil</span></button><span class="binderPill" id="lastBinderWrap"><svg class="ic"><use href="#i-binder"/></svg><select id="lastBinder" aria-label="Move this copy to binder"></select></span></div>
       <div class="state" id="readState"></div>
     </div>
@@ -469,6 +560,17 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   </section>
 </div>
 <div>
+  <section>
+    <h2>My collection <small class="logCount" id="mcSum"></small></h2>
+    <div class="panel mcPanel">
+      <p class="note" id="mcNote"></p>
+      <div class="mcBtns">
+        <label class="btn" id="mcOpenLbl"><svg class="ic"><use href="#i-download"/></svg>Open file<input type="file" id="mcOpenIn" accept=".json,application/json"></label>
+        <button class="primary" id="mcBrowse"><svg class="ic"><use href="#i-list"/></svg>Browse</button>
+        <button class="w2" id="mcSave" hidden><svg class="ic"><use href="#i-share"/></svg>Save changes</button>
+      </div>
+    </div>
+  </section>
   <section>
     <h2>Add by hand</h2>
     <div class="row">
@@ -530,6 +632,6 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="app.js?v=1.35"></script>
+<script src="app.js?v=1.36"></script>
 </body>
 </html>

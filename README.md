@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.35 (shown next to the title in the app).
+Version 1.36 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -125,6 +125,25 @@ top, so you can read the number off the card, then a row of sets and the keys.
 - The app's own keypad is used instead of the phone keyboard, so there's no autofill bar and the page
   doesn't jump. The camera stops reading while the keypad is open.
 - A card you type in while it's still under the camera isn't counted again when the camera reads it.
+
+**My collection on the phone (the box sorter's file):** under **My collection**, tap **Open file** and pick
+`rift-collection.json` from your Riftbound folder in the Files app (iCloud Drive). The phone keeps a copy until you
+open a newer one.
+- **Collection** (top right, or **Browse**): every card you own. Search by name, code, or number; filter by box or
+  deck (the chips show copies in each), set, and finish; sort by name, set and number, price, total value, copies, or
+  play rate. Each row shows where the copies are (`Meta 1 ×2 ✦1` = 2 normal and 1 foil in Meta 1). A search also
+  lists matching cards you don't own, at the bottom.
+- Tap a card: picture, play rate, price, which pile it sorts to, how many you own, and one row per box and finish
+  with **−**, **+**, and **Move 1…** (to another box or deck). **+ Add 1** adds a copy to any box (normal or foil).
+  **Deck lists** shows each deck that lists the card and how many are in it; **Other printings** shows the
+  card's other versions and how many of each you own. **Undo** reverses the last change (a move is one change).
+- **While scanning or typing:** under the stats, a blue line says `In collection 3: Meta 1 ×2 · Junk 1 ✦1`, or
+  *Not in your collection* (with a count of other printings you own). Tap it to open the card.
+- **Saving changes:** **Save** (in the Collection view, or **Save N changes** under My collection) opens the share
+  sheet: **Save to Files**, go to the Riftbound folder, and replace `rift-collection.json`. On the computer, box
+  sorter → **Collection** → **Open file** loads it (it says the file came from the phone, and warns if the
+  computer has changes that weren't saved to the file). Change the collection in one place at a time: save on one,
+  open on the other.
 
 **Keypad mode (a whole stack, no camera):** tap **Keypad mode** next to **Type a number**. It works
 without the camera (it's ready as soon as the card list loads) and keeps the screen awake.
