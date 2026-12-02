@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.39 (shown next to the title in the app).
+Version 1.40 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -519,6 +519,14 @@ A deck is a place in your collection, like a box: its cards are physically out o
   deck, so building one deck never leaves another short. **Proxies (N)** lists the deck's proxies with prices, **Copy list**
   (deck format) and **Copy for TCGplayer**; **Proxy list** next to **+ New deck** does the same for every deck. Undo
   restores proxies with the cards. Buying: scan the real card (or put it in a box), then **Pull** in the deck.
+- **Backers** (in each deck, next to **Proxies**): the real bulk card behind each proxy in its sleeve. A deck with more
+  proxies than backers shows **Pull N from Junk**: the cards to take out of your Junk boxes, with picture, code, color
+  (domain) and box (normal commons and uncommons worth $0.10 or less, no battlefields, runes or tokens, never a card on
+  any deck list; banned ones first, cards no other deck uses first, whole stacks first). **I pulled them** moves them into
+  the deck. They're marked as backers, so they don't count as deck cards (not on the list, not extra, not in the deck's
+  CSV, never pulled into another deck), but **Where is…** shows them in the deck. There's no one-to-one match: when a real
+  card replaces a proxy, take out the proxy and the backer behind it, then tap **→ Junk 1** on that backer. **Take apart**
+  leaves the backers (the proxies stay); **Dissolve** sends them home with everything else; the deck's **Undo** reverses a pull.
 - **Remove list** (a deck with no cards in it, only a list): goes away at once, no questions;
   **Undo** on the Collection tab brings it back.
 - **Dissolve…**: the deck goes away, two ways:

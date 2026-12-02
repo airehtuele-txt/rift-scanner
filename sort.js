@@ -818,7 +818,7 @@
     saveColl(true); renderColl(); toast(`Moved ${n} to ${boxById(to).name}`);
   });
   $('#boxView').addEventListener('keydown', e => { if (e.target.id === 'boxName' && e.key === 'Enter') $('#boxRename').click(); });
-  for (const id of ['#cResults', '#boxView']) {
+  for (const id of ['#cResults', '#boxView', '#deckView']) {
     $(id).addEventListener('mouseover', e => { const img = e.target.closest('img[data-big]'); if (!img) { ui.prev.hidden = true; return; } ui.prev.src = img.dataset.big; ui.prev.hidden = false; });
     $(id).addEventListener('mouseleave', () => { ui.prev.hidden = true; });
   }
@@ -939,7 +939,7 @@
   const deckBoxes = () => coll.boxes.filter(isDeck);
   const PULL_ORDER = { meta: 0, junk: 1, misc: 2, top: 3, deck: 9 };
   const DECK_MODES = { pull: 'Pull from my boxes', new: 'New cards', list: 'List only' };
-  let openDeck = store.get('openDeck', null), deckSide = false, dissolveAsk = false, showPick = false, showMiss = false, showProxyAll = false, showProxy = false;
+  let openDeck = store.get('openDeck', null), deckSide = false, dissolveAsk = false, showPick = false, showMiss = false, showProxyAll = false, showProxy = false, showBk = false;
   const cardOf = id => byId.get(String(id).toUpperCase());
   const nameOfId = id => { const c = cardOf(id); return c ? c.n : (coll.names && coll.names[id]) || id; };
   const baseKey = k => k.replace(/#side$/, '');
@@ -952,7 +952,8 @@
   // every copy in the collection, by card name: [{box, k, id, foil, n, price}]
   function nameIndex() {
     const m = new Map();
-    for (const b of coll.boxes) for (const [k, n] of Object.entries(coll.items[b.id] || {})) {
+    for (const b of coll.boxes) for (const [k, n0] of Object.entries(coll.items[b.id] || {})) {
+      const n = n0 - (isDeck(b) ? backerOf(b, k) : 0);
       if (n <= 0) continue;
       const { id, foil } = keyParts(k), key = normName(nameOfId(id));
       if (!m.has(key)) m.set(key, []);
@@ -969,7 +970,19 @@
     a[k] -= n; if (a[k] <= 0) delete a[k];
     b[k] = (b[k] || 0) + n;
   }
-  const inDeckOf = (deck, key) => Object.entries(coll.items[deck.id] || {}).filter(([k]) => normName(nameOfId(keyParts(k).id)) === key);
+  /* Proxy backers: the bulk card behind each proxy in its sleeve sits in the deck box too, marked in deck.backer =
+     {key: n}. Marked copies never count as deck cards (not on the list, not "extra", not in the deck CSV, never pulled
+     into another deck). No one-to-one match: a deck wants as many backers as proxies. */
+  const backerOf = (d, k) => (d && d.backer && d.backer[k]) || 0;
+  const backerN = d => Object.values((d && d.backer) || {}).reduce((a, n) => a + n, 0);
+  const realItems = d => Object.entries(coll.items[d.id] || {}).map(([k, c]) => [k, c - backerOf(d, k)]).filter(([, c]) => c > 0);
+  function fixBackers(d) { // a marked copy that left the deck (moved, dissolved) isn't a backer any more
+    if (!d.backer) return;
+    const it = coll.items[d.id] || {};
+    for (const k of Object.keys(d.backer)) { const n = Math.min(d.backer[k], it[k] || 0); if (n > 0) d.backer[k] = n; else delete d.backer[k]; }
+    if (!Object.keys(d.backer).length) delete d.backer;
+  }
+  const inDeckOf = (deck, key) => realItems(deck).filter(([k]) => normName(nameOfId(keyParts(k).id)) === key);
   const inDeckN = (deck, key) => inDeckOf(deck, key).reduce((a, [, c]) => a + c, 0);
   const listTotal = (deck, key) => ((deck.list[key] || {}).n || 0) + ((deck.list[key + '#side'] || {}).n || 0);
   /* Proxies: stand-ins for cards a deck doesn't have yet (printed or written cards in the sleeve). They aren't cards in the
@@ -995,7 +1008,14 @@
   }
   function fixAllProxies() {
     if (!coll) return;
-    for (const d of coll.boxes) if (isDeck(d)) fixProxies(d);
+    const old = coll.boxes.find(b => b.kind === 'backer'); // an early v1.40 test kept backers in their own box: move them into their decks
+    if (old) {
+      const it = coll.items[old.id] || {};
+      for (const d of coll.boxes) if (isDeck(d)) for (const [k, n] of Object.entries(d.backer || {})) { const m = Math.min(n, it[k] || 0); if (m) moveCopy(old.id, k, d.id, m); }
+      for (const [k, n] of Object.entries(it)) if (n > 0) moveCopy(old.id, k, homeBox(keyParts(k).id, keyParts(k).foil), n);
+      coll.boxes = coll.boxes.filter(b => b !== old); delete coll.items[old.id];
+    }
+    for (const d of coll.boxes) if (isDeck(d)) { fixProxies(d); fixBackers(d); }
     if (proxyNews.length) { const t = proxyNews.join(' · '); proxyNews = []; setTimeout(() => toast(t, 6000), 0); }
   }
   const nameOfKey = (deck, key) => ((deck.list[key] || deck.list[key + '#side'] || {}).name) || (byName.get(key) ? byName.get(key)[0].n : key);
@@ -1055,7 +1075,7 @@
   }
   function deckHist(deck, label, moves, adds, list, pxBefore) {
     deck.hist = deck.hist || [];
-    deck.hist.unshift({ t: Date.now(), label, moves, adds, list, px: pxBefore || Object.assign({}, deck.proxy || {}), pxo: Object.assign({}, deck.proxyOut || {}) });
+    deck.hist.unshift({ t: Date.now(), label, moves, adds, list, px: pxBefore || Object.assign({}, deck.proxy || {}), pxo: Object.assign({}, deck.proxyOut || {}), bk: Object.assign({}, deck.backer || {}) });
     deck.hist = deck.hist.slice(0, 30);
   }
   const cardLine = (k, n) => `${nameOfId(keyParts(k).id)}${keyParts(k).foil ? ' ✦' : ''}${n > 1 ? ' ×' + n : ''}`;
@@ -1111,6 +1131,7 @@
     for (const o of h.other || []) { const od = boxById(o.deck); if (!isDeck(od)) continue; if (o.was) od.list[o.key] = Object.assign({}, o.was); else delete od.list[o.key]; }
     if (h.px) deck.proxy = Object.assign({}, h.px);
     if (h.pxo) deck.proxyOut = Object.assign({}, h.pxo);
+    if (h.bk) { if (Object.keys(h.bk).length) deck.backer = Object.assign({}, h.bk); else delete deck.backer; }
     lastDeckMsg = 'Undone: ' + h.label; saveColl(true); renderColl(); toast(lastDeckMsg);
   }
   // what's still to pull for the whole list, without moving anything: [{key, n, from: [{box, k, n}]}] + missing
@@ -1141,7 +1162,7 @@
   }
   function takeApart(deck, quiet) {
     const moves = [];
-    for (const [k, n] of Object.entries(coll.items[deck.id])) { const { id, foil } = keyParts(k), to = homeBox(id, foil); moveCopy(deck.id, k, to, n); moves.push({ from: deck.id, to, k, n }); }
+    for (const [k, n] of realItems(deck)) { const { id, foil } = keyParts(k), to = homeBox(id, foil); moveCopy(deck.id, k, to, n); moves.push({ from: deck.id, to, k, n }); } // backers stay with the proxies
     if (!moves.length) { if (!quiet) toast('The deck is already empty'); return moves; }
     deckHist(deck, 'Take apart', moves, [], []); saveColl(true);
     const by = new Map(); for (const m of moves) { const b = boxById(m.to); by.set(b.name, (by.get(b.name) || 0) + m.n); }
@@ -1304,15 +1325,76 @@
       want += tot; have += Math.min(inD, tot); pull += fromBox + fromDeck; miss += missK; bare += Math.max(0, missK - px);
       prox += px; gap += Math.max(0, short - px); // gap: slots with neither a real card nor a proxy
     }
-    return { want, have, pull, miss, bare, prox, gap, out: proxyOutTotal(deck), cards: boxCopies(deck.id) };
+    const bk = backerN(deck);
+    return { want, have, pull, miss, bare, prox, gap, out: proxyOutTotal(deck), cards: boxCopies(deck.id) - bk, bk, bkNeed: Math.max(0, proxyTotal(deck) - bk), bkSpare: Math.max(0, bk - proxyTotal(deck)) };
   }
+  /* ---- Proxy backers (see backerOf above) ----
+     Pull backers takes them from the Junk boxes: normal commons and uncommons worth $0.10 or less, no battlefields,
+     runes or tokens, never a card on any deck list; banned ones first, then cards no other deck uses, whole stacks first.
+     When real cards replace proxies, the deck has spare backers: you take out the proxy and the backer behind it and
+     tap → Junk on that backer (any of them; there's no one-to-one match). */
+  const BACKER_MAX = 0.10;
+  const DOM_COL = { Fury: '#e5534b', Calm: '#3fb950', Mind: '#4c9aff', Body: '#f0883e', Chaos: '#a371f7', Order: '#e3b341', Colorless: '#8b949e' };
+  function backerPlan(d) {
+    let need = proxyTotal(d) - backerN(d); if (need <= 0) return { plan: [], short: 0 };
+    const listed = new Set(), owner = new Map();
+    for (const x of deckBoxes()) { for (const lk of Object.keys(x.list || {})) listed.add(baseKey(lk)); for (const k of Object.keys(x.backer || {})) if (!owner.has(k) || x.id === d.id) owner.set(k, x.id); }
+    const pool = [];
+    for (const b of coll.boxes) {
+      if (b.kind !== 'junk') continue;
+      for (const [k, n] of Object.entries(coll.items[b.id] || {})) {
+        const { id, foil } = keyParts(k), card = cardOf(id), p = priceOf(id);
+        if (n <= 0 || foil || !card || card.t || /-[RT]\d/i.test(id) || !/^(Common|Uncommon)$/.test(card.r) || p == null || p > BACKER_MAX || listed.has(normName(card.n))) continue;
+        pool.push({ box: b, k, id, n, card, banned: bannedSet.has(normName(card.n)), own: owner.get(k) === d.id ? 0 : owner.has(k) ? 2 : 1 });
+      }
+    }
+    pool.sort((x, y) => (x.own - y.own) || (y.banned - x.banned) || (y.n - x.n) || (setIdx(x.card) - setIdx(y.card)) || (num(x.card) - num(y.card)));
+    const plan = [];
+    for (const p of pool) { if (need <= 0) break; const n = Math.min(need, p.n); plan.push(Object.assign({}, p, { n })); need -= n; }
+    return { plan, short: need };
+  }
+  function pullBackers(d) {
+    const { plan } = backerPlan(d); if (!plan.length) return;
+    const before = Object.assign({}, d.backer || {}), moves = [];
+    d.backer = d.backer || {};
+    for (const p of plan) { moveCopy(p.box.id, p.k, d.id, p.n); d.backer[p.k] = (d.backer[p.k] || 0) + p.n; moves.push({ from: p.box.id, to: d.id, k: p.k, n: p.n }); }
+    const n = moves.reduce((a, m) => a + m.n, 0);
+    deckHist(d, `Pulled ${n} backers`, moves, [], []); d.hist[0].bk = before;
+    lastDeckMsg = `${n} backers are in ${d.name} now, one behind each proxy.`; saveColl(true); renderColl(); toast(lastDeckMsg); chime('junk');
+  }
+  function backerHome(d, k) { // one backer out of the deck, back to its box
+    if (!backerOf(d, k)) return;
+    const before = Object.assign({}, d.backer), { id } = keyParts(k), to = homeBox(id, false);
+    moveCopy(d.id, k, to, 1); d.backer[k]--; if (d.backer[k] <= 0) delete d.backer[k];
+    deckHist(d, `Backer back: ${nameOfId(id)}`, [{ from: d.id, to, k, n: 1 }], [], []); d.hist[0].bk = before;
+    lastDeckMsg = `${nameOfId(id)} → ${(boxById(to) || {}).name}`; saveColl(true); renderColl(); toast(lastDeckMsg);
+  }
+  const domTag = c => { const dm = (c && c.d) || 'Colorless'; return `<span class="dom" style="--d:${DOM_COL[dm] || DOM_COL.Colorless}">${esc(dm)}</span>`; };
+  const bkCard = (c, id, n, sub, btn) => `<div class="bk">${c && c.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(c))}" data-big="${esc(imgUrl(c))}">` : '<span class="noimg"></span>'}<div class="bkt"><b>${esc(c ? c.n : id)}</b> <span class="qn">×${n}</span><br><span class="pc">${esc(c ? c.c.split('/')[0] : id)}</span> · ${domTag(c)}${sub ? `<br><span class="mute">${sub}</span>` : ''}</div>${btn || ''}</div>`;
+  function backerPanel(d, s) {
+    const { plan, short } = backerPlan(d), pullN = plan.reduce((a, p) => a + p.n, 0), px = proxyTotal(d);
+    let h = `<div class="pick bkl"><div class="drow"><b>Backers</b><span class="mute">A bulk card behind each proxy in its sleeve: ${s.bk} backer${s.bk === 1 ? '' : 's'} for ${px} prox${px === 1 ? 'y' : 'ies'}. They count as part of this deck's box, not as deck cards.</span>${pullN ? '<button id="bkPrint">Print</button>' : ''}</div>`;
+    if (pullN) h += `<h4>Pull ${pullN} from Junk</h4><div class="bkg">${plan.map(p => bkCard(p.card, p.id, p.n, `${esc(p.box.name)}${p.banned ? ' · banned' : ''}`)).join('')}</div><div class="drow"><button id="bkPull" class="primary">I pulled them (${pullN})</button></div>`;
+    if (short > 0) h += `<p class="bkshort">Not enough bulk in your Junk boxes for ${short} more.</p>`;
+    if (s.bkSpare) h += `<p class="bkspare"><b>${s.bkSpare} spare backer${s.bkSpare === 1 ? '' : 's'}:</b> real cards replaced proxies. Tap <b>→ Junk</b> on the backer${s.bkSpare === 1 ? '' : 's'} you took out.</p>`;
+    if (s.bk) h += `<h4>In this deck</h4><div class="bkg sm">${Object.entries(d.backer).sort((a, b) => b[1] - a[1]).map(([k, n]) => { const id = keyParts(k).id, to = boxById(homeBox(id, false)); return bkCard(cardOf(id), id, n, '', `<button class="bkHome" data-bk="${esc(k)}" title="One copy back to ${esc(to ? to.name : 'its box')}">→ ${esc(to ? to.name : 'box')}</button>`); }).join('')}</div>`;
+    return h + '</div>';
+  }
+  function backerPrint(d) {
+    const { plan } = backerPlan(d);
+    const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups for this page to print'); return; }
+    w.document.write(`<!DOCTYPE html><title>Backers: ${esc(d.name)}</title><style>body{font:13px/1.45 Verdana,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0 0 12px}.mute{color:#666}ul{margin:0;padding:0;list-style:none;columns:2;column-gap:24px}li{padding:2px 0 2px 20px;position:relative;break-inside:avoid}li::before{content:"";position:absolute;left:0;top:5px;width:10px;height:10px;border:1.5px solid #333;border-radius:2px}.sw{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pc{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:#444}</style><h1>Backers for ${esc(d.name)}</h1><ul>`
+      + plan.map(p => `<li><span class="sw" style="background:${DOM_COL[p.card.d] || '#999'}"></span><span class="pc">${esc(p.card.c.split('/')[0])}</span> ${esc(p.card.n)}${p.n > 1 ? ` <b>×${p.n}</b>` : ''} <span class="mute">${esc(p.card.d || '')} · ${esc(p.box.name)}</span></li>`).join('') + '</ul>');
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 200);
+  }
+
   function renderDecks() {
     const el = $('#decks'); if (!el) return;
     const idx = nameIndex();
     const allPx = deckBoxes().reduce((a, d) => a + proxyTotal(d), 0);
     el.innerHTML = `<div class="dhead"><h3>Decks</h3><button id="newDeck">+ New deck</button>${allPx ? `<button id="proxyAll" aria-pressed="${showProxyAll}" title="Every proxy in every deck: what to buy">Proxy list (${allPx})</button>` : ''}</div>${showProxyAll && allPx ? proxyAllHtml() : ''}<div class="dlist">` +
       (deckBoxes().length ? deckBoxes().map(d => { const s = deckStats(d, idx);
-        return `<button class="box k-deck${openDeck === d.id ? ' sel' : ''}" data-deck="${d.id}"><b>${esc(d.name)}</b><span>${s.cards} card${s.cards === 1 ? '' : 's'}${s.want ? ` · list ${s.have}/${s.want}` : ''} · ${money(boxValue(d.id)) || '$0.00'}</span>${s.pull ? `<span class="dp">${s.pull} to pull</span>` : ''}${s.bare ? `<span class="dm">${s.bare} missing</span>` : ''}${s.prox ? `<span class="dx">${s.prox} prox${s.prox === 1 ? 'y' : 'ies'}</span>` : ''}${s.out ? `<span class="dm">${s.out} prox${s.out === 1 ? 'y' : 'ies'} to take out</span>` : ''}</button>`; }).join('')
+        return `<button class="box k-deck${openDeck === d.id ? ' sel' : ''}" data-deck="${d.id}"><b>${esc(d.name)}</b><span>${s.cards} card${s.cards === 1 ? '' : 's'}${s.want ? ` · list ${s.have}/${s.want}` : ''} · ${money(boxValue(d.id)) || '$0.00'}</span>${s.pull ? `<span class="dp">${s.pull} to pull</span>` : ''}${s.bare ? `<span class="dm">${s.bare} missing</span>` : ''}${s.prox ? `<span class="dx">${s.prox} prox${s.prox === 1 ? 'y' : 'ies'}</span>` : ''}${s.out ? `<span class="dm">${s.out} prox${s.out === 1 ? 'y' : 'ies'} to take out</span>` : ''}${s.bkNeed ? `<span class="dp">${s.bkNeed} backer${s.bkNeed === 1 ? '' : 's'} to pull</span>` : ''}${s.bkSpare ? `<span class="dm">${s.bkSpare} backer${s.bkSpare === 1 ? '' : 's'} to put back</span>` : ''}</button>`; }).join('')
         : '<p class="none">No decks yet. A deck holds real cards: adding one pulls it out of its box, so <b>Where is…</b> shows the deck.</p>') + '</div>';
     renderDeckView(idx);
   }
@@ -1450,7 +1532,7 @@
       rows[side ? 'side' : groupOf(card)].push({ lk, key, side, L, card, inD, inN, extraN, avail, other });
     }
     const listed = new Set(Object.keys(d.list).map(baseKey)), ex = new Map();
-    for (const [k, c] of Object.entries(coll.items[d.id])) { const key = normName(nameOfId(keyParts(k).id)); if (listed.has(key)) continue; if (!ex.has(key)) ex.set(key, []); ex.get(key).push([k, c]); }
+    for (const [k, c] of realItems(d)) { const key = normName(nameOfId(keyParts(k).id)); if (listed.has(key)) continue; if (!ex.has(key)) ex.set(key, []); ex.get(key).push([k, c]); }
     for (const [key, inD] of ex) { const id = keyParts(inD[0][0]).id; rows.extra.push({ lk: key, key, L: { name: nameOfId(id), n: 0 }, card: cardOf(id), inD, inN: inD.reduce((a, [, c]) => a + c, 0), extraN: 0, avail: [], other: [], extra: true }); }
     const where = l => { const by = new Map(); for (const x of l) by.set(x.box.name, (by.get(x.box.name) || 0) + x.n); return [...by].map(([b, n]) => `${b} ×${n}`).join(', '); };
     // a short for a name is shared by the main and side rows: fill the main row first
@@ -1479,7 +1561,7 @@
     };
     const sum = g => rows[g].reduce((a, r) => a + (r.extra ? r.inN : r.L.n), 0);
     const tables = Object.keys(DGROUPS).filter(g => rows[g].length).map(g => `<h4 class="dg">${DGROUPS[g]} <span class="mute">${sum(g)}</span></h4><table class="dtab">${rows[g].map(row).join('')}</table>`).join('');
-    v.innerHTML = `<div class="bv k-deck dv"><header><h2>${esc(d.name)} <span class="mute">· ${s.cards} card${s.cards === 1 ? '' : 's'} in it${s.want ? ` · list ${s.have}/${s.want}` : ''}${s.pull ? ` · <span class="dp">${s.pull} to pull</span>` : ''}${s.bare ? ` · <span class="dm">${s.bare} missing</span>` : ''}${s.prox ? ` · <span class="dx">${s.prox} prox${s.prox === 1 ? 'y' : 'ies'}</span>` : ''} · ${money(boxValue(d.id)) || '$0.00'}</span></h2>
+    v.innerHTML = `<div class="bv k-deck dv"><header><h2>${esc(d.name)} <span class="mute">· ${s.cards} card${s.cards === 1 ? '' : 's'} in it${s.want ? ` · list ${s.have}/${s.want}` : ''}${s.pull ? ` · <span class="dp">${s.pull} to pull</span>` : ''}${s.bare ? ` · <span class="dm">${s.bare} missing</span>` : ''}${s.prox ? ` · <span class="dx">${s.prox} prox${s.prox === 1 ? 'y' : 'ies'}</span>` : ''}${s.bk ? ` · ${s.bk} backer${s.bk === 1 ? '' : 's'}` : ''} · ${money(boxValue(d.id)) || '$0.00'}</span></h2>
         <input type="text" id="deckName" value="${esc(d.name)}" aria-label="Deck name"><button id="deckRename">Rename</button><button id="deckClose">Close</button></header>
       <div class="dadd">
         <div class="drow"><div class="seg" role="group" aria-label="Adding a card">${Object.entries(DECK_MODES).map(([k, l]) => `<button data-mode="${k}" aria-pressed="${k === mode}">${l}</button>`).join('')}</div>
@@ -1492,11 +1574,12 @@
           <div class="drow"><button class="primary" id="dkPasteBtn">Add these cards</button><label class="btn">Load CSV<input type="file" id="dkCsv" accept=".csv,text/csv"></label><span class="mute">The mode above decides whether they're pulled, new, or list only.</span></div>
         </details>
         <div class="drow dbtns"><button id="deckPick" ${s.pull || s.miss ? '' : 'disabled'} aria-pressed="${showPick}">Pick list by box</button><button id="deckPull" ${s.pull ? '' : 'disabled'}>Pull all${s.pull ? ` (${s.pull})` : ''}</button><button id="deckUndo" ${d.hist && d.hist.length ? '' : 'disabled'} title="${d.hist && d.hist[0] ? esc('Undo: ' + d.hist[0].label) : ''}">Undo</button>
-          <button id="deckRb" title="The cards in this deck, for riftbound.gg">riftbound.gg CSV</button><button id="deckMissShow" aria-pressed="${showMiss}" title="What you'd need to get: cheapest printing, set, rarity, price, total">Missing cards</button><button id="deckProxyRest" ${s.gap ? '' : 'disabled'} title="Proxy every copy you can't pull from a box (missing, or only in another deck). Real cards replace them later.">Proxy the rest</button><button id="deckProxyShow" ${s.prox ? '' : 'disabled'} aria-pressed="${showProxy}" title="This deck's proxies, to copy or buy">Proxies${s.prox ? ` (${s.prox})` : ''}</button><button id="deckMiss" ${s.miss ? '' : 'disabled'} title="Cards on the list you don't own, as a riftbound.gg CSV (a want list)">Missing list CSV</button>
+          <button id="deckRb" title="The cards in this deck, for riftbound.gg">riftbound.gg CSV</button><button id="deckMissShow" aria-pressed="${showMiss}" title="What you'd need to get: cheapest printing, set, rarity, price, total">Missing cards</button><button id="deckProxyRest" ${s.gap ? '' : 'disabled'} title="Proxy every copy you can't pull from a box (missing, or only in another deck). Real cards replace them later.">Proxy the rest</button><button id="deckProxyShow" ${s.prox ? '' : 'disabled'} aria-pressed="${showProxy}" title="This deck's proxies, to copy or buy">Proxies${s.prox ? ` (${s.prox})` : ''}</button>${s.prox || s.bk ? `<button id="deckBk" aria-pressed="${showBk}" class="${s.bkNeed || s.bkSpare ? 'bkdue' : ''}" title="The bulk cards behind this deck's proxies">Backers${s.bk || s.bkNeed ? ` (${s.bk}/${s.bk + s.bkNeed - s.bkSpare})` : ''}</button>` : ''}<button id="deckMiss" ${s.miss ? '' : 'disabled'} title="Cards on the list you don't own, as a riftbound.gg CSV (a want list)">Missing list CSV</button>
           <button id="deckApart" ${s.cards ? '' : 'disabled'} title="Every card goes back to the box the sorter picks; the deck and its list stay">Take apart</button><button id="deckDissolve" title="${s.cards ? 'The deck goes away: put its cards where they belong, or rescan them' : 'Nothing is in this deck, so the list just goes away (Undo brings it back)'}">${s.cards ? 'Dissolve…' : 'Remove list'}</button></div>
         ${dissolveAsk ? `<div class="dask"><b>Dissolve ${esc(d.name)}?</b> <span class="mute">${s.cards} card${s.cards === 1 ? '' : 's'}; the deck and its list are removed (Undo at the top of the tab brings it back).</span>
           <div class="drow"><button class="primary" id="dsScan" title="The deck leaves your collection now. Scan its cards with the scanner (the pile cue says where each goes), load the CSV on the Sort tab: it checks every card got scanned, then Put away.">Rescan with the scanner</button><button id="dsHome" title="Every card moves to the box the sorter picks; you get a put-back list by box to print">Put every card where it belongs</button><button id="dsNo">Cancel</button></div></div>` : ''}
-        ${s.out ? `<div class="pxout"><div class="drow"><b>Take these proxies out</b><span class="mute">Real cards replaced them.</span><button id="pxOutDone" class="primary">Done</button></div><ul>${Object.entries(d.proxyOut).map(([k, n]) => `<li>${esc(nameOfKey(d, k))}${n > 1 ? ` <b>×${n}</b>` : ''}</li>`).join('')}</ul></div>` : ''}
+        ${showBk || s.bkNeed || s.bkSpare ? backerPanel(d, s) : ''}
+        ${s.out ? `<div class="pxout"><div class="drow"><b>Take these proxies out</b><span class="mute">Real cards replaced them. Take out each one's backer too, then tap <b>→ Junk</b> on it under Backers.</span><button id="pxOutDone" class="primary">Done</button></div><ul>${Object.entries(d.proxyOut).map(([k, n]) => `<li>${esc(nameOfKey(d, k))}${n > 1 ? ` <b>×${n}</b>` : ''}</li>`).join('')}</ul></div>` : ''}
         ${showProxy && s.prox ? `<div class="pick pxl"><div class="drow"><b>Proxies in ${esc(d.name)}</b><span class="mute">${s.prox} card${s.prox === 1 ? '' : 's'} standing in until you get them. Pull swaps a real card in once it's in a box.</span><button id="pxCopy">Copy list</button><button id="pxTcg" class="primary">Copy for TCGplayer</button></div>${proxyTableHtml([d])}</div>` : ''}
         ${showMiss ? `<div class="pick miss"><div class="drow"><b>Missing cards</b><span class="mute">Priced at the cheapest printing of each card.</span><button id="missPrint">Print</button></div><p class="mhelp">Each row shows how many you still need, split into <b>main</b> deck and <b>sideboard</b> copies. Ticked boxes go into the TCGplayer copy at the bottom; untick what you don't want to buy.</p>${missHtml(d)}</div>` : ''}
         ${showPick ? `<div class="pick"><div class="drow"><b>Pick list</b><span class="mute">What's still to pull, by box, in card-number order. Nothing moves until you press Pull all.</span><button id="pickPrint">Print</button></div>${pickHtml(d)}</div>` : ''}
@@ -1567,6 +1650,10 @@
     else if (id === 'deckProxyRest') { const n = proxyRest(d); if (n) { lastDeckMsg = `Proxied ${n} card${n === 1 ? '' : 's'} you don't have in a box. Pull fills the rest from your boxes.`; toast(lastDeckMsg); saveColl(true); } renderColl(); }
     else if (id === 'deckProxyShow') { showProxy = !showProxy; renderColl(); }
     else if (id === 'pxOutDone') { d.proxyOut = {}; saveColl(true); renderColl(); }
+    else if (id === 'deckBk') { showBk = !showBk; renderColl(); }
+    else if (id === 'bkPull') pullBackers(d);
+    else if (id === 'bkPrint') backerPrint(d);
+    else if (b.classList.contains('bkHome')) backerHome(d, b.dataset.bk);
     else if (id === 'pxCopy') { const t = proxyText([d]); copyText(t).then(ok => toast(ok ? 'Copied the proxy list' : 'Copy failed')); }
     else if (id === 'pxTcg') { const t = proxyTcgText([d]); copyText(t).then(ok => toast(ok ? `Copied ${t.split('\n').length} lines for TCGplayer Mass Entry` : 'Copy failed')); }
     else if (id === 'missPrint') printMiss(d);
@@ -1589,7 +1676,7 @@
     else if (id === 'dsNo') { dissolveAsk = false; renderColl(); }
     else if (id === 'dsHome') dissolve(d, 'home');
     else if (id === 'dsScan') dissolve(d, 'scan');
-    else if (id === 'deckRb') { const l = Object.entries(coll.items[d.id]).map(([k, n]) => Object.assign(keyParts(k), { n })); if (!l.length) { toast('The deck is empty'); return; } saveBlob(rbCsv(l), `riftbound-deck-${d.name.replace(/[^\w-]+/g, '-').toLowerCase()}-${stamp()}.csv`); }
+    else if (id === 'deckRb') { const l = realItems(d).map(([k, n]) => Object.assign(keyParts(k), { n })); if (!l.length) { toast('The deck is empty'); return; } saveBlob(rbCsv(l), `riftbound-deck-${d.name.replace(/[^\w-]+/g, '-').toLowerCase()}-${stamp()}.csv`); }
     else if (id === 'deckMiss') {
       const { miss } = pickPlan(d), l = miss.map(m => { const c = (cheapestOf(m.name) || {}).c || m.card; return c ? { id: c.i, foil: c.f === 'f', n: m.n } : null; }).filter(Boolean);
       if (!l.length) { toast('Nothing missing'); return; }
@@ -1839,7 +1926,7 @@
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.39';
+  const SORT_VERSION = '1.40';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;
