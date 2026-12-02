@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.38 (shown next to the title in the app).
+Version 1.39 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -176,7 +176,11 @@ without the camera (it's ready as soon as the card list loads) and keeps the scr
   name. Tap it to switch that copy to foil (it changes to **Foil ✓**; tap again to switch back).
   Rares, Epics, and Showcase cards always count as foil, because Riot prints them foil only.
   Proving Grounds (OGS) cards and tokens always count as normal, because they have no foil
-  version. **Next foil** (the ✦ button in the top-right corner of the camera view) is one-shot: tap it
+  version. So do the basic runes from Spiritforged and Unleashed (SFD/UNL R01–R06) and the Unleashed R0xc
+  promo runes: TCGplayer's catalog lists them normal only. Vendetta and Radiance basic runes come either way.
+  The computer's Collection tab lists any copy saved with a foil mark its card can't have (a red **no foil
+  version** tag in the box, and a list above the boxes with **Make normal** / **Fix all**). Check the card
+  first: a foil rune with that art may really be another set's rune, or the alt-art (a) or promo (b) one. **Next foil** (the ✦ button in the top-right corner of the camera view) is one-shot: tap it
   before a foil card and it turns gold and says "Next foil"; only the next card
   that comes in foil is added as foil, then the button turns itself off (a card that only comes
   normal, like Proving Grounds, doesn't use it up). **Foil batch** makes every common and uncommon

@@ -637,6 +637,34 @@
   const boxById = id => coll.boxes.find(b => b.id === id);
   const boxCopies = id => Object.values(coll.items[id] || {}).reduce((a, n) => a + n, 0);
   const keyParts = k => { const i = k.lastIndexOf('|'); return { id: k.slice(0, i), foil: k.slice(i + 1) === 'f' }; };
+  /* Foil check: a copy saved as foil for a card that has no foil version (or normal for a foil-only card), e.g. typed
+     in with Foil on. Listed above the boxes with a one-click fix that flips just that entry; nothing changes on its own. */
+  const badFoil = (card, foil) => !!card && (foil ? card.f === 'n' : card.f === 'f');
+  function foilIssues() {
+    const out = [];
+    for (const b of coll.boxes) for (const [k, n] of Object.entries(coll.items[b.id] || {})) {
+      const { id, foil } = keyParts(k), card = byId.get(id.toUpperCase());
+      if (n > 0 && badFoil(card, foil)) out.push({ b, k, id, foil, n, card });
+    }
+    return out;
+  }
+  function fixFoil(bid, k) {
+    const items = coll.items[bid], n = items && items[k]; if (!n) return 0;
+    const { id, foil } = keyParts(k), nk = `${id}|${foil ? 'n' : 'f'}`;
+    delete items[k]; items[nk] = (items[nk] || 0) + n; return n;
+  }
+  function renderFoil() {
+    const el = $('#foilBox'); if (!el) return;
+    const l = foilIssues();
+    if (!l.length) { el.innerHTML = ''; return; }
+    const n = l.reduce((a, x) => a + x.n, 0);
+    el.innerHTML = `<div class="bchk fchk"><div class="drow"><b>${n} card${n === 1 ? ' is' : 's are'} saved as ${l.every(x => x.foil) ? 'foil' : 'foil or normal'} but ${n === 1 ? "doesn't" : "don't"} come that way</b>
+      <span class="mute">Check the card: a foil with this art may be another set's rune or the alt-art (a) / promo (b) version. Fix changes only the foil mark.</span>
+      ${l.length > 1 ? '<button id="ffAll">Fix all</button>' : ''}</div>
+      <table class="dtab">${l.map(x => `<tr data-ff="${esc(x.b.id + '|' + x.k)}"><td class="nm"><span class="pc">${esc(x.card.c.split('/')[0])}</span> <b>${esc(x.card.n)}</b>${x.foil ? ' <span class="foil">✦ foil</span>' : ''}${x.n > 1 ? ` ×${x.n}` : ''}</td>
+        <td><span class="bx k-${x.b.kind}">${esc(x.b.name)}</span></td><td class="why mute">${x.card.f === 'n' ? 'No foil version' : 'Foil only'}</td>
+        <td class="acts"><button data-ff="fix">Make ${x.foil ? 'normal' : 'foil'}</button></td></tr>`).join('')}</table></div>`;
+  }
   const boxValue = id => Object.entries(coll.items[id] || {}).reduce((a, [k, n]) => a + (priceOf(keyParts(k).id) || 0) * n, 0);
   function saveColl(changed) {
     fixAllProxies();
@@ -723,7 +751,7 @@
         list.slice().reverse().map(b => `<button class="box k-${k}${openBox === b.id ? ' sel' : ''}" data-box="${b.id}">${coll.current[k] === b.id ? '<em>New cards go here</em>' : ''}<b>${esc(b.name)}</b><span>${cnt(b.id)} · ${money(boxValue(b.id)) || '$0.00'}</span></button>`).join('') + '</div></div>';
     }
     $('#boxes').innerHTML = html;
-    renderCheck(); renderPutBack(); renderDecks();
+    renderFoil(); renderCheck(); renderPutBack(); renderDecks();
     // where-is search
     const q = $('#cSearch').value.trim().toLowerCase();
     if (q) {
@@ -754,7 +782,7 @@
       ${coll.current[b.kind] === b.id ? '<span class="mute">New cards go here</span>' : `<button id="boxCurrent">Put new ${KIND_BASE[b.kind]} cards here</button>`}
       ${boxCopies(b.id) ? '' : '<button id="boxDelete">Delete empty box</button>'}<button id="boxClose">Close</button></header>
       ${items.length ? `<table>${items.map(it => `<tr data-ck="${esc(it.k)}"><td class="th">${it.card && it.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(it.card))}" data-big="${esc(imgUrl(it.card))}">` : ''}</td>
-        <td class="nm"><b>${esc(it.name)}</b>${it.foil ? ' <span class="foil">✦ foil</span>' : ''} <small>${esc(it.card ? it.card.c : it.id)}${it.card ? ' · ' + esc(it.card.r) : ''}</small></td>
+        <td class="nm"><b>${esc(it.name)}</b>${it.foil ? ' <span class="foil">✦ foil</span>' : ''}${badFoil(it.card, it.foil) ? ` <span class="badf">${it.foil ? 'no foil version' : 'foil only'}</span>` : ''} <small>${esc(it.card ? it.card.c : it.id)}${it.card ? ' · ' + esc(it.card.r) : ''}</small></td>
         <td class="qty">×${it.n}</td><td class="pr">${money(it.price)}</td>
         <td><button class="rm1" title="Remove one copy from the collection (sold, traded, lost). Undo is at the top of this tab.">− 1</button></td>
         <td class="mv"><select class="mvSel" aria-label="Move to"><option value="">Move to…</option>${others.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select></td></tr>`).join('')}</table>` : '<p class="none">Empty box.</p>'}</div>`;
@@ -872,6 +900,13 @@
     const by = new Map(); for (const m of moves) { const k = `${boxById(m.from).name} → ${boxById(m.to).name}`; by.set(k, (by.get(k) || 0) + m.n); }
     toast('Moved ' + [...by].map(([k, n]) => `${n}: ${k}`).join(', '), 5000);
   }
+  $('#foilBox').addEventListener('click', e => {
+    let n = 0;
+    if (e.target.id === 'ffAll') for (const x of foilIssues()) n += fixFoil(x.b.id, x.k);
+    else if (e.target.dataset.ff === 'fix') { const tr = e.target.closest('tr[data-ff]'), v = tr.dataset.ff, i = v.indexOf('|'); n = fixFoil(v.slice(0, i), v.slice(i + 1)); }
+    if (!n) return;
+    saveColl(true); renderColl(); toast(`Fixed the foil mark on ${n} card${n === 1 ? '' : 's'}`);
+  });
   $('#checkBox').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'chkShow') { showCheck = !showCheck; renderCheck(); return; }
@@ -1804,7 +1839,7 @@
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.38';
+  const SORT_VERSION = '1.39';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;
