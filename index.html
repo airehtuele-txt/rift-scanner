@@ -138,7 +138,7 @@ body.cvOn{overflow:hidden}
 .cvWhere .ic{width:13px;height:13px;color:var(--acc);vertical-align:-1px}
 .cvWhere .none{color:var(--mute);font-size:14px;border:0}
 .cvAdd{display:grid;grid-template-columns:1fr auto auto;gap:6px;margin-top:8px}.cvAdd select{min-width:0;min-height:38px}.cvAdd button{min-height:38px;padding:0 12px}
-.cvDecks{font-size:14px;line-height:1.5}.cvDecks div{padding:3px 0}.cvDecks small{color:var(--mute)}
+.cvDecks{font-size:14px;line-height:1.5}.cvDecks small.pxs{color:#b9adff}.cvDecks div{padding:3px 0}.cvDecks small{color:var(--mute)}
 .cvOther li{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px}
 .cvOther li b{flex:1;min-width:0}.cvOther li small{color:var(--mute)}
 /* Keypad entry: full screen, no camera */
@@ -155,6 +155,7 @@ body.kpOn{overflow:hidden}
 .kpCard.miss{animation:kpMiss .4s ease-out}
 @keyframes kpMiss{from{box-shadow:0 0 0 3px var(--bad) inset}to{box-shadow:none}}
 .kpCard img{height:100%;max-width:46%;aspect-ratio:63/88;object-fit:contain;border-radius:8px;background:#000;flex:none;align-self:center}
+img.ld{opacity:.25;transition:opacity .12s}
 .kpInfo{flex:1;min-width:0;display:flex;flex-direction:column}
 .kpCode{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpName{font-size:20px;font-weight:750;line-height:1.2;color:var(--acc);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;margin-top:2px}
@@ -372,7 +373,8 @@ textarea{width:100%;min-height:120px;margin-top:8px;font:12px/1.4 ui-monospace,M
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;max-width:340px}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 .note{font-size:13px;color:var(--mute);margin:10px 4px 0}
-.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;z-index:9;border:1px solid var(--line)}
+.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;z-index:60;border:1px solid var(--line)}
+body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
 .toast.show{opacity:.95}
 @media(min-width:900px){main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0 12px;max-width:1240px;margin:0 auto}.stage{height:62vh}}
 @media(max-width:360px){.read .name{font-size:20px}.totals b{font-size:17px}}
@@ -632,6 +634,6 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="app.js?v=1.36"></script>
+<script src="app.js?v=1.38"></script>
 </body>
 </html>

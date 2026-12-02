@@ -85,7 +85,7 @@ if (typeof document !== 'undefined') {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
   };
-  const APP_VERSION = '1.36';
+  const APP_VERSION = '1.38';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), quickWrap: $('#quickWrap'), qOpen: $('#qOpen'), pad: $('#pad'), padBack: $('#padBack'), padZoom: $('#padZoom'), padClose: $('#padClose'), qSets: $('#qSets'), qSetShow: $('#qSetShow'), qNumShow: $('#qNumShow'), qHint: $('#qHint'), keys: $('#keys'), qHits: $('#qHits'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
@@ -787,6 +787,30 @@ if (typeof document !== 'undefined') {
   ui.manualIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ui.manualBtn.onclick(); } });
 
 
+  /* ---- Card pictures. Riot's image CDN resizes and re-encodes on request: WebP at quality 75 is about 13 times smaller
+     than the PNG it sends by default (34 KB vs 449 KB at 480 px wide), which was most of the wait after a card was added.
+     If WebP fails, the full PNG is tried, then the picture is hidden. The keypad also fetches the pictures of the cards
+     the number you're typing could still become, so the picture is usually there the moment the card is added. ---- */
+  const imgOf = (card, w) => DATA.img + card.m + `?w=${w}&fm=webp&q=75`;
+  function setImg(el, card, w) {
+    const full = DATA.img + card.m, src = imgOf(card, w);
+    el.onerror = () => { el.onerror = () => { el.hidden = true; el.classList.remove('ld'); }; el.src = full; };
+    if (el.dataset.src !== full) {
+      el.dataset.src = full; el.classList.add('ld'); // dim the old picture until the new one is in, so it never shows the wrong card
+      el.onload = () => el.classList.remove('ld');
+      el.src = src;
+      if (el.complete && el.naturalWidth) el.classList.remove('ld');
+    }
+    el.alt = card.n; el.hidden = false;
+  }
+  const warmed = new Set(), warmKeep = [];
+  function warmImg(card, w) {
+    if (!card || !card.m || !DATA || !DATA.img) return;
+    const u = imgOf(card, w); if (warmed.has(u)) return;
+    warmed.add(u); const i = new Image(); i.decoding = 'async'; i.src = u;
+    warmKeep.push(i); if (warmKeep.length > 60) warmKeep.shift();
+  }
+
   /* ---- Keypad mode: a full-screen keypad for typing a whole stack in by number, no camera.
      The set stays picked until you change it (remembered between visits). Every card goes into the list like a
      scanned one, with its picture, stats, pile cue and sound. ---- */
@@ -816,12 +840,8 @@ if (typeof document !== 'undefined') {
       kp.stats.innerHTML = '<span></span><span></span><span></span>'; kp.pile.hidden = true; kp.foil.disabled = true; kp.again.disabled = !log.length;
       return;
     }
-    if (card && DATA && DATA.img && card.m) {
-      const full = DATA.img + card.m;
-      kp.img.onerror = () => { kp.img.onerror = () => { kp.img.hidden = true; }; kp.img.src = full; };
-      if (kp.img.dataset.src !== full) { kp.img.dataset.src = full; kp.img.src = full + '?w=480'; }
-      kp.img.alt = card.n; kp.img.hidden = false;
-    } else kp.img.hidden = true;
+    if (card && DATA && DATA.img && card.m) setImg(kp.img, card, 480);
+    else kp.img.hidden = true;
     kp.code.textContent = card ? `${card.c} · ${card.r}${binders.length > 1 ? ' · ' + rec.binder : ''}` : rec.id;
     kp.name.innerHTML = esc(card ? card.n : 'Code not in card list') + (rec.foil ? `<span class="nameStar" aria-label="foil">${STAR}</span>` : '');
     kp.stats.innerHTML = chipsFor(card, rec);
@@ -860,6 +880,7 @@ if (typeof document !== 'undefined') {
     kp.num.textContent = kpTyped; kp.num.classList.toggle('bad', kpBad);
     if (!kpTyped) { kp.hint.textContent = ''; kp.hits.innerHTML = `<div class="none">Type the number on the card, e.g. 011 from ${esc(kpSet)} • 011. Runes: type the number, then tap it.</div>`; return; }
     const { hits, digits } = kpMatches();
+    kpWarm(digits);
     // Three digits: add straight away when exactly one card has that number (no alt art or signature version).
     if (auto && digits.length >= 3) {
       const same = hits.filter(x => !x.pre && x.dig === digits.padStart(3, '0'));
@@ -870,6 +891,15 @@ if (typeof document !== 'undefined') {
     kp.hits.innerHTML = hits.length
       ? hits.slice(0, 12).map(x => `<button data-q="${esc(x.c.i)}"><b>${esc(x.pre + x.dig + (x.suf === 'a' ? 'a' : x.suf ? '★' : ''))}</b>${esc(x.c.n)}${qLabel(x) ? ` <small>${qLabel(x)}</small>` : ''}</button>`).join('')
       : `<div class="none">No ${esc(kpSet)} card numbered ${esc(kpTyped)}.</div>`;
+  }
+  // Two digits typed: fetch the pictures of the cards the number can still become (at most ten numbers, plus alt arts).
+  function kpWarm(digits) {
+    if (!IX || !/^\d{2}$/.test(digits)) return;
+    for (const c of IX.byId.values()) {
+      if (!c.i.startsWith(kpSet + '-')) continue;
+      const m = c.i.slice(kpSet.length + 1).match(/^(\d{3})(a|-STAR)?$/);
+      if (m && m[1].startsWith(digits)) warmImg(c, 480);
+    }
   }
   function kpKey(k) {
     if (k === 'ok') {
@@ -909,6 +939,8 @@ if (typeof document !== 'undefined') {
   // A keyboard works too (a computer, or a Bluetooth numpad): digits, a, Backspace, Enter = OK, Escape = Done.
   document.addEventListener('keydown', e => {
     if (kp.el.hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+    // not while My collection or a question is open on top of the keypad, or while typing in a field
+    if (!mc.cv.hidden || !mc.det.hidden || ui.dlg.open || (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))) return;
     const k = e.key;
     if (/^\d$/.test(k)) kpKey(k); else if (k === 'a' || k === 'A') kpKey('a'); else if (k === 'Backspace') kpKey('del');
     else if (k === 'Enter') kpKey('ok'); else if (k === '-' || k === 'u') kpKey('undo'); else if (k === 'Escape') kpClose(); else return;
@@ -920,8 +952,18 @@ if (typeof document !== 'undefined') {
     kpTyped = ''; kpBad = false; kp.batch.setAttribute('aria-pressed', foilBatch);
     kpRender(); kpShowCard(''); kpShowList();
     try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { /* no audio */ }
-    try { if (navigator.wakeLock && !kpWake) kpWake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
+    await kpLock();
   }
+  // The phone drops a wake lock whenever the page is hidden (app switch, lock button), so take it again on the way back.
+  async function kpLock() {
+    try {
+      if (navigator.wakeLock && !kpWake && !kp.el.hidden && !document.hidden) {
+        kpWake = await navigator.wakeLock.request('screen');
+        kpWake.addEventListener('release', () => { kpWake = null; });
+      }
+    } catch (e) { /* optional */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) kpLock(); });
   function kpClose() {
     kp.el.hidden = true; document.body.classList.remove('kpOn');
     try { if (kpWake) kpWake.release(); } catch (e) { /* ignore */ }
@@ -1082,7 +1124,7 @@ if (typeof document !== 'undefined') {
     else if (num != null && !cvBox) extra = DATA.cards.filter(c => !myIdx.has(c.i) && hit(c)).slice(0, 30);
     return { rows, extra };
   }
-  const cvThumb = card => card && DATA.img && card.m ? `<img loading="lazy" alt="" src="${esc(DATA.img + card.m)}?w=240" onerror="this.onerror=null;this.src='${esc(DATA.img + card.m)}'">` : '<img alt="">';
+  const cvThumb = card => card && DATA.img && card.m ? `<img loading="lazy" decoding="async" alt="" src="${esc(imgOf(card, 240))}" onerror="this.onerror=null;this.src='${esc(DATA.img + card.m)}'">` : '<img alt="">';
   function cvRender(keep) {
     if (!keep) cvShown = 150;
     mcStatus();
@@ -1114,7 +1156,7 @@ if (typeof document !== 'undefined') {
     cvCur = id;
     const card = IX.byId.get(id), w = myIdx.get(id) || [], n = w.reduce((a, x) => a + x.n, 0);
     mc.dTitle.textContent = card ? card.n : id;
-    if (card && DATA.img && card.m) { const full = DATA.img + card.m; mc.dImg.onerror = () => { mc.dImg.onerror = null; mc.dImg.src = full; }; if (mc.dImg.dataset.src !== full) { mc.dImg.dataset.src = full; mc.dImg.src = full + '?w=480'; } mc.dImg.hidden = false; }
+    if (card && DATA.img && card.m) setImg(mc.dImg, card, 480);
     else mc.dImg.hidden = true;
     const p = priceOf(id), cl = classify(card), pl = card ? pileOf(card) : null;
     const nN = w.filter(x => !x.foil).reduce((a, x) => a + x.n, 0), nF = n - nN;
@@ -1146,7 +1188,8 @@ if (typeof document !== 'undefined') {
       if (!main && !side) continue;
       const inDeck = Object.entries(my.coll.items[b.id] || {}).reduce((a, [k, c]) => { const cid = k.slice(0, k.lastIndexOf('|')), cc = IX.byId.get(cid); return a + (cc && normName(cc.n) === nn ? c : 0); }, 0);
       const want = (main ? main.n : 0) + (side ? side.n : 0);
-      dl.push(`<div><b>${esc(b.name)}</b>: list ${main ? main.n : 0}${side ? ` + ${side.n} sideboard` : ''} · in the deck ${inDeck}${inDeck < want ? ` · <small>missing ${want - inDeck}</small>` : ''}</div>`);
+      const px = (b.proxy || {})[nn] || 0, gap = want - inDeck - px;
+      dl.push(`<div><b>${esc(b.name)}</b>: list ${main ? main.n : 0}${side ? ` + ${side.n} sideboard` : ''} · in the deck ${inDeck}${px ? ` · <small class="pxs">${px} prox${px === 1 ? 'y' : 'ies'}</small>` : ''}${gap > 0 ? ` · <small>missing ${gap}</small>` : ''}</div>`);
     }
     mc.decksWrap.hidden = !dl.length; mc.decks.innerHTML = dl.join('');
     // other printings of the same name
@@ -1198,11 +1241,8 @@ if (typeof document !== 'undefined') {
     ui.read.classList.remove('dup');
     ui.readChips.innerHTML = chips || '<span></span><span></span><span></span>';
     if (!card && !code) ui.pile.hidden = true;
-    if (card && DATA && DATA.img && card.m) {
-      const full = DATA.img + card.m;
-      ui.readImg.onerror = () => { ui.readImg.onerror = () => { ui.readImg.hidden = true; }; ui.readImg.src = full; };
-      ui.readImg.src = full + '?w=240'; ui.readImg.alt = card.n; ui.readImg.hidden = false;
-    } else if (!card) { ui.readImg.hidden = true; }
+    if (card && DATA && DATA.img && card.m) setImg(ui.readImg, card, 240);
+    else if (!card) { ui.readImg.hidden = true; }
   }
   function say(txt) {
     if (settings.say !== '1' || !window.speechSynthesis) return;

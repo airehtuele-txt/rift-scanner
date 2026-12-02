@@ -187,7 +187,9 @@
   };
   let toastT = 0;
   function toast(msg, ms) { ui.toast.textContent = msg; ui.toast.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => ui.toast.classList.remove('on'), ms || 2600); }
-  const imgUrl = c => c && c.m && DATA.img ? DATA.img + c.m + '?w=360' : '';
+  // WebP at quality 75 from Riot's image CDN: about 13 times smaller than the default PNG. On error: the full PNG, then hidden.
+  const imgUrl = c => c && c.m && DATA.img ? DATA.img + c.m + '?w=360&fm=webp&q=75' : '';
+  const IMG_ERR = `onerror="if(this.dataset.f)this.style.visibility='hidden';else{this.dataset.f=1;this.src=this.src.split('?')[0]}"`;
   const setIdx = c => c ? SET_ORDER.indexOf(c.s) : 99;
   const num = c => { const m = c && c.c.match(/-[A-Z]*(\d+)/); return m ? +m[1] : 9999; };
   const sorters = {
@@ -212,7 +214,7 @@
     const k = r.label.split(' ')[0].toLowerCase();
     return `<tr class="${done ? 'done' : ''}${part ? ' part' : ''}${overridden ? ' ovr' : ''}" data-key="${esc(r.key)}">
       <td class="ck"><input type="checkbox" class="pull" aria-label="Pulled all ${r.n}" ${done ? 'checked' : ''}${part ? ' data-part="1"' : ''}${r.dest === 'junk' ? ' style="visibility:hidden"' : ''}></td>
-      <td class="th">${c && c.m ? `<img loading="lazy" alt="" onerror="this.style.visibility='hidden'" src="${esc(imgUrl(c))}" data-big="${esc(imgUrl(c))}">` : ''}</td>
+      <td class="th">${c && c.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(c))}" data-big="${esc(imgUrl(c))}">` : ''}</td>
       <td class="nm"><b>${esc(r.name)}</b>${r.foil ? ' <span class="foil" title="Foil">✦ foil</span>' : ''} <small>${esc(code)}${c ? ' · ' + esc(c.r) : ''}</small></td>
       <td class="qty">${r.n > 1 && r.dest !== 'junk' ? `<span class="step"><button class="pm" data-s="-1" aria-label="One fewer pulled"${pn ? '' : ' disabled'}>−</button><b>${pn}/${r.n}</b><button class="pm" data-s="1" aria-label="One more pulled"${done ? ' disabled' : ''}>+</button></span>` : '×' + r.n}</td>
       <td><span class="tag t-${esc(k)}">${esc(r.label)}</span></td>
@@ -227,7 +229,7 @@
     const opts = DESTS.map(d => `<option value="${d}"${d === r.dest ? ' selected' : ''}>${esc(dName(d))}</option>`).join('');
     const badge = junk ? `×${r.n}` : r.n > 1 ? `${pn}/${r.n}` : (done ? '✓' : '');
     return `<div class="tile${done ? ' done' : ''}${part ? ' part' : ''}${junk ? ' stay' : ''}${r.dest !== r.auto ? ' ovr' : ''}" data-key="${esc(r.key)}" title="${esc(r.why)}">
-      <div class="pic">${c && c.m ? `<img loading="lazy" alt="" onerror="this.style.visibility='hidden'" src="${esc(imgUrl(c))}">` : ''}<span class="ph">${esc(r.name)}</span>
+      <div class="pic">${c && c.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(c))}">` : ''}<span class="ph">${esc(r.name)}</span>
         ${badge ? `<span class="badge">${badge}</span>` : ''}${r.foil ? '<span class="tfoil">✦</span>' : ''}${done ? '<span class="tick">✓</span>' : ''}</div>
       <div class="tn"><b>${esc(r.name)}</b><small>${esc(c ? c.c : r.id)}${r.price != null ? ' · ' + money(r.price) : ''}</small></div>
       <div class="tc">${r.n > 1 && !junk ? `<span class="step"><button class="pm" data-s="-1" aria-label="One fewer pulled"${pn ? '' : ' disabled'}>−</button><b>${pn}/${r.n}</b><button class="pm" data-s="1" aria-label="One more pulled"${done ? ' disabled' : ''}>+</button></span>` : ''}<select class="dest" aria-label="Goes to">${opts}</select></div>
@@ -637,6 +639,7 @@
   const keyParts = k => { const i = k.lastIndexOf('|'); return { id: k.slice(0, i), foil: k.slice(i + 1) === 'f' }; };
   const boxValue = id => Object.entries(coll.items[id] || {}).reduce((a, [k, n]) => a + (priceOf(keyParts(k).id) || 0) * n, 0);
   function saveColl(changed) {
+    fixAllProxies();
     if (changed) coll.changes = (coll.changes || 0) + 1;
     store.set('coll', coll); renderSaveState();
     if (changed && navigator.storage && navigator.storage.persist && !store.get('persistAsked', false)) {
@@ -734,7 +737,7 @@
       }
       const list = [...hits.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
       $('#cResults').innerHTML = `<div class="res"><h4>${list.length ? `${list.reduce((a, h) => a + h.total, 0)} copies of ${list.length} printing${list.length === 1 ? '' : 's'}` : 'Not in your collection'}</h4>` +
-        (list.length ? `<table>${list.slice(0, 200).map(h => `<tr><td class="th">${h.card && h.card.m ? `<img loading="lazy" alt="" onerror="this.style.visibility='hidden'" src="${esc(imgUrl(h.card))}" data-big="${esc(imgUrl(h.card))}">` : ''}</td>
+        (list.length ? `<table>${list.slice(0, 200).map(h => `<tr><td class="th">${h.card && h.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(h.card))}" data-big="${esc(imgUrl(h.card))}">` : ''}</td>
           <td class="nm"><b>${esc(h.name)}</b>${h.foil ? ' <span class="foil">✦ foil</span>' : ''} <small>${esc(h.card ? h.card.c : h.id)}</small></td>
           <td>${h.where.map(w => `<span class="bx k-${w.b.kind}">${esc(w.b.name)} ×${w.n}</span>`).join('')}</td>
           <td class="pr">${money(priceOf(h.id))}</td>
@@ -750,7 +753,7 @@
       <input type="text" id="boxName" value="${esc(b.name)}" aria-label="Box name"><button id="boxRename">Rename</button>
       ${coll.current[b.kind] === b.id ? '<span class="mute">New cards go here</span>' : `<button id="boxCurrent">Put new ${KIND_BASE[b.kind]} cards here</button>`}
       ${boxCopies(b.id) ? '' : '<button id="boxDelete">Delete empty box</button>'}<button id="boxClose">Close</button></header>
-      ${items.length ? `<table>${items.map(it => `<tr data-ck="${esc(it.k)}"><td class="th">${it.card && it.card.m ? `<img loading="lazy" alt="" onerror="this.style.visibility='hidden'" src="${esc(imgUrl(it.card))}" data-big="${esc(imgUrl(it.card))}">` : ''}</td>
+      ${items.length ? `<table>${items.map(it => `<tr data-ck="${esc(it.k)}"><td class="th">${it.card && it.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(it.card))}" data-big="${esc(imgUrl(it.card))}">` : ''}</td>
         <td class="nm"><b>${esc(it.name)}</b>${it.foil ? ' <span class="foil">✦ foil</span>' : ''} <small>${esc(it.card ? it.card.c : it.id)}${it.card ? ' · ' + esc(it.card.r) : ''}</small></td>
         <td class="qty">×${it.n}</td><td class="pr">${money(it.price)}</td>
         <td><button class="rm1" title="Remove one copy from the collection (sold, traded, lost). Undo is at the top of this tab.">− 1</button></td>
@@ -901,7 +904,7 @@
   const deckBoxes = () => coll.boxes.filter(isDeck);
   const PULL_ORDER = { meta: 0, junk: 1, misc: 2, top: 3, deck: 9 };
   const DECK_MODES = { pull: 'Pull from my boxes', new: 'New cards', list: 'List only' };
-  let openDeck = store.get('openDeck', null), deckSide = false, dissolveAsk = false, showPick = false, showMiss = false;
+  let openDeck = store.get('openDeck', null), deckSide = false, dissolveAsk = false, showPick = false, showMiss = false, showProxyAll = false, showProxy = false;
   const cardOf = id => byId.get(String(id).toUpperCase());
   const nameOfId = id => { const c = cardOf(id); return c ? c.n : (coll.names && coll.names[id]) || id; };
   const baseKey = k => k.replace(/#side$/, '');
@@ -934,6 +937,47 @@
   const inDeckOf = (deck, key) => Object.entries(coll.items[deck.id] || {}).filter(([k]) => normName(nameOfId(keyParts(k).id)) === key);
   const inDeckN = (deck, key) => inDeckOf(deck, key).reduce((a, [, c]) => a + c, 0);
   const listTotal = (deck, key) => ((deck.list[key] || {}).n || 0) + ((deck.list[key + '#side'] || {}).n || 0);
+  /* Proxies: stand-ins for cards a deck doesn't have yet (printed or written cards in the sleeve). They aren't cards in the
+     collection; a deck just counts them per card name: deck.proxy = {nameKey: n}. A deck never has more real copies plus
+     proxies than its list asks for, so when a real copy comes in (pulled, + I have it, new cards, moved in on the phone)
+     a proxy goes away, and deck.proxyOut remembers which proxies to take out of the sleeves. Proxied slots are filled
+     from your boxes only, never from another deck. */
+  const proxyN = (deck, key) => ((deck.proxy || {})[key]) || 0;
+  const proxyTotal = deck => Object.values(deck.proxy || {}).reduce((a, n) => a + n, 0);
+  const proxyOutTotal = deck => Object.values(deck.proxyOut || {}).reduce((a, n) => a + n, 0);
+  let proxyNews = [];
+  function fixProxies(deck) {
+    if (!deck.proxy) return;
+    for (const [key, n] of Object.entries(deck.proxy)) {
+      const room = Math.max(0, listTotal(deck, key) - inDeckN(deck, key));
+      if (n <= room) { if (n <= 0) delete deck.proxy[key]; continue; }
+      const out = n - room;
+      if (room) deck.proxy[key] = room; else delete deck.proxy[key];
+      // a proxy that a real card replaced goes on the take-out list; one dropped because the list got shorter does too
+      deck.proxyOut = deck.proxyOut || {}; deck.proxyOut[key] = (deck.proxyOut[key] || 0) + out;
+      proxyNews.push(`${deck.name}: take out ${out} prox${out === 1 ? 'y' : 'ies'} for ${nameOfKey(deck, key)}`);
+    }
+  }
+  function fixAllProxies() {
+    if (!coll) return;
+    for (const d of coll.boxes) if (isDeck(d)) fixProxies(d);
+    if (proxyNews.length) { const t = proxyNews.join(' · '); proxyNews = []; setTimeout(() => toast(t, 6000), 0); }
+  }
+  const nameOfKey = (deck, key) => ((deck.list[key] || deck.list[key + '#side'] || {}).name) || (byName.get(key) ? byName.get(key)[0].n : key);
+  // proxy every copy of the list you can't pull from a box (missing, or only in another deck)
+  function proxyRest(deck) {
+    const idx = nameIndex(), before = JSON.stringify(deck.proxy || {}); let n = 0;
+    deck.proxy = deck.proxy || {};
+    for (const key of [...new Set(Object.keys(deck.list).map(baseKey))]) {
+      const short = Math.max(0, listTotal(deck, key) - inDeckN(deck, key));
+      const inBoxes = (idx.get(key) || []).filter(x => !isDeck(x.box)).reduce((a, x) => a + x.n, 0);
+      const want = Math.max(0, short - inBoxes), add = want - proxyN(deck, key);
+      if (add > 0) { deck.proxy[key] = want; n += add; }
+    }
+    if (!n) { toast('Nothing to proxy: every card on the list is in this deck or in a box'); return 0; }
+    deckHist(deck, `Proxy the rest (${n})`, [], [], [], JSON.parse(before));
+    return n;
+  }
   // order to take copies from: the exact printing asked for first, then boxes (Meta, Junk, Misc, Toploaders), normal
   // before foil, cheapest first; other decks last
   function pullOrder(deck, key, pref) {
@@ -943,12 +987,23 @@
     return cands.sort((a, b) => { const p = score(a), q = score(b); for (let i = 0; i < p.length; i++) if (p[i] !== q[i]) return p[i] - q[i]; return 0; });
   }
   // take up to n copies of a name into the deck; returns moves [{from, to, k, n}]
-  function pullCopies(deck, key, n, pref) {
+  function pullCopies(deck, key, n, pref, boxesOnly) {
     const moves = [];
     for (const x of pullOrder(deck, key, pref)) {
+      if (boxesOnly && isDeck(x.box)) continue;
       if (n <= 0) break;
       const k = Math.min(n, x.n); moveCopy(x.box.id, x.k, deck.id, k); moves.push({ from: x.box.id, to: deck.id, k: x.k, n: k }); n -= k;
     }
+    return moves;
+  }
+  // fill up to `want` copies: from the boxes first; another deck only for copies that aren't proxied (a proxied slot waits
+  // for a copy in a box, so building one deck never makes another one short)
+  function fillCopies(deck, key, want, pref) {
+    if (want <= 0) return [];
+    const moves = pullCopies(deck, key, want, pref, true);
+    const got = moves.reduce((a, m) => a + m.n, 0), short = Math.max(0, listTotal(deck, key) - inDeckN(deck, key));
+    const fromDecks = Math.min(want - got, Math.max(0, short - proxyN(deck, key)));
+    if (fromDecks > 0) moves.push(...pullCopies(deck, key, fromDecks, pref));
     return moves;
   }
   // put one copy back where the sorter would send it (current box of that pile)
@@ -963,9 +1018,9 @@
     for (const x of l) { if (n <= 0) break; const k = Math.min(n, x.c), t = to || homeBox(x.id, x.foil); moveCopy(deck.id, x.k, t, k); moves.push({ from: deck.id, to: t, k: x.k, n: k }); n -= k; }
     return moves;
   }
-  function deckHist(deck, label, moves, adds, list) {
+  function deckHist(deck, label, moves, adds, list, pxBefore) {
     deck.hist = deck.hist || [];
-    deck.hist.unshift({ t: Date.now(), label, moves, adds, list });
+    deck.hist.unshift({ t: Date.now(), label, moves, adds, list, px: pxBefore || Object.assign({}, deck.proxy || {}), pxo: Object.assign({}, deck.proxyOut || {}) });
     deck.hist = deck.hist.slice(0, 30);
   }
   const cardLine = (k, n) => `${nameOfId(keyParts(k).id)}${keyParts(k).foil ? ' ✦' : ''}${n > 1 ? ' ×' + n : ''}`;
@@ -983,11 +1038,13 @@
       if (!e.n) continue;
       const card = e.card || (e.id && cardOf(e.id)) || baseCard(e.name);
       const name = card ? card.n : e.name, key = normName(name), lk = key + (e.side ? '#side' : '');
-      const L = deck.list[lk] || (deck.list[lk] = { name, n: 0, id: card ? card.i : null, side: !!e.side });
-      L.n += e.n; list.push({ key: lk, d: e.n });
+      // Pull / New cards fill copies the list already asks for (main or sideboard) before the list grows, so a card you
+      // bought for a proxied slot replaces the proxy instead of becoming an extra copy. List only always adds to the list.
+      const open = mode === 'list' ? 0 : Math.max(0, listTotal(deck, key) - inDeckN(deck, key)), grow = Math.max(0, e.n - open);
+      if (grow) { const L = deck.list[lk] || (deck.list[lk] = { name, n: 0, id: card ? card.i : null, side: !!e.side }); L.n += grow; list.push({ key: lk, d: grow }); }
       if (mode === 'pull') {
         const need = listTotal(deck, key) - inDeckN(deck, key), want = Math.min(Math.max(need, 0), e.n);
-        const mv = want > 0 ? pullCopies(deck, key, want, { id: e.id || (e.card && e.card.i), foil: e.foil }) : [];
+        const mv = want > 0 ? fillCopies(deck, key, want, { id: e.id || (e.card && e.card.i), foil: e.foil }) : [];
         const got = mv.reduce((a, m) => a + m.n, 0); moves.push(...mv); pulled += got;
         if (got < want) miss.push(`${name}${want - got > 1 ? ' ×' + (want - got) : ''}`);
       } else if (mode === 'new') {
@@ -996,7 +1053,7 @@
         coll.items[deck.id][k] = (coll.items[deck.id][k] || 0) + e.n; adds.push({ k, n: e.n }); added += e.n;
       }
     }
-    if (!list.length) return null;
+    if (!list.length && !moves.length && !adds.length && !miss.length) return null;
     deckHist(deck, label, moves, adds, list);
     saveColl(true);
     const missTxt = miss.length ? (mode === 'new' ? 'Unknown: ' : "Not in your boxes or other decks: ") + miss.join(', ') : '';
@@ -1017,6 +1074,8 @@
       else { const L = deck.list[l.key]; if (L) { L.n -= l.d; if (L.n <= 0) delete deck.list[l.key]; } }
     }
     for (const o of h.other || []) { const od = boxById(o.deck); if (!isDeck(od)) continue; if (o.was) od.list[o.key] = Object.assign({}, o.was); else delete od.list[o.key]; }
+    if (h.px) deck.proxy = Object.assign({}, h.px);
+    if (h.pxo) deck.proxyOut = Object.assign({}, h.pxo);
     lastDeckMsg = 'Undone: ' + h.label; saveColl(true); renderColl(); toast(lastDeckMsg);
   }
   // what's still to pull for the whole list, without moving anything: [{key, n, from: [{box, k, n}]}] + missing
@@ -1025,9 +1084,11 @@
     const bases = [...new Set(Object.keys(deck.list).map(baseKey))];
     for (const key of bases) {
       let need = listTotal(deck, key) - inDeckN(deck, key); if (need <= 0) continue;
-      const L = deck.list[key] || deck.list[key + '#side'];
-      for (const x of pullOrder(deck, key, { id: L.id })) { if (need <= 0) break; const k = Math.min(need, x.n); plan.push({ box: x.box, k: x.k, n: k }); need -= k; }
-      if (need > 0) miss.push({ name: L.name, n: need, card: (L.id && cardOf(L.id)) || baseCard(L.name) });
+      const L = deck.list[key] || deck.list[key + '#side'], order = pullOrder(deck, key, { id: L.id });
+      for (const x of order) { if (need <= 0 || isDeck(x.box)) continue; const k = Math.min(need, x.n); plan.push({ box: x.box, k: x.k, n: k }); need -= k; }
+      let deckOk = Math.max(0, need - proxyN(deck, key)); // proxied copies aren't taken from other decks
+      for (const x of order) { if (deckOk <= 0) break; if (!isDeck(x.box)) continue; const k = Math.min(deckOk, x.n); plan.push({ box: x.box, k: x.k, n: k }); need -= k; deckOk -= k; }
+      if (need > 0) miss.push({ name: L.name, n: need, card: (L.id && cardOf(L.id)) || baseCard(L.name), proxied: Math.min(need, proxyN(deck, key)) });
     }
     return { plan, miss, idx };
   }
@@ -1035,9 +1096,9 @@
     const moves = [];
     for (const key of [...new Set(Object.keys(deck.list).map(baseKey))]) {
       const need = listTotal(deck, key) - inDeckN(deck, key), L = deck.list[key] || deck.list[key + '#side'];
-      if (need > 0) moves.push(...pullCopies(deck, key, need, { id: L.id }));
+      if (need > 0) moves.push(...fillCopies(deck, key, need, { id: L.id }));
     }
-    if (!moves.length) { toast('Nothing to pull: the rest are missing'); chime('bad'); return; }
+    if (!moves.length) { toast(proxyTotal(deck) ? 'Nothing to pull: the rest are proxied or missing' : 'Nothing to pull: the rest are missing'); chime('bad'); return; }
     deckHist(deck, 'Pull all', moves, [], []); saveColl(true);
     const fd = fromDecks(moves);
     lastDeckMsg = `Pulled ${moves.reduce((a, m) => a + m.n, 0)} cards. Get them from:\n${movesSummary(moves)}` + (fd.length ? `\nTaken from ${fd.join(', ')}, which ${fd.length === 1 ? 'is' : 'are'} now short` : '');
@@ -1060,7 +1121,8 @@
   //  'scan' = the cards leave the collection now; you rescan them with the scanner (its pile cue says where each goes),
   //           load that CSV on the Sort tab, and the rescan check there shows any card of the deck not scanned yet.
   function dissolve(deck, how) {
-    const n = boxCopies(deck.id), at = coll.boxes.indexOf(deck), copy = JSON.parse(JSON.stringify(deck));
+    const n = boxCopies(deck.id), at = coll.boxes.indexOf(deck), copy = JSON.parse(JSON.stringify(deck)), px = proxyTotal(deck);
+    if (px) setTimeout(() => toast(`${deck.name} had ${px} prox${px === 1 ? 'y' : 'ies'}: take them out of the sleeves`, 6000), 5200);
     if (how === 'home') {
       const moves = takeApart(deck, true);
       coll.putaways.unshift({ t: Date.now(), label: `Dissolved ${deck.name}: ${n} cards back in their boxes`, type: 'dissolve', deck: copy, at, moves });
@@ -1184,7 +1246,11 @@
       if ((m = line.match(/^(\d+)\s*[x×]?\s+(.+)$/i))) { n = +m[1]; rest = m[2]; counted = true; }
       else if ((m = line.match(/^(.+?)\s+[x×](\d+)$/i))) { rest = m[1]; n = +m[2]; counted = true; }
       let card = idFromText(rest); const byIdHit = !!card;
-      if (!card) { const nm = rest.replace(/\s*\([^)]*\)\s*\S*$/, '').replace(/\s+[A-Z]{3}-[A-Z]{0,2}\d+\S*$/i, ''); if (byName.get(normName(nm))) card = baseCard(nm); }
+      if (!card) { const nm = rest.replace(/\s*\([^)]*\)\s*\S*$/, '').replace(/\s+[A-Z]{3}-[A-Z]{0,2}\d+\S*$/i, ''); if (byName.get(normName(nm))) card = baseCard(nm);
+        else { // signature spells: lists say "Icathian Rain", the card is "Icathian Rain - Kai'Sa"
+          const q = normName(nm) + ' ', m = q.length > 4 ? [...byName.keys()].filter(k => k.startsWith(q)) : [];
+          if (m.length === 1) card = baseCard(byName.get(m[0])[0].n);
+        } }
       if (card) out.push({ card, name: card.n, id: byIdHit ? card.i : null, foil: null, n, side });
       else if (counted || /\d/.test(rest)) bad.push(line);
     }
@@ -1193,20 +1259,25 @@
 
   /* ---- deck tiles and the open deck ---- */
   function deckStats(deck, idx) {
-    let want = 0, have = 0, pull = 0, miss = 0;
+    let want = 0, have = 0, pull = 0, miss = 0, bare = 0, prox = 0, gap = 0;
     for (const key of [...new Set(Object.keys(deck.list).map(baseKey))]) {
-      const tot = listTotal(deck, key), inD = inDeckN(deck, key), short = Math.max(0, tot - inD);
-      const avail = (idx.get(key) || []).filter(x => x.box.id !== deck.id).reduce((a, x) => a + x.n, 0);
-      want += tot; have += Math.min(inD, tot); pull += Math.min(short, avail); miss += Math.max(0, short - avail);
+      const tot = listTotal(deck, key), inD = inDeckN(deck, key), short = Math.max(0, tot - inD), px = Math.min(short, proxyN(deck, key));
+      const all = (idx.get(key) || []).filter(x => x.box.id !== deck.id);
+      const inBoxes = all.filter(x => !isDeck(x.box)).reduce((a, x) => a + x.n, 0), inDecks = all.filter(x => isDeck(x.box)).reduce((a, x) => a + x.n, 0);
+      const fromBox = Math.min(short, inBoxes), fromDeck = Math.min(Math.max(0, short - fromBox - px), inDecks);
+      const missK = short - fromBox - fromDeck;
+      want += tot; have += Math.min(inD, tot); pull += fromBox + fromDeck; miss += missK; bare += Math.max(0, missK - px);
+      prox += px; gap += Math.max(0, short - px); // gap: slots with neither a real card nor a proxy
     }
-    return { want, have, pull, miss, cards: boxCopies(deck.id) };
+    return { want, have, pull, miss, bare, prox, gap, out: proxyOutTotal(deck), cards: boxCopies(deck.id) };
   }
   function renderDecks() {
     const el = $('#decks'); if (!el) return;
     const idx = nameIndex();
-    el.innerHTML = `<div class="dhead"><h3>Decks</h3><button id="newDeck">+ New deck</button></div><div class="dlist">` +
+    const allPx = deckBoxes().reduce((a, d) => a + proxyTotal(d), 0);
+    el.innerHTML = `<div class="dhead"><h3>Decks</h3><button id="newDeck">+ New deck</button>${allPx ? `<button id="proxyAll" aria-pressed="${showProxyAll}" title="Every proxy in every deck: what to buy">Proxy list (${allPx})</button>` : ''}</div>${showProxyAll && allPx ? proxyAllHtml() : ''}<div class="dlist">` +
       (deckBoxes().length ? deckBoxes().map(d => { const s = deckStats(d, idx);
-        return `<button class="box k-deck${openDeck === d.id ? ' sel' : ''}" data-deck="${d.id}"><b>${esc(d.name)}</b><span>${s.cards} card${s.cards === 1 ? '' : 's'}${s.want ? ` · list ${s.have}/${s.want}` : ''} · ${money(boxValue(d.id)) || '$0.00'}</span>${s.pull ? `<span class="dp">${s.pull} to pull</span>` : ''}${s.miss ? `<span class="dm">${s.miss} missing</span>` : ''}</button>`; }).join('')
+        return `<button class="box k-deck${openDeck === d.id ? ' sel' : ''}" data-deck="${d.id}"><b>${esc(d.name)}</b><span>${s.cards} card${s.cards === 1 ? '' : 's'}${s.want ? ` · list ${s.have}/${s.want}` : ''} · ${money(boxValue(d.id)) || '$0.00'}</span>${s.pull ? `<span class="dp">${s.pull} to pull</span>` : ''}${s.bare ? `<span class="dm">${s.bare} missing</span>` : ''}${s.prox ? `<span class="dx">${s.prox} prox${s.prox === 1 ? 'y' : 'ies'}</span>` : ''}${s.out ? `<span class="dm">${s.out} prox${s.out === 1 ? 'y' : 'ies'} to take out</span>` : ''}</button>`; }).join('')
         : '<p class="none">No decks yet. A deck holds real cards: adding one pulls it out of its box, so <b>Where is…</b> shows the deck.</p>') + '</div>';
     renderDeckView(idx);
   }
@@ -1233,7 +1304,7 @@
       const ch = cheapestOf(name), c = ch ? ch.c : baseCard(name), others = printingsOf(name).filter(x => !ch || x.i !== ch.c.i);
       return { name, n, side, c, p: ch ? ch.p : null, tot: ch ? ch.p * n : null, others, extra };
     };
-    const A = miss.map(m => row(m.name, m.n, null, Math.min(sideOf(m.name), m.n))).sort((a, b) => (b.tot ?? 0) - (a.tot ?? 0));
+    const A = miss.map(m => Object.assign(row(m.name, m.n, null, Math.min(sideOf(m.name), m.n)), { px: m.proxied || 0 })).sort((a, b) => (b.tot ?? 0) - (a.tot ?? 0));
     const B = [...inDecks].map(([nm, x]) => { const sm = Math.min(sideOf(nm), missN.get(normName(nm)) || 0); return row(nm, x.n, [...x.decks].join(', '), Math.min(sideOf(nm) - sm, x.n)); }).sort((a, b) => (b.tot ?? 0) - (a.tot ?? 0));
     return { A, B };
   }
@@ -1279,7 +1350,7 @@
     const ck = (sect, r) => { if (forPrint) return ''; const key = normName(r.name), o = selOf(deck, sect, key), mn = r.n - r.side;
       const box = (part, n, label, on) => `<label class="by ${part === 's' ? 'bys' : ''}" title="Include ${n} ${label} cop${n === 1 ? 'y' : 'ies'} in the TCGplayer copy"><input type="checkbox" data-ms="${sect}|${esc(key)}|${part}" ${on ? 'checked' : ''}>${n} ${label}</label>`;
       return `<td class="cp">${mn ? box('m', mn, 'main', o.m) : '<span class="by nil"></span>'}${r.side ? box('s', r.side, 'sideboard', o.s) : ''}</td>`; };
-    const tr = (r, sect) => `<tr>${forPrint ? `<td class="q">${r.n}×${r.side ? ` <small>(${r.side >= r.n ? 'sideboard' : r.side + ' sideboard'})</small>` : ''}</td>` : ck(sect, r)}<td class="nm"><b>${esc(r.name)}</b>${r.extra ? ` <small>in ${esc(r.extra)}</small>` : ''}</td>
+    const tr = (r, sect) => `<tr>${forPrint ? `<td class="q">${r.n}×${r.side ? ` <small>(${r.side >= r.n ? 'sideboard' : r.side + ' sideboard'})</small>` : ''}</td>` : ck(sect, r)}<td class="nm"><b>${esc(r.name)}</b>${r.extra ? ` <small>in ${esc(r.extra)}</small>` : ''}${r.px ? ` <span class="pxtag">${r.px >= r.n ? 'proxied' : r.px + ' proxied'}</span>` : ''}</td>
       <td class="cd">${r.c ? `<span class="pc">${esc(r.c.c.split('/')[0])}</span> ${esc(setNameOf2(r.c))} · ${esc(r.c.r)}${r.c.f === 'f' ? ' · foil' : ''}` : ''}</td>
       <td class="pr">${r.p != null ? money(r.p) : '—'}</td><td class="pr"><b>${r.tot != null ? money(r.tot) : '—'}</b></td>
       <td class="oth" title="${esc(r.others.map(o => `${o.c.split('/')[0]} ${setNameOf2(o)} ${o.r}${priceOf(o.i) != null ? ' ' + money(priceOf(o.i)) : ''}`).join('\n'))}">${r.others.slice(0, 3).map(o => `${esc(o.c.split('/')[0])}${priceOf(o.i) != null ? ' ' + money(priceOf(o.i)) : ''}`).join(', ')}${r.others.length > 3 ? ` <span class="more">+${r.others.length - 3} more</span>` : ''}</td></tr>`;
@@ -1303,6 +1374,32 @@
     w.document.write(`<!DOCTYPE html><title>${esc(deck.name)} pick list</title><style>body{font:13px/1.45 -apple-system,system-ui,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0 0 12px}h5{font-size:14px;margin:14px 0 4px;border-bottom:1px solid #999;padding-bottom:2px}.mute{color:#666;font-weight:400}ul{margin:0;padding:0;list-style:none;columns:2;column-gap:24px}li{padding:2px 0 2px 20px;position:relative;break-inside:avoid}li::before{content:"";position:absolute;left:0;top:5px;width:10px;height:10px;border:1.5px solid #333;border-radius:2px}.pc{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:#444}.foil{color:#8a5a00}</style><h1>${esc(deck.name)}: cards to pull</h1>${pickHtml(deck)}`);
     w.document.close(); w.focus(); setTimeout(() => w.print(), 200);
   }
+  // proxies as rows: [{deck, key, name, n, c (cheapest printing), p}]
+  function proxyRows(decks) {
+    const rows = [];
+    for (const d of decks) for (const [key, n] of Object.entries(d.proxy || {})) {
+      if (n <= 0) continue; const name = nameOfKey(d, key), ch = cheapestOf(name);
+      rows.push({ deck: d, key, name, n, c: ch ? ch.c : baseCard(name), p: ch ? ch.p : null });
+    }
+    return rows.sort((a, b) => a.deck.name.localeCompare(b.deck.name) || a.name.localeCompare(b.name));
+  }
+  function proxyText(decks) { // "Irelia\n2 Vex, Apathetic\n…", one block per deck
+    return decks.filter(d => proxyTotal(d)).map(d => `${d.name} (${proxyTotal(d)} proxies)\n` + proxyRows([d]).map(r => `${r.n} ${r.name.replace(/ - /, ', ')}`).join('\n')).join('\n\n');
+  }
+  function proxyTcgText(decks) { // one Mass Entry list for all of them (same card in two decks = one line)
+    const lines = new Map();
+    for (const r of proxyRows(decks)) { const c = tcgPick(r.name); if (!c) continue; const k = `${tcgName(c)} [${c.s}]`; lines.set(k, (lines.get(k) || 0) + r.n); }
+    return [...lines].map(([k, n]) => `${n} ${k}`).join('\n');
+  }
+  function proxyTableHtml(decks) {
+    const rows = proxyRows(decks); if (!rows.length) return '<p class="none">No proxies.</p>';
+    const tot = rows.reduce((a, r) => a + (r.p || 0) * r.n, 0), multi = decks.length > 1;
+    return `<table class="mtab ptab"><tr>${multi ? '<th>Deck</th>' : ''}<th>Proxies</th><th>Card</th><th>Cheapest printing</th><th>Each</th><th>Total</th></tr>${rows.map(r => `<tr>${multi ? `<td>${esc(r.deck.name)}</td>` : ''}<td class="q"><b>${r.n}</b></td><td class="nm"><b>${esc(r.name)}</b></td><td class="cd">${r.c ? `<span class="pc">${esc(r.c.c.split('/')[0])}</span> ${esc(setNameOf2(r.c))} · ${esc(r.c.r)}` : ''}</td><td class="pr">${r.p != null ? money(r.p) : '—'}</td><td class="pr"><b>${r.p != null ? money(r.p * r.n) : '—'}</b></td></tr>`).join('')}</table><p class="mtot">${rows.reduce((a, r) => a + r.n, 0)} proxies · to buy them all: <b>${money(tot)}</b> <span class="mute">(market prices, cheapest printing)</span></p>`;
+  }
+  function proxyAllHtml() {
+    const decks = deckBoxes().filter(d => proxyTotal(d));
+    return `<div class="pick pxl"><div class="drow"><b>Proxy list: every deck</b><span class="mute">${decks.map(d => `${esc(d.name)} ${proxyTotal(d)}`).join(' · ')}</span><button id="pxAllCopy">Copy list</button><button id="pxAllTcg" class="primary">Copy all for TCGplayer</button></div>${proxyTableHtml(decks)}</div>`;
+  }
   function renderDeckView(idx) {
     const v = $('#deckView'), d = openDeck && boxById(openDeck);
     if (!isDeck(d)) { v.innerHTML = ''; return; }
@@ -1325,24 +1422,29 @@
     const shortOf = r => { if (r.extra) return 0; return Math.max(0, r.L.n - r.inN); };
     const row = r => {
       const short = shortOf(r), availN = r.avail.reduce((a, x) => a + x.n, 0), otherN = r.other.reduce((a, x) => a + x.n, 0);
-      const canBox = Math.min(short, availN), canDeck = Math.min(short - canBox, otherN), miss = short - canBox - canDeck;
+      // proxies cover the main row first, like real copies
+      const pxAll = r.extra ? 0 : proxyN(d, r.key), mainShort = r.side ? Math.max(0, ((d.list[r.key] || {}).n || 0) - Math.min(inDeckN(d, r.key), (d.list[r.key] || {}).n || 0)) : 0;
+      const px = r.extra ? 0 : r.side ? Math.min(short, Math.max(0, pxAll - mainShort)) : Math.min(short, pxAll);
+      const canBox = Math.min(short, availN), canDeck = Math.min(Math.max(0, short - canBox - px), otherN), miss = Math.max(0, short - canBox - canDeck - px);
       const printings = r.inD.map(([k, c]) => { const p = keyParts(k), cd = cardOf(p.id); return `${esc(cd ? cd.c.split('/')[0] : p.id)}${p.foil ? ' ✦' : ''}${c > 1 ? ' ×' + c : ''}`; }).join(', ');
       const allP = printingsOf(r.L.name), allTxt = allP.length > 1 ? `<span class="allp" title="${esc(allP.map(c => `${c.c.split('/')[0]} ${setNameOf2(c)} ${c.r}${priceOf(c.i) != null ? ' ' + money(priceOf(c.i)) : ''}`).join('\n'))}">Any of: ${allP.slice(0, 4).map(c => esc(c.c.split('/')[0])).join(', ')}${allP.length > 4 ? ` +${allP.length - 4}` : ''}</span>` : '';
       const status = r.extra ? '<span class="st ex">Not on the list</span>'
         : short === 0 ? `<span class="st ok">✓${r.extraN ? ` +${r.extraN} extra` : ''}</span>`
-        : [canBox ? `<span class="st pull" title="Copies there: ${esc(where(r.avail))}">Pull ${canBox} · ${esc([...new Set(r.avail.map(x => x.box.name))].join(', '))}</span>` : '', canDeck ? `<span class="st pull deckp" title="Copies there: ${esc(where(r.other))}">${canDeck} only in ${esc([...new Set(r.other.map(x => x.box.name))].join(', '))}</span>` : '', miss ? `<span class="st miss">Missing ${miss}</span>` : ''].join(' ');
+        : [px ? `<span class="st prox" title="${canBox ? `A real copy is in ${esc(where(r.avail))}: Pull swaps it in for the proxy` : 'A proxy stands in until you get the card'}">Proxy ${px}${canBox ? ` · real in ${esc([...new Set(r.avail.map(x => x.box.name))].join(', '))}` : ''}</span>` : '',
+           canBox > 0 && !px ? `<span class="st pull" title="Copies there: ${esc(where(r.avail))}">Pull ${canBox} · ${esc([...new Set(r.avail.map(x => x.box.name))].join(', '))}</span>` : canBox > px ? `<span class="st pull">Pull ${canBox - px} more</span>` : '',
+           canDeck ? `<span class="st pull deckp" title="Copies there: ${esc(where(r.other))}">${canDeck} only in ${esc([...new Set(r.other.map(x => x.box.name))].join(', '))}</span>` : '', miss ? `<span class="st miss">Missing ${miss}</span>` : ''].join(' ');
       const mv = r.inN || r.extra ? `<select class="dkMove" aria-label="Move a copy"><option value="">Move 1…</option><option value="home">Back to its box</option>${others.map(o => `<option value="${o.id}">To ${esc(o.name)}</option>`).join('')}</select>` : '';
-      return `<tr data-key="${esc(r.lk)}"><td class="th">${r.card && r.card.m ? `<img loading="lazy" alt="" onerror="this.style.visibility='hidden'" src="${esc(imgUrl(r.card))}" data-big="${esc(imgUrl(r.card))}">` : ''}</td>
+      return `<tr data-key="${esc(r.lk)}"><td class="th">${r.card && r.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(r.card))}" data-big="${esc(imgUrl(r.card))}">` : ''}</td>
         <td class="qty">${r.extra ? `<b>${r.inN}</b>` : `<b>${r.inN}</b>/${r.L.n}`}</td>
         <td class="nm"><b>${esc(r.L.name)}</b> <small>${printings ? 'In it: ' + printings : (r.card ? esc(r.card.c.split('/')[0]) : '')}</small>${allTxt}</td>
         <td class="stc">${status}</td>
         <td class="pr">${money(r.card ? priceOf(r.card.i) : null)}</td>
         <td class="acts">${r.extra ? `<button data-act="keep" title="Add it to the deck list">Add to list</button>${mv}<span class="nilw"></span>`
-          : `<button data-act="pull" class="${canBox || canDeck ? '' : 'nil'}" title="Move the copies into this deck${canDeck && !canBox ? ' (from the other deck)' : ''}">Pull</button><button data-act="have" class="${miss ? '' : 'nil'}" title="I have this card, it just was never put in a box: add it as a new card">+ I have it</button><button data-act="swap" title="${r.side ? 'Move one to the main deck' : 'Move one to the sideboard'}">${r.side ? '→ Main' : '→ Side'}</button>${mv || '<select class="dkMove nil" tabindex="-1" aria-hidden="true"><option>Move 1…</option></select>'}<button data-act="minus" title="One fewer in the list (a copy goes back to its box)">−</button><button data-act="plus" title="One more in the list (pulled from a box if there is one)">+</button><button data-act="rm" title="Take it off the list; copies go back to their boxes">✕</button>`}</td></tr>`;
+          : `<button data-act="pull" class="${canBox || canDeck ? '' : 'nil'}" title="Move the copies into this deck${canDeck && !canBox ? ' (from the other deck)' : ''}${px && canBox ? '; real cards replace proxies' : ''}">Pull</button><button data-act="proxy" class="${short || pxAll ? (px ? 'on' : '') : 'nil'}" title="${px ? 'Remove the proxies for this card' : 'Proxy the copies this deck is short (until you get them)'}">${px ? 'Unproxy' : 'Proxy'}</button><button data-act="have" class="${miss ? '' : 'nil'}" title="I have this card, it just was never put in a box: add it as a new card">+ I have it</button><button data-act="swap" title="${r.side ? 'Move one to the main deck' : 'Move one to the sideboard'}">${r.side ? '→ Main' : '→ Side'}</button>${mv || '<select class="dkMove nil" tabindex="-1" aria-hidden="true"><option>Move 1…</option></select>'}<button data-act="minus" title="One fewer in the list (a copy goes back to its box)">−</button><button data-act="plus" title="One more in the list (pulled from a box if there is one)">+</button><button data-act="rm" title="Take it off the list; copies go back to their boxes">✕</button>`}</td></tr>`;
     };
     const sum = g => rows[g].reduce((a, r) => a + (r.extra ? r.inN : r.L.n), 0);
     const tables = Object.keys(DGROUPS).filter(g => rows[g].length).map(g => `<h4 class="dg">${DGROUPS[g]} <span class="mute">${sum(g)}</span></h4><table class="dtab">${rows[g].map(row).join('')}</table>`).join('');
-    v.innerHTML = `<div class="bv k-deck dv"><header><h2>${esc(d.name)} <span class="mute">· ${s.cards} card${s.cards === 1 ? '' : 's'} in it${s.want ? ` · list ${s.have}/${s.want}` : ''}${s.pull ? ` · <span class="dp">${s.pull} to pull</span>` : ''}${s.miss ? ` · <span class="dm">${s.miss} missing</span>` : ''} · ${money(boxValue(d.id)) || '$0.00'}</span></h2>
+    v.innerHTML = `<div class="bv k-deck dv"><header><h2>${esc(d.name)} <span class="mute">· ${s.cards} card${s.cards === 1 ? '' : 's'} in it${s.want ? ` · list ${s.have}/${s.want}` : ''}${s.pull ? ` · <span class="dp">${s.pull} to pull</span>` : ''}${s.bare ? ` · <span class="dm">${s.bare} missing</span>` : ''}${s.prox ? ` · <span class="dx">${s.prox} prox${s.prox === 1 ? 'y' : 'ies'}</span>` : ''} · ${money(boxValue(d.id)) || '$0.00'}</span></h2>
         <input type="text" id="deckName" value="${esc(d.name)}" aria-label="Deck name"><button id="deckRename">Rename</button><button id="deckClose">Close</button></header>
       <div class="dadd">
         <div class="drow"><div class="seg" role="group" aria-label="Adding a card">${Object.entries(DECK_MODES).map(([k, l]) => `<button data-mode="${k}" aria-pressed="${k === mode}">${l}</button>`).join('')}</div>
@@ -1355,10 +1457,12 @@
           <div class="drow"><button class="primary" id="dkPasteBtn">Add these cards</button><label class="btn">Load CSV<input type="file" id="dkCsv" accept=".csv,text/csv"></label><span class="mute">The mode above decides whether they're pulled, new, or list only.</span></div>
         </details>
         <div class="drow dbtns"><button id="deckPick" ${s.pull || s.miss ? '' : 'disabled'} aria-pressed="${showPick}">Pick list by box</button><button id="deckPull" ${s.pull ? '' : 'disabled'}>Pull all${s.pull ? ` (${s.pull})` : ''}</button><button id="deckUndo" ${d.hist && d.hist.length ? '' : 'disabled'} title="${d.hist && d.hist[0] ? esc('Undo: ' + d.hist[0].label) : ''}">Undo</button>
-          <button id="deckRb" title="The cards in this deck, for riftbound.gg">riftbound.gg CSV</button><button id="deckMissShow" aria-pressed="${showMiss}" title="What you'd need to get: cheapest printing, set, rarity, price, total">Missing cards</button><button id="deckMiss" ${s.miss ? '' : 'disabled'} title="Cards on the list you don't own, as a riftbound.gg CSV (a want list)">Missing list CSV</button>
+          <button id="deckRb" title="The cards in this deck, for riftbound.gg">riftbound.gg CSV</button><button id="deckMissShow" aria-pressed="${showMiss}" title="What you'd need to get: cheapest printing, set, rarity, price, total">Missing cards</button><button id="deckProxyRest" ${s.gap ? '' : 'disabled'} title="Proxy every copy you can't pull from a box (missing, or only in another deck). Real cards replace them later.">Proxy the rest</button><button id="deckProxyShow" ${s.prox ? '' : 'disabled'} aria-pressed="${showProxy}" title="This deck's proxies, to copy or buy">Proxies${s.prox ? ` (${s.prox})` : ''}</button><button id="deckMiss" ${s.miss ? '' : 'disabled'} title="Cards on the list you don't own, as a riftbound.gg CSV (a want list)">Missing list CSV</button>
           <button id="deckApart" ${s.cards ? '' : 'disabled'} title="Every card goes back to the box the sorter picks; the deck and its list stay">Take apart</button><button id="deckDissolve" title="${s.cards ? 'The deck goes away: put its cards where they belong, or rescan them' : 'Nothing is in this deck, so the list just goes away (Undo brings it back)'}">${s.cards ? 'Dissolve…' : 'Remove list'}</button></div>
         ${dissolveAsk ? `<div class="dask"><b>Dissolve ${esc(d.name)}?</b> <span class="mute">${s.cards} card${s.cards === 1 ? '' : 's'}; the deck and its list are removed (Undo at the top of the tab brings it back).</span>
           <div class="drow"><button class="primary" id="dsScan" title="The deck leaves your collection now. Scan its cards with the scanner (the pile cue says where each goes), load the CSV on the Sort tab: it checks every card got scanned, then Put away.">Rescan with the scanner</button><button id="dsHome" title="Every card moves to the box the sorter picks; you get a put-back list by box to print">Put every card where it belongs</button><button id="dsNo">Cancel</button></div></div>` : ''}
+        ${s.out ? `<div class="pxout"><div class="drow"><b>Take these proxies out</b><span class="mute">Real cards replaced them.</span><button id="pxOutDone" class="primary">Done</button></div><ul>${Object.entries(d.proxyOut).map(([k, n]) => `<li>${esc(nameOfKey(d, k))}${n > 1 ? ` <b>×${n}</b>` : ''}</li>`).join('')}</ul></div>` : ''}
+        ${showProxy && s.prox ? `<div class="pick pxl"><div class="drow"><b>Proxies in ${esc(d.name)}</b><span class="mute">${s.prox} card${s.prox === 1 ? '' : 's'} standing in until you get them. Pull swaps a real card in once it's in a box.</span><button id="pxCopy">Copy list</button><button id="pxTcg" class="primary">Copy for TCGplayer</button></div>${proxyTableHtml([d])}</div>` : ''}
         ${showMiss ? `<div class="pick miss"><div class="drow"><b>Missing cards</b><span class="mute">Priced at the cheapest printing of each card.</span><button id="missPrint">Print</button></div><p class="mhelp">Each row shows how many you still need, split into <b>main</b> deck and <b>sideboard</b> copies. Ticked boxes go into the TCGplayer copy at the bottom; untick what you don't want to buy.</p>${missHtml(d)}</div>` : ''}
         ${showPick ? `<div class="pick"><div class="drow"><b>Pick list</b><span class="mute">What's still to pull, by box, in card-number order. Nothing moves until you press Pull all.</span><button id="pickPrint">Print</button></div>${pickHtml(d)}</div>` : ''}
         ${lastDeckMsg ? `<p class="dmsg">${esc(lastDeckMsg)}</p>` : ''}
@@ -1405,6 +1509,9 @@
     addToDeck(d, [{ card: c, name: c.n, id: null, foil: null, n: 1, side: deckSide }], mode, c.n); dkText = ''; renderColl(); $('#dkIn').focus();
   }
   $('#tabColl').addEventListener('click', e => {
+    if (e.target.id === 'proxyAll') { showProxyAll = !showProxyAll; renderColl(); return; }
+    if (e.target.id === 'pxAllCopy') { const t = proxyText(deckBoxes()); copyText(t).then(ok => toast(ok ? 'Copied the proxy list (all decks)' : 'Copy failed')); return; }
+    if (e.target.id === 'pxAllTcg') { const t = proxyTcgText(deckBoxes()); copyText(t).then(ok => toast(ok ? `Copied ${t.split('\n').length} lines for TCGplayer Mass Entry (all decks)` : 'Copy failed')); return; }
     if (e.target.id === 'newDeck') { const d = newDeck(); openDeck = d.id; store.set('openDeck', openDeck); lastDeckMsg = ''; dkText = ''; dkPasteText = ''; dissolveAsk = false; showPick = false; saveColl(true); renderColl(); setTimeout(() => { const n = $('#deckName'); if (n) { n.focus(); n.select(); } }, 0); return; }
     const tile = e.target.closest('[data-deck]');
     if (tile) { openDeck = openDeck === tile.dataset.deck ? null : tile.dataset.deck; store.set('openDeck', openDeck); lastDeckMsg = ''; dkText = ''; dkPasteText = ''; dissolveAsk = false; showPick = false; renderColl(); if (openDeck) $('#deckView').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
@@ -1422,6 +1529,11 @@
     else if (id === 'deckPick') { showPick = !showPick; renderColl(); }
     else if (id === 'pickPrint') printPick(d);
     else if (id === 'deckMissShow') { showMiss = !showMiss; renderColl(); }
+    else if (id === 'deckProxyRest') { const n = proxyRest(d); if (n) { lastDeckMsg = `Proxied ${n} card${n === 1 ? '' : 's'} you don't have in a box. Pull fills the rest from your boxes.`; toast(lastDeckMsg); saveColl(true); } renderColl(); }
+    else if (id === 'deckProxyShow') { showProxy = !showProxy; renderColl(); }
+    else if (id === 'pxOutDone') { d.proxyOut = {}; saveColl(true); renderColl(); }
+    else if (id === 'pxCopy') { const t = proxyText([d]); copyText(t).then(ok => toast(ok ? 'Copied the proxy list' : 'Copy failed')); }
+    else if (id === 'pxTcg') { const t = proxyTcgText([d]); copyText(t).then(ok => toast(ok ? `Copied ${t.split('\n').length} lines for TCGplayer Mass Entry` : 'Copy failed')); }
     else if (id === 'missPrint') printMiss(d);
     else if (id === 'tcgCopy') { const t = tcgText(d); if (!t) { toast('Nothing ticked'); return; } $('#tcgText').value = t; copyText(t).then(ok => toast(ok ? `Copied ${t.split('\n').length} line${t.includes('\n') ? 's' : ''} for TCGplayer Mass Entry` : 'Copy failed: select the text in the box and copy it')); }
     else if (b.dataset.sel) { // quick selection: sideboard all/none, other decks all/none, reset
@@ -1458,9 +1570,12 @@
     else if (tr && b.dataset.act && (L || ['keep'].includes(b.dataset.act))) {
       const act = b.dataset.act; let moves = [], list = [];
       const was = L ? Object.assign({}, L) : null;
-      if (act === 'pull') moves = pullCopies(d, key, Math.max(0, listTotal(d, key) - inDeckN(d, key)), { id: L.id });
+      if (act === 'pull') moves = fillCopies(d, key, Math.max(0, listTotal(d, key) - inDeckN(d, key)), { id: L.id });
+      else if (act === 'proxy') { const before = Object.assign({}, d.proxy || {}), short = Math.max(0, listTotal(d, key) - inDeckN(d, key)); d.proxy = d.proxy || {};
+        if (proxyN(d, key)) { delete d.proxy[key]; lastDeckMsg = `${L.name}: proxies removed (take them out of the sleeves)`; } else if (short) { d.proxy[key] = short; lastDeckMsg = `${L.name}: ${short} prox${short === 1 ? 'y' : 'ies'}`; } else return;
+        deckHist(d, `Proxy: ${L.name}`, [], [], [], before); toast(lastDeckMsg); saveColl(true); renderColl(); return; }
       else if (act === 'have') { const c = (L.id && cardOf(L.id)) || baseCard(L.name); if (!c || listTotal(d, key) <= inDeckN(d, key)) return; const k = `${c.i}|${c.f === 'f' ? 'f' : 'n'}`; coll.items[d.id][k] = (coll.items[d.id][k] || 0) + 1; deckHist(d, `New: ${c.n}`, [], [{ k, n: 1 }], []); lastDeckMsg = `Added ${c.n} as a new card`; saveColl(true); renderColl(); return; }
-      else if (act === 'plus') { L.n++; list = [{ key: lk, d: 1 }]; if (mode === 'pull') moves = pullCopies(d, key, Math.max(0, listTotal(d, key) - inDeckN(d, key)), { id: L.id }); }
+      else if (act === 'plus') { L.n++; list = [{ key: lk, d: 1 }]; if (mode === 'pull') moves = fillCopies(d, key, Math.max(0, listTotal(d, key) - inDeckN(d, key)), { id: L.id }); }
       else if (act === 'minus') { L.n--; list = [{ key: lk, was }]; if (L.n <= 0) delete d.list[lk]; const over = inDeckN(d, key) - listTotal(d, key); if (over > 0) moves = returnCopies(d, key, over); }
       else if (act === 'rm') { delete d.list[lk]; list = [{ key: lk, was }]; const over = inDeckN(d, key) - listTotal(d, key); if (over > 0) moves = returnCopies(d, key, over); }
       else if (act === 'swap') { // one copy between main deck and sideboard (list only: the cards stay in the deck box)
@@ -1595,7 +1710,7 @@
     if (!card) { box.classList.add('blank'); img.hidden = true; pile.hidden = true; nm.textContent = ''; meta.textContent = 'The card, its pile, and its box show here.'; renderQeLog(); return; }
     box.classList.remove('blank');
     const r = rows.filter(y => y.id === card.i && y.foil === foil).pop(), d = r ? r.dest : 'junk';
-    if (card.m && DATA.img) { img.src = DATA.img + card.m + '?w=480'; img.hidden = false; ph.hidden = true; } else { img.hidden = true; ph.hidden = false; ph.textContent = card.n; }
+    if (card.m && DATA.img) { img.onerror = () => { img.onerror = () => { img.hidden = true; }; img.src = DATA.img + card.m; }; img.src = DATA.img + card.m + '?w=480&fm=webp&q=75'; img.hidden = false; ph.hidden = true; } else { img.hidden = true; ph.hidden = false; ph.textContent = card.n; }
     pile.className = 'pile pile-' + d; pile.hidden = false;
     $('#qePileName').textContent = PILE[d]; $('#qePileBox').textContent = '→ ' + dName(d);
     nm.className = 'qeName'; nm.textContent = `${card.n}${foil ? ' ✦' : ''}${n > 1 ? ' ×' + n : ''}`;
@@ -1689,7 +1804,7 @@
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.36';
+  const SORT_VERSION = '1.38';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;
@@ -1733,6 +1848,6 @@
     const h = qeHist[0]; if (h && byId.get(h.id.toUpperCase())) qeShow(byId.get(h.id.toUpperCase()), h.foil, h.n); else renderQeLog();
     showTab(store.get('tab', 'sort'));
   }
-  window.__sort = { get rows() { return rows; }, csvFor, S, build, render, get over() { return over; }, get pulled() { return pulled; }, get coll() { return coll; }, get input() { return input; }, qeParse, numHits, tcgText: (d, w) => tcgText(d, w), boxCheck: () => boxCheck(), parseDeckText: (t, sd) => parseDeckText(t, sd) };
+  window.__sort = { normName: t => normName(t), inDeckN, listTotal, deckBoxes, pullCopies, proxyRest, proxyRows, proxyText, proxyTcgText, fillCopies, pullAll, fixAllProxies, deckStats, nameIndex, returnCopies, homeBox, saveColl, deckHist,  get rows() { return rows; }, csvFor, S, build, render, get over() { return over; }, get pulled() { return pulled; }, get coll() { return coll; }, get input() { return input; }, qeParse, numHits, tcgText: (d, w) => tcgText(d, w), boxCheck: () => boxCheck(), parseDeckText: (t, sd) => parseDeckText(t, sd) };
   boot();
 })();

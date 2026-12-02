@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.36 (shown next to the title in the app).
+Version 1.38 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -135,7 +135,7 @@ open a newer one.
   lists matching cards you don't own, at the bottom.
 - Tap a card: picture, play rate, price, which pile it sorts to, how many you own, and one row per box and finish
   with **−**, **+**, and **Move 1…** (to another box or deck). **+ Add 1** adds a copy to any box (normal or foil).
-  **Deck lists** shows each deck that lists the card and how many are in it; **Other printings** shows the
+  **Deck lists** shows each deck that lists the card, how many are in it and how many are proxies; **Other printings** shows the
   card's other versions and how many of each you own. **Undo** reverses the last change (a move is one change).
 - **While scanning or typing:** under the stats, a blue line says `In collection 3: Meta 1 ×2 · Junk 1 ✦1`, or
   *Not in your collection* (with a count of other printings you own). Tap it to open the card.
@@ -162,6 +162,9 @@ without the camera (it's ready as soon as the card list loads) and keeps the scr
 - Cards go into the same list as scanned cards (into the binder picked under **Into**), so export and
   **Load** in the box sorter work the same. A Bluetooth or computer keyboard works too: digits, `a`,
   Backspace, Enter = OK, `-` = Undo, Esc = Done.
+- Pictures load fast: they come as small WebP files, and after the second digit the keypad already fetches
+  the pictures of the cards the number can still become, so the picture is there when the card is added.
+  While a new picture loads, the old one is dimmed so it never looks like the wrong card.
 
 - Drop a card. When it's read, the phone sounds, the frame flashes, and the name shows in gold.
   The sound tells you what it is without looking: the usual short **beep** for junk, runes, and
@@ -466,6 +469,9 @@ A deck is a place in your collection, like a box: its cards are physically out o
   - **New cards**: cards that were never put in a box (an opened precon): they're added to the
     collection, in the deck.
   - **List only**: just the list; each card shows where to pull it from.
+  - In **Pull** and **New cards**, a card the list already asks for (and the deck doesn't have yet) fills
+    that slot, main deck or sideboard, so a card you bought for a proxied slot replaces the proxy. The list
+    only grows once every copy it asks for is in the deck.
 - **Main deck / Sideboard** decides where typed and pasted cards go on the list (the cards themselves
   share the deck box). **→ Side** / **→ Main** on a row moves one between them.
 - Ways in: the box (card numbers with the numpad keys and set buttons, autofill at 3 digits, or a
@@ -500,6 +506,15 @@ A deck is a place in your collection, like a box: its cards are physically out o
 - **Undo** reverses the deck's last change. **riftbound.gg CSV** = the cards in the deck; **Missing list
   CSV** = what you don't own (a want list).
 - **Take apart**: every card goes back to the box the sorter picks; the deck and its list stay.
+- **Proxies** (stand-ins for cards you don't have yet): **Proxy the rest** proxies every copy on the list you can't pull
+  from a box (cards you don't own, or that are only in another deck); **Proxy / Unproxy** on a row does one card. The deck
+  counts them (`31 proxies`), its rows say `Proxy 2`, and **Missing** only counts slots with neither a real card nor a
+  proxy. A deck never holds more real cards plus proxies than its list: when a real copy comes in (Pull from a box,
+  **+ I have it**, **New cards**, or moved in on the phone) a proxy goes, and a purple **Take these proxies out** box
+  names them (**Done** clears it). Pull and **Pull all** fill proxied slots from your **boxes only**, never from another
+  deck, so building one deck never leaves another short. **Proxies (N)** lists the deck's proxies with prices, **Copy list**
+  (deck format) and **Copy for TCGplayer**; **Proxy list** next to **+ New deck** does the same for every deck. Undo
+  restores proxies with the cards. Buying: scan the real card (or put it in a box), then **Pull** in the deck.
 - **Remove list** (a deck with no cards in it, only a list): goes away at once, no questions;
   **Undo** on the Collection tab brings it back.
 - **Dissolve…**: the deck goes away, two ways:
