@@ -1,6 +1,20 @@
 # Rift Scanner
 
-Version 2.3 (shown next to the title in the app).
+Version 2.4 (shown next to the title in the app).
+
+**What's new in 2.4: export a deck list**
+- Box sorter → Collection → open a deck → **Export list**. Phone → Deck check → **Export** next to a deck (or
+  **Export list** while checking a saved deck).
+- **Copy text** (main option), **Share…** (phone, and browsers that have a share sheet), **Save .txt**.
+- Two layouts: **Piltover Archive** (legend, chosen champion, main deck, battlefields, runes, blank lines between,
+  sideboard last under "Sideboard:") or **With headings** (Legend:, Champion:, Main Deck:, Battlefields:, Runes:,
+  Sideboard:). Names are written the official way: "Kai'Sa, Survivor", and signature cards without the champion
+  ("Icathian Rain").
+- It exports the deck's **list** (what it should have; proxies count as the card). A check under the text shows
+  Legend 1/1, Main deck 40/40, Battlefields 3/3, Runes 12/12 (orange if off) and the sideboard count.
+- **Chosen champion:** the first champion unit of the legend's champion, or pick another (or None) from the menu; the
+  sorter saves the choice with the deck. Pasting a list with a "Champion:" heading sets it.
+- The card list now marks legends and champion units (from TCGplayer's card data).
 
 **What's new in 2.3:** the box sorter's version label was stuck on v2.0 (it had its own number that wasn't bumped),
 so it kept offering "Reload for v2.x" even after reloading. Both pages now read their version from the same place

@@ -40,12 +40,14 @@
   /* A pasted decklist: "3 Card Name", "Card Name x3", "1x OGN-039", section headers (Legend:, Champion:, Main Deck:,
      Battlefields:, Runes:, Sideboard:). Lines it can't read come back in bad. */
   function parse(text) {
-    const map = new Map(), bad = []; let side = false;
+    const map = new Map(), bad = []; let side = false, champNext = false, champ = null;
     for (const raw of String(text || '').split(/\r?\n/)) {
       const line = raw.replace(/\t/g, ' ').trim();
       if (!line || /^(\/\/|#)/.test(line)) continue;
       if (/^side\s*-?\s*(board|deck)\b/i.test(line) && !/^\d/.test(line)) { side = true; continue; }
-      if (/:\s*(\(\d+\))?$/.test(line) || /^(main\s*deck|deck|legend|champion|chosen champion|runes?|battlefields?)\s*(\(\d+\))?$/i.test(line)) { side = false; continue; }
+      if (/:\s*(\(\d+\))?$/.test(line) || /^(main\s*deck|deck|legend|champion|chosen champion|runes?|battlefields?)\s*(\(\d+\))?$/i.test(line)) {
+        side = false; champNext = /^(chosen\s+)?champion\b/i.test(line); continue; // the card under "Champion:" is the chosen champion
+      }
       let n = 1, rest = line, m;
       if ((m = line.match(/^(\d+)\s*[x×]?\s+(.+)$/i))) { n = +m[1]; rest = m[2]; }
       else if ((m = line.match(/^(.+?)\s+[x×](\d+)$/i))) { rest = m[1]; n = +m[2]; }
@@ -54,8 +56,9 @@
       const key = norm(card.n), mk = key + (side ? '#side' : '');
       const e = map.get(mk) || { key, name: card.n, id: card.i, n: 0, side };
       e.n += n; map.set(mk, e);
+      if (champNext && !champ && !side) champ = key; champNext = false;
     }
-    return { entries: [...map.values()], bad };
+    return { entries: [...map.values()], bad, champ };
   }
   /* Many cards at once, for typing or pasting what's in a deck: one per line or separated by commas, each with an
      optional count ("3 Defy", "Defy x3"). Names that contain a comma ("Orianna, Exquisite") are joined back up.
@@ -158,8 +161,79 @@
 .dk-nm{min-width:0}.dk-nm b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.25}.dk-nm small{opacity:.7;font-size:12px}
 .dk-pill{font-size:13px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 .miss .dk-pill{color:#ff7b72}.pxr .dk-pill{color:#f0a05a}.exr .dk-pill{color:#9db4ff}.ok .dk-pill{color:#5fc98a}
-.dk-done{margin-top:12px}.dk-done summary{cursor:pointer;font-weight:600;font-size:14px;padding:4px 0}`;
+.dk-done{margin-top:12px}.dk-done summary{cursor:pointer;font-weight:600;font-size:14px;padding:4px 0}
+.xp{display:flex;flex-direction:column;gap:8px}.xpRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.xpSeg{display:inline-flex;border:1px solid var(--line,#353b45);border-radius:8px;overflow:hidden}.xpSeg button{border:0;border-radius:0;margin:0}.xpSeg button[aria-pressed="true"]{background:var(--acc,#f0b429);color:#1a1404;font-weight:700}
+.xp textarea{width:100%;box-sizing:border-box;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;background:var(--panel2,#1b1f25);color:inherit;border:1px solid var(--line,#353b45);border-radius:8px;padding:8px 10px;resize:vertical}
+.xpCh{display:inline-flex;gap:6px;align-items:center;font-size:13px}.xpCh select{max-width:220px}
+.xpChk{display:flex;flex-wrap:wrap;gap:6px}.xpChk span{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line,#353b45)}.xpChk .ok{color:#7fd89f;border-color:#2e5b3d}.xpChk .off{color:#ffb86b;border-color:#6b4a22}
+.xpNote{font-size:12px;opacity:.75;margin:0}`;
     document.head.appendChild(s);
   }
-  window.DeckCheck = { norm, setCards, ready, cardById, find, parse, parseMany, fromDeck, compute, status, missingText, render, injectCss };
+  /* ---- Export a saved deck as text (v2.4) ----
+     The deck's LIST (what it should have; proxies count as the card), split the way deck sites show it: legend, chosen
+     champion, main deck, battlefields, runes, sideboard. Names are written the official way ("Kai'Sa, Survivor";
+     signature cards without the champion: "Icathian Rain"). Two layouts:
+       'pa'   Piltover Archive's copy-as-text: groups separated by blank lines, no headings (sideboard under "Sideboard:")
+       'head' the same groups with headings (Legend:, Champion:, Main Deck:, Battlefields:, Runes:, Sideboard:)
+     Both paste back into this app (deck check, the sorter's deck paste) and into deck sites.
+     The chosen champion: box.champ (a name key) if set, else the first champion unit of the legend's champion. It is
+     one copy of that card: the main deck lists the rest. */
+  const isRune = c => !!c && (/ Rune$/.test(c.n) || /-R\d/.test(c.i));
+  const champName = n => String(n).split(' - ')[0].trim();
+  let CHAMPS = null;
+  function exportName(card, fallback) {
+    let n = card ? card.n : String(fallback || '');
+    n = n.replace(/ - Starter$/, '');
+    if (!/ - /.test(n)) return n;
+    if (!CHAMPS) { CHAMPS = new Set(); for (const l of NAMES.values()) for (const c of l) if (c.k === 'L' || c.k === 'C') CHAMPS.add(champName(c.n)); }
+    const [a, b] = [n.slice(0, n.indexOf(' - ')), n.slice(n.indexOf(' - ') + 3)];
+    return card && (card.k === 'L' || card.k === 'C') || CHAMPS.has(a) ? `${a}, ${b}` : a; // "Icathian Rain - Kai'Sa" → "Icathian Rain"
+  }
+  function deckParts(box) {
+    const d = fromDeck(box), P = { name: d.name, legend: [], main: [], bf: [], rune: [], side: [], champ: null, champOpts: [] };
+    for (const e of d.entries) {
+      const c = (e.id && cardById(e.id)) || find(e.name), x = { key: e.key, name: e.name, n: e.n, card: c };
+      if (e.side) P.side.push(x);
+      else if (c && c.k === 'L' && !P.legend.length) P.legend.push(x);
+      else if (c && c.t === 'B') P.bf.push(x);
+      else if (isRune(c)) P.rune.push(x);
+      else P.main.push(x);
+    }
+    const lg = P.legend[0] && P.legend[0].card;
+    P.champOpts = P.main.filter(x => x.card && x.card.k === 'C' && (!lg || norm(champName(x.card.n)) === norm(champName(lg.n))));
+    if (box.champ === '-') P.champ = null; // "no chosen champion"
+    else P.champ = (box.champ && P.champOpts.find(x => x.key === box.champ)) || P.champOpts[0] || null;
+    const sum = l => l.reduce((a, x) => a + x.n, 0);
+    P.counts = { legend: sum(P.legend), main: sum(P.main), bf: sum(P.bf), rune: sum(P.rune), side: sum(P.side) };
+    return P;
+  }
+  function exportText(box, fmt) {
+    const P = deckParts(box), line = x => `${x.n} ${exportName(x.card, x.name)}`;
+    const main = P.main.map(x => x !== P.champ ? x : x.n > 1 ? Object.assign({}, x, { n: x.n - 1 }) : null).filter(Boolean);
+    const G = [['Legend', P.legend], ['Champion', P.champ ? [Object.assign({}, P.champ, { n: 1 })] : []], ['Main Deck', main], ['Battlefields', P.bf], ['Runes', P.rune]];
+    const side = P.side.length ? 'Sideboard:\n' + P.side.map(line).join('\n') : '';
+    const body = G.filter(g => g[1].length).map(([h, l]) => (fmt === 'head' ? h + ':\n' : '') + l.map(line).join('\n'));
+    return body.concat(side ? [side] : []).join('\n\n') + '\n';
+  }
+  // what a tournament deck needs, for the little check next to the export: [label, have, want]
+  function exportChecks(P) {
+    const main = P.counts.main;
+    return [['Legend', P.counts.legend, 1], ['Main deck', main, 40], ['Battlefields', P.counts.bf, 3], ['Runes', P.counts.rune, 12]]
+      .concat(P.counts.side ? [['Sideboard', P.counts.side, 0]] : []); // sideboard size: sources differ (8 or 10), so no target
+  }
+  function exportPanel(box, fmt, o) {
+    o = o || {};
+    const P = deckParts(box), text = exportText(box, fmt);
+    const chk = exportChecks(P).map(([l, h, w]) => `<span class="${l === 'Sideboard' ? 'nt' : h === w ? 'ok' : 'off'}">${esc(l)} ${h}${l === 'Sideboard' ? '' : '/' + w}</span>`).join('');
+    const opts = P.champOpts.length ? `<label class="xpCh">Chosen champion <select id="xpChamp">${P.champOpts.map(x => `<option value="${esc(x.key)}"${x === P.champ ? ' selected' : ''}>${esc(exportName(x.card, x.name))}</option>`).join('')}<option value="-"${!P.champ ? ' selected' : ''}>None</option></select></label>` : '';
+    return `<div class="xp">
+      <div class="xpRow"><div class="xpSeg" role="group" aria-label="Layout"><button data-xfmt="pa" aria-pressed="${fmt !== 'head'}">Piltover Archive</button><button data-xfmt="head" aria-pressed="${fmt === 'head'}">With headings</button></div>${opts}</div>
+      <textarea id="xpText" readonly spellcheck="false" rows="${o.rows || 14}" aria-label="Deck list text">${esc(text)}</textarea>
+      <div class="xpRow"><button class="primary" id="xpCopy">Copy text</button>${o.share ? '<button id="xpShare">Share…</button>' : ''}<button id="xpTxt">Save .txt</button></div>
+      <div class="xpChk">${chk}</div>
+      <p class="xpNote">The deck's list (what it should have), not only what's in it now: proxies count as the card. Piltover Archive layout = the order its own text export uses (legend, chosen champion, main deck, battlefields, runes, a blank line between groups). Either layout pastes back into this app.</p>
+    </div>`;
+  }
+  window.DeckCheck = { norm, setCards, ready, cardById, find, parse, parseMany, fromDeck, compute, status, missingText, render, injectCss, deckParts, exportText, exportPanel, exportName };
 })();

@@ -106,6 +106,8 @@ body.dcOn .controls>.w2{grid-column:auto}
 .dcBody h3{font-size:15px;margin:16px 0 8px}
 .dcDecks{display:grid;gap:8px}.dcDecks button{min-height:48px;text-align:left;display:flex;justify-content:space-between;align-items:center;padding:0 14px}
 .dcDecks button small{opacity:.7}
+.dcDk{display:flex;gap:8px}.dcDk button[data-deck]{flex:1;min-width:0}.dcDk .dcXpB{flex:none;min-height:48px;padding:0 14px}
+#dcBody .xp textarea{font-size:12px}
 .dcBody textarea{width:100%;min-height:150px;font:14px/1.4 ui-monospace,Menlo,monospace;border-radius:10px;padding:8px;background:var(--panel,#1b1e24);color:inherit;border:1px solid var(--line,#2d323b)}
 .dcRow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.dcRow .w2{grid-column:1/-1}.dcRow button{min-height:42px}
 .dcAddRow{display:grid;grid-template-columns:1fr auto;gap:6px;margin:8px 0}.dcAddRow input{font-size:16px;min-width:0}.dcAddRow button{min-height:40px}
@@ -669,7 +671,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="deckcheck.js?v=2.3"></script>
-<script src="app.js?v=2.3"></script>
+<script src="deckcheck.js?v=2.4"></script>
+<script src="app.js?v=2.4"></script>
 </body>
 </html>

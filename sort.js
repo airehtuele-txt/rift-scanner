@@ -1054,7 +1054,7 @@
   const deckBoxes = () => coll.boxes.filter(isDeck);
   const PULL_ORDER = { meta: 0, junk: 1, misc: 2, top: 3, deck: 9 };
   const DECK_MODES = { pull: 'Pull from my boxes', new: 'New cards', list: 'List only' };
-  let openDeck = store.get('openDeck', null), deckSide = false, dissolveAsk = false, showPick = false, showMiss = false, showProxyAll = false, showProxy = false, showBk = false;
+  let openDeck = store.get('openDeck', null), deckSide = false, dissolveAsk = false, showPick = false, showMiss = false, showProxyAll = false, showProxy = false, showBk = false, showXp = false;
   const cardOf = id => byId.get(String(id).toUpperCase());
   const nameOfId = id => { const c = cardOf(id); return c ? c.n : (coll.names && coll.names[id]) || id; };
   const baseKey = k => k.replace(/#side$/, '');
@@ -1446,12 +1446,14 @@
     return null;
   }
   function parseDeckText(text, startSide) {
-    const out = [], bad = []; let side = !!startSide;
+    const out = [], bad = []; let side = !!startSide, champNext = false, champ = null;
     for (const raw of String(text).split(/\r?\n/)) {
       const line = raw.replace(/\t/g, ' ').trim();
       if (!line || /^(\/\/|#)/.test(line)) continue;
       if (/^side\s*-?\s*(board|deck)\b/i.test(line) && !/^\d/.test(line)) { side = true; continue; }
-      if (/:\s*(\(\d+\))?$/.test(line) || /^(main\s*deck|deck|legend|champion|runes?|battlefields?)\s*(\(\d+\))?$/i.test(line)) { side = false; continue; }
+      if (/:\s*(\(\d+\))?$/.test(line) || /^(main\s*deck|deck|legend|champion|chosen champion|runes?|battlefields?)\s*(\(\d+\))?$/i.test(line)) {
+        side = false; champNext = /^(chosen\s+)?champion\b/i.test(line); continue; // the card under "Champion:" is the chosen champion
+      }
       let n = 1, rest = line, counted = false, m;
       if ((m = line.match(/^(\d+)\s*[x×]?\s+(.+)$/i))) { n = +m[1]; rest = m[2]; counted = true; }
       else if ((m = line.match(/^(.+?)\s+[x×](\d+)$/i))) { rest = m[1]; n = +m[2]; counted = true; }
@@ -1461,10 +1463,10 @@
           const q = normName(nm) + ' ', m = q.length > 4 ? [...byName.keys()].filter(k => k.startsWith(q)) : [];
           if (m.length === 1) card = baseCard(byName.get(m[0])[0].n);
         } }
-      if (card) out.push({ card, name: card.n, id: byIdHit ? card.i : null, foil: null, n, side });
+      if (card) { out.push({ card, name: card.n, id: byIdHit ? card.i : null, foil: null, n, side }); if (champNext && !champ && !side) champ = normName(card.n); champNext = false; }
       else if (counted || /\d/.test(rest)) bad.push(line);
     }
-    return { out, bad };
+    return { out, bad, champ };
   }
 
   /* ---- deck tiles and the open deck ---- */
@@ -1498,7 +1500,7 @@
       if (b.kind !== 'junk' && !DOM_DESTS.includes(b.kind)) continue;
       for (const [k, n] of Object.entries(coll.items[b.id] || {})) {
         const { id, foil } = keyParts(k), card = cardOf(id), p = priceOf(id);
-        if (n <= 0 || foil || !card || card.t || /-[RT]\d/i.test(id) || !/^(Common|Uncommon)$/.test(card.r) || p == null || p > BACKER_MAX || listed.has(normName(card.n))) continue;
+        if (n <= 0 || foil || !card || card.t === 'B' || card.k === 'L' || /-[RT]\d/i.test(id) || !/^(Common|Uncommon)$/.test(card.r) || p == null || p > BACKER_MAX || listed.has(normName(card.n))) continue;
         pool.push({ box: b, k, id, n, card, banned: bannedSet.has(normName(card.n)), played: playInfo(card).played ? 1 : 0, own: owner.get(k) === d.id ? 0 : owner.has(k) ? 2 : 1 });
       }
     }
@@ -1740,10 +1742,11 @@
           <div class="drow"><button class="primary" id="dkPasteBtn">Add these cards</button><label class="btn">Load CSV<input type="file" id="dkCsv" accept=".csv,text/csv"></label><span class="mute">The mode above decides whether they're pulled, new, or list only.</span></div>
         </details>
         <div class="drow dbtns"><button id="deckPick" ${s.pull || s.miss ? '' : 'disabled'} aria-pressed="${showPick}">Pick list by box</button><button id="deckPull" ${s.pull ? '' : 'disabled'}>Pull all${s.pull ? ` (${s.pull})` : ''}</button><button id="deckUndo" ${d.hist && d.hist.length ? '' : 'disabled'} title="${d.hist && d.hist[0] ? esc('Undo: ' + d.hist[0].label) : ''}">Undo</button>
-          <button id="deckRb" title="The cards in this deck, for riftbound.gg">riftbound.gg CSV</button><button id="deckCheck" title="Type or paste the cards physically in this deck and see what's missing">Check this deck</button><button id="deckMissShow" aria-pressed="${showMiss}" title="What you'd need to get: cheapest printing, set, rarity, price, total">Missing cards</button><button id="deckProxyRest" ${s.gap ? '' : 'disabled'} title="Proxy every copy you can't pull from a box (missing, or only in another deck). Real cards replace them later.">Proxy the rest</button><button id="deckProxyShow" ${s.prox ? '' : 'disabled'} aria-pressed="${showProxy}" title="This deck's proxies, to copy or buy">Proxies${s.prox ? ` (${s.prox})` : ''}</button>${s.prox || s.bk ? `<button id="deckBk" aria-pressed="${showBk}" class="${s.bkNeed || s.bkSpare ? 'bkdue' : ''}" title="The bulk cards behind this deck's proxies">Backers${s.bk || s.bkNeed ? ` (${s.bk}/${s.bk + s.bkNeed - s.bkSpare})` : ''}</button>` : ''}<button id="deckMiss" ${s.miss ? '' : 'disabled'} title="Cards on the list you don't own, as a riftbound.gg CSV (a want list)">Missing list CSV</button>
+          <button id="deckXp" class="xpBtn" ${Object.keys(d.list || {}).length ? '' : 'disabled'} aria-pressed="${showXp}" title="The deck list as text to copy, share, or save (Piltover Archive layout or with headings)">Export list</button><button id="deckRb" title="The cards in this deck, for riftbound.gg">riftbound.gg CSV</button><button id="deckCheck" title="Type or paste the cards physically in this deck and see what's missing">Check this deck</button><button id="deckMissShow" aria-pressed="${showMiss}" title="What you'd need to get: cheapest printing, set, rarity, price, total">Missing cards</button><button id="deckProxyRest" ${s.gap ? '' : 'disabled'} title="Proxy every copy you can't pull from a box (missing, or only in another deck). Real cards replace them later.">Proxy the rest</button><button id="deckProxyShow" ${s.prox ? '' : 'disabled'} aria-pressed="${showProxy}" title="This deck's proxies, to copy or buy">Proxies${s.prox ? ` (${s.prox})` : ''}</button>${s.prox || s.bk ? `<button id="deckBk" aria-pressed="${showBk}" class="${s.bkNeed || s.bkSpare ? 'bkdue' : ''}" title="The bulk cards behind this deck's proxies">Backers${s.bk || s.bkNeed ? ` (${s.bk}/${s.bk + s.bkNeed - s.bkSpare})` : ''}</button>` : ''}<button id="deckMiss" ${s.miss ? '' : 'disabled'} title="Cards on the list you don't own, as a riftbound.gg CSV (a want list)">Missing list CSV</button>
           <button id="deckApart" ${s.cards ? '' : 'disabled'} title="Every card goes back to the box the sorter picks; the deck and its list stay">Take apart</button><button id="deckDissolve" title="${s.cards ? 'The deck goes away: put its cards where they belong, or rescan them' : 'Nothing is in this deck, so the list just goes away (Undo brings it back)'}">${s.cards ? 'Dissolve…' : 'Remove list'}</button></div>
         ${dissolveAsk ? `<div class="dask"><b>Dissolve ${esc(d.name)}?</b> <span class="mute">${s.cards} card${s.cards === 1 ? '' : 's'}; the deck and its list are removed (Undo at the top of the tab brings it back).</span>
           <div class="drow"><button class="primary" id="dsScan" title="The deck leaves your collection now. Scan its cards with the scanner (the pile cue says where each goes), load the CSV on the Sort tab: it checks every card got scanned, then Put away.">Rescan with the scanner</button><button id="dsHome" title="Every card moves to the box the sorter picks; you get a put-back list by box to print">Put every card where it belongs</button><button id="dsNo">Cancel</button></div></div>` : ''}
+        ${showXp && Object.keys(d.list || {}).length ? `<div class="pick xpw"><div class="drow"><b>Export ${esc(d.name)}</b><span class="mute">Copy it, share it, or save it as a text file.</span><button id="xpClose">Close</button></div>${DeckCheck.exportPanel(d, S.xpFmt || 'pa', { share: !!navigator.share, rows: 16 })}</div>` : ''}
         ${showBk || s.bkNeed || s.bkSpare ? backerPanel(d, s) : ''}
         ${s.out ? `<div class="pxout"><div class="drow"><b>Take these proxies out</b><span class="mute">Real cards replaced them. Take out each one's backer too, then tap <b>→ box</b> on it under Backers.</span><button id="pxOutDone" class="primary">Done</button></div><ul>${Object.entries(d.proxyOut).map(([k, n]) => `<li>${esc(nameOfKey(d, k))}${n > 1 ? ` <b>×${n}</b>` : ''}</li>`).join('')}</ul></div>` : ''}
         ${showProxy && s.prox ? `<div class="pick pxl"><div class="drow"><b>Proxies in ${esc(d.name)}</b><span class="mute">${s.prox} card${s.prox === 1 ? '' : 's'} standing in until you get them. Pull swaps a real card in once it's in a box.</span><button id="pxCopy">Copy list</button><button id="pxTcg" class="primary">Copy for TCGplayer</button></div>${proxyTableHtml([d])}</div>` : ''}
@@ -1806,6 +1809,7 @@
     if (b.dataset.side) { deckSide = b.dataset.side === '1'; renderColl(); $('#dkIn').focus(); return; }
     if (b.dataset.dk) { const c = cardOf(b.dataset.dk); const tok = toksOf($('#dkIn').value).pop() || ''; addToDeck(d, [{ card: c, name: c.n, id: c.i, foil: /^\+|\+$/.test(tok) ? true : null, n: 1, side: deckSide }], mode, c.n); dkText = ''; renderColl(); $('#dkIn').focus(); return; }
     if (b.dataset.s) return; // set buttons: handled by the set strip
+    if (b.dataset.xfmt) { S.xpFmt = b.dataset.xfmt; store.set('settings', S); renderColl(); return; }
     const id = b.id, tr = b.closest('tr'), lk = tr && tr.dataset.key, key = lk && baseKey(lk), L = lk && d.list[lk];
     if (id === 'deckClose') { openDeck = null; store.set('openDeck', null); renderColl(); }
     else if (id === 'deckRename') { const v = $('#deckName').value.trim(); if (v && v !== d.name) { d.name = v; saveColl(true); renderColl(); } }
@@ -1813,6 +1817,10 @@
     else if (id === 'deckPick') { showPick = !showPick; renderColl(); }
     else if (id === 'pickPrint') printPick(d);
     else if (id === 'deckMissShow') { showMiss = !showMiss; renderColl(); }
+    else if (id === 'deckXp' || id === 'xpClose') { showXp = id === 'deckXp' ? !showXp : false; renderColl(); if (showXp) { const p = $('#deckView .xpw'); if (p) p.scrollIntoView({ block: 'nearest' }); } }
+    else if (id === 'xpCopy') { copyText(DeckCheck.exportText(d, S.xpFmt || 'pa')).then(ok => toast(ok ? `Copied ${d.name}'s list` : "Couldn't copy: select the text and copy it")); }
+    else if (id === 'xpShare') { navigator.share({ title: d.name, text: DeckCheck.exportText(d, S.xpFmt || 'pa') }).catch(() => {}); }
+    else if (id === 'xpTxt') saveBlob(DeckCheck.exportText(d, S.xpFmt || 'pa'), `${d.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'deck'}-list.txt`, 'text/plain');
     else if (id === 'deckProxyRest') { const n = proxyRest(d); if (n) { lastDeckMsg = `Proxied ${n} card${n === 1 ? '' : 's'} you don't have in a box. Pull fills the rest from your boxes.`; toast(lastDeckMsg); saveColl(true); } renderColl(); }
     else if (id === 'deckProxyShow') { showProxy = !showProxy; renderColl(); }
     else if (id === 'pxOutDone') { d.proxyOut = {}; saveColl(true); renderColl(); }
@@ -1851,8 +1859,9 @@
       saveBlob(rbCsv(l), `riftbound-missing-${d.name.replace(/[^\w-]+/g, '-').toLowerCase()}-${stamp()}.csv`);
     }
     else if (id === 'dkPasteBtn') {
-      const { out, bad } = parseDeckText($('#dkPaste').value, deckSide);
+      const { out, bad, champ } = parseDeckText($('#dkPaste').value, deckSide);
       if (!out.length) { toast(bad.length ? `Couldn't read: ${bad.slice(0, 4).join(' · ')}` : 'Paste a deck list first'); chime('bad'); return; }
+      if (champ) d.champ = champ; // the list named its chosen champion: Export uses it
       addToDeck(d, out, mode, `Pasted list (${out.reduce((a, x) => a + x.n, 0)} cards)`);
       if (bad.length) lastDeckMsg += `\nCouldn't read ${bad.length} line${bad.length === 1 ? '' : 's'} (left in the box): ${bad.slice(0, 6).join(' · ')}`;
       dkPasteText = bad.join('\n'); renderColl();
@@ -1902,6 +1911,7 @@
     if (e.target.id === 'deckName' && e.key === 'Enter') $('#deckRename').click();
   });
   $('#tabColl').addEventListener('change', async e => {
+    if (e.target.id === 'xpChamp') { const d = boxById(openDeck); if (isDeck(d)) { d.champ = e.target.value; saveColl(true); renderColl(); } return; }
     if (e.target.id === 'dkCsv') {
       const f = e.target.files[0]; e.target.value = ''; const d = boxById(openDeck); if (!f || !isDeck(d)) return;
       try {

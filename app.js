@@ -1304,7 +1304,7 @@ if (typeof document !== 'undefined') {
      Undo and +1 again work on the check. Stop ends it. ---- */
   const dcUi = { sheet: $('#dc'), body: $('#dcBody'), title: $('#dcTitle'), undo: $('#dcUndo'), done: $('#dcDone'), open: $('#dcOpen'), sum: $('#dcSum'), bar: $('#dcBar'), barTxt: $('#dcBarTxt'), barList: $('#dcBarList'), barStop: $('#dcBarStop') };
   dc = store.get('deckcheck', null); if (!dc || !dc.list || !Array.isArray(dc.scans)) dc = null;
-  let dcPaste = store.get('deckcheckPaste', ''), dcBad = [], dcManyBad = [];
+  let dcPaste = store.get('deckcheckPaste', ''), dcBad = [], dcManyBad = [], dcXp = null; // dcXp: the deck shown in Export
   DeckCheck.injectCss();
   const dcSave = () => store.set('deckcheck', dc);
   const dcRes = () => DeckCheck.compute(dc.list, dc.scans);
@@ -1349,11 +1349,17 @@ if (typeof document !== 'undefined') {
   function dcRender() {
     dcUi.undo.disabled = !(dcOn() && dc.scans.length);
     if (!DeckCheck.ready()) { dcUi.body.innerHTML = '<p class="note">Loading the card list…</p>'; return; }
+    const xb = dcXp && my && my.coll.boxes.find(x => x.id === dcXp);
+    if (xb) { // export a saved deck's list
+      dcUi.title.textContent = 'Export · ' + xb.name;
+      dcUi.body.innerHTML = `<div class="dcRow"><button id="xpBack">‹ Back</button></div>` + DeckCheck.exportPanel(xb, settings.xpFmt || 'pa', { share: !!navigator.share, rows: 12 });
+      return;
+    }
     if (!dcOn()) {
       dcUi.title.textContent = 'Deck check';
       const decks = my ? my.coll.boxes.filter(b => b.kind === 'deck' && b.list && Object.keys(b.list).length) : [];
       let h = '<h3>Your decks</h3>' + (decks.length
-        ? `<div class="dcDecks">${decks.map(b => { const n = Object.values(b.list).reduce((a, v) => a + (+v.n || 0), 0); return `<button data-deck="${esc(b.id)}"><span>${esc(b.name)}</span><small>${n} cards on the list</small></button>`; }).join('')}</div>`
+        ? `<div class="dcDecks">${decks.map(b => { const n = Object.values(b.list).reduce((a, v) => a + (+v.n || 0), 0); return `<div class="dcDk"><button data-deck="${esc(b.id)}"><span>${esc(b.name)}</span><small>${n} cards on the list</small></button><button class="dcXpB" data-xp="${esc(b.id)}" aria-label="Export ${esc(b.name)}">Export</button></div>`; }).join('')}</div>`
         : `<p class="note">${my ? 'Your collection file has no decks with a list.' : 'Open your collection file (My collection) to check a deck you saved in the box sorter.'}</p>`);
       h += `<h3>Or paste a decklist</h3><textarea id="dcPaste" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="1 Kai'Sa, Daughter of the Void&#10;3 Hextech Ray&#10;6 Fury Rune&#10;Sideboard:&#10;2 Noxus Saboteur">${esc(dcPaste)}</textarea>`
         + (dcBad.length ? `<p class="dcBad">Couldn't read ${dcBad.length} line${dcBad.length === 1 ? '' : 's'}: ${esc(dcBad.slice(0, 6).join(' · '))}${dcBad.length > 6 ? ' …' : ''}</p>` : '')
@@ -1362,7 +1368,7 @@ if (typeof document !== 'undefined') {
     }
     const res = dcRes(), n = dc.scans.length;
     dcUi.title.textContent = dc.list.name;
-    dcUi.body.innerHTML = `<div class="dcRow"><button class="primary w2" id="dcScan">Scan cards with the camera</button><button id="dcCopy">Copy missing</button><button id="dcClear" ${n ? '' : 'disabled'}>Clear scans</button><button id="dcChange">Other deck</button><button id="dcStop">Stop check</button></div>`
+    dcUi.body.innerHTML = `<div class="dcRow"><button class="primary w2" id="dcScan">Scan cards with the camera</button><button id="dcCopy">Copy missing</button><button id="dcClear" ${n ? '' : 'disabled'}>Clear scans</button><button id="dcChange">Other deck</button><button id="dcStop">Stop check</button>${dc.list.src === 'coll' && dc.list.boxId && my && my.coll.boxes.some(x => x.id === dc.list.boxId) ? `<button data-xp="${esc(dc.list.boxId)}">Export list</button>` : ''}</div>`
       + `<div class="dcAddRow"><input type="search" id="dcIn" list="cardList" placeholder="Code or name, e.g. OGN-039" autocomplete="off" enterkeyhint="done"><button id="dcAddBtn">Add</button></div>`
       + `<details class="dcMany"${dcManyBad.length ? ' open' : ''}><summary class="note">Type or paste many at once</summary><textarea id="dcMany" spellcheck="false" autocapitalize="off" placeholder="Scuttle Crab, Hunker Down, 3 Defy, Orianna, Exquisite, …"></textarea>${dcManyBad.length ? `<p class="dcBad">Couldn't read: ${esc(dcManyBad.slice(0, 10).join(' · '))}${dcManyBad.length > 10 ? ' …' : ''}</p>` : ''}<div class="dcRow"><button class="primary w2" id="dcManyGo">Add these</button></div></details>`
       + `<p class="note">${n} card${n === 1 ? '' : 's'} scanned · ${dc.list.src === 'paste' ? 'pasted list' : 'list from your collection file'} · any printing counts.</p>`
@@ -1370,7 +1376,7 @@ if (typeof document !== 'undefined') {
   }
   function dcStart(list) { dc = { list, scans: [], t: Date.now() }; dcSave(); dcRefresh(); render(); dcRender(); dcUi.sheet.scrollTop = 0; }
   function dcEnd(close) { dc = null; dcSave(); dcRefresh(); render(); showLast(''); if (close) dcClose(); else dcRender(); }
-  function dcOpenSheet() { dcUi.sheet.hidden = false; document.body.classList.add('cvOn'); dcRender(); dcUi.sheet.scrollTop = 0; }
+  function dcOpenSheet() { dcXp = null; dcUi.sheet.hidden = false; document.body.classList.add('cvOn'); dcRender(); dcUi.sheet.scrollTop = 0; }
   function dcClose() { dcUi.sheet.hidden = true; if (mc.cv.hidden && mc.det.hidden) document.body.classList.remove('cvOn'); }
   function dcAddTyped() {
     const inp = $('#dcIn'); if (!inp || !inp.value.trim()) return;
@@ -1381,7 +1387,16 @@ if (typeof document !== 'undefined') {
   dcUi.body.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.deck) { const box = my && my.coll.boxes.find(x => x.id === b.dataset.deck); if (box) dcStart(Object.assign(DeckCheck.fromDeck(box), { src: 'coll' })); return; }
+    if (b.dataset.xp) { dcXp = b.dataset.xp; dcRender(); dcUi.body.scrollTop = 0; return; }
+    if (b.dataset.xfmt) { settings.xpFmt = b.dataset.xfmt; store.set('settings', settings); dcRender(); return; }
+    const xbox = () => dcXp && my && my.coll.boxes.find(x => x.id === dcXp);
     switch (b.id) {
+      case 'xpBack': dcXp = null; dcRender(); return;
+      case 'xpCopy': { const x = xbox(); if (!x) return; const t = DeckCheck.exportText(x, settings.xpFmt || 'pa');
+        (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(`Copied ${x.name}'s list`), () => { const ta = $('#xpText'); if (ta) { ta.focus(); ta.select(); } toast('Couldn’t copy: the text is selected, use Copy'); }); return; }
+      case 'xpShare': { const x = xbox(); if (x) navigator.share({ title: x.name, text: DeckCheck.exportText(x, settings.xpFmt || 'pa') }).catch(() => {}); return; }
+      case 'xpTxt': { const x = xbox(); if (!x) return; const url = URL.createObjectURL(new Blob([DeckCheck.exportText(x, settings.xpFmt || 'pa')], { type: 'text/plain' }));
+        const a = document.createElement('a'); a.href = url; a.download = `${x.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'deck'}-list.txt`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); return; }
       case 'dcPasteGo': {
         dcPaste = $('#dcPaste').value; store.set('deckcheckPaste', dcPaste);
         const p = DeckCheck.parse(dcPaste); dcBad = p.bad;
@@ -1400,6 +1415,10 @@ if (typeof document !== 'undefined') {
         dc.scans.push(...r.ids); dcSave(); dcRefresh(); render(); dcRender(); chime('meta');
         toast(`Added ${r.ids.length} card${r.ids.length === 1 ? '' : 's'}${r.bad.length ? `; couldn't read ${r.bad.length}` : ''}`); return; }
     }
+  });
+  dcUi.body.addEventListener('change', e => { // the chosen champion for Export (kept with the opened collection until it's reopened)
+    if (e.target.id !== 'xpChamp') return;
+    const x = dcXp && my && my.coll.boxes.find(b => b.id === dcXp); if (x) { x.champ = e.target.value; dcRender(); }
   });
   dcUi.body.addEventListener('keydown', e => { if (e.target.id === 'dcIn' && e.key === 'Enter') { e.preventDefault(); dcAddTyped(); } });
   dcUi.undo.onclick = () => { if (dcOn()) dcUndo(); };
