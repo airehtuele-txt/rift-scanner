@@ -50,9 +50,13 @@ h1 i{display:inline-block;width:12px;height:16px;border-radius:2px;background:va
 .stage .flash{position:absolute;inset:0;border:5px solid var(--acc);border-radius:18px;opacity:0;pointer-events:none;transition:opacity .35s}
 .stage .flash.go{opacity:1;transition:none}
 .pile{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);z-index:3;display:flex;flex-direction:column;align-items:center;min-width:190px;max-width:calc(100% - 28px);padding:8px 22px 9px;border-radius:18px;box-shadow:0 6px 24px rgba(0,0,0,.5);pointer-events:none;transition:opacity .2s}
-.pile b{font-size:30px;line-height:1.05;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.pile b{font-size:30px;line-height:1.05;font-weight:800;letter-spacing:.04em;text-transform:uppercase;text-align:center}
 .pile span{font-size:13px;font-weight:600;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.pile-top{background:var(--acc);color:#1a1404}.pile-meta{background:#5fc98a;color:#06210f}.pile-misc{background:#b48cf0;color:#1c0e33}.pile-junk{background:#3a3f49;color:#e9ecf1;border:1px solid #555c68}
+.pile-top{background:var(--acc);color:#1a1404}
+.pile-dFury{background:#ef5a4c;color:#2b0703}.pile-dCalm{background:#3fbf6e;color:#03230f}.pile-dMind{background:#4c9aff;color:#03173a}.pile-dBody{background:#f39a3d;color:#2e1602}.pile-dChaos{background:#a66be0;color:#1c0833}.pile-dOrder{background:#e8c23a;color:#2a2002}.pile-dTwo{background:linear-gradient(90deg,#ef5a4c,#e8c23a,#3fbf6e,#4c9aff,#a66be0);color:#111}
+.pile-deck{background:#fff;color:#111;outline:3px solid #ff4fa3;outline-offset:2px}
+.pile-deck b{font-size:24px}.pile-deck b::before{content:'★ ';color:#ff2d8f}
+body.sortDom .playOnly,body:not(.sortDom) .domOnly{display:none}.pile-meta{background:#5fc98a;color:#06210f}.pile-misc{background:#b48cf0;color:#1c0e33}.pile-junk{background:#3a3f49;color:#e9ecf1;border:1px solid #555c68}
 .pile.stale{opacity:.35}
 .stage.drawing .pile{display:none}
 .drawtip{position:absolute;left:10px;right:10px;bottom:10px;background:rgba(0,0,0,.72);padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.35;display:none;pointer-events:none;z-index:3}
@@ -566,13 +570,17 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
         <label for="resSel">Resolution</label><select id="resSel"><option value="1080">1080p (faster)</option><option value="2160">4K (sharper text)</option></select>
         <label for="needSel">Matching reads to add</label><select id="needSel"><option value="1">1 (fastest)</option><option value="2" selected>2 (safer)</option><option value="3">3 (safest)</option></select>
         <label for="moveSel">New-card motion sensitivity</label><select id="moveSel"><option value="16">Low</option><option value="10" selected>Medium</option><option value="6">High</option></select>
-        <label for="junkSel">Junk: in fewer than (of tournament decks)</label><select id="junkSel"><option value="0.5">0.5%</option><option value="1" selected>1%</option><option value="2">2%</option></select>
+        <label for="junkSel">Played: in at least (of tournament decks)</label><select id="junkSel"><option value="0.5">0.5%</option><option value="1" selected>1%</option><option value="2">2%</option></select>
         <label for="metaSel">Meta: in at least (of tournament decks)</label><select id="metaSel"><option value="5">5%</option><option value="10" selected>10%</option><option value="15">15%</option></select>
         <label for="valSel">Flag cards worth at least</label><select id="valSel"><option value="0">Off</option><option value="2">$2</option><option value="5">$5</option><option value="10">$10</option><option value="20" selected>$20</option><option value="25">$25</option><option value="30">$30</option><option value="50">$50</option></select>
         <label for="sayName">Say the card name</label><select id="sayName"><option value="0" selected>Off</option><option value="1">On</option></select>
         <label for="pileSel">Pile cue</label><select id="pileSel"><option value="1" selected>Badge + sound</option><option value="0">Off</option></select>
-        <label for="metaTopSel">Meta card to toploader at</label><select id="metaTopSel"><option value="30">$30</option><option value="50" selected>$50</option><option value="100">$100</option><option value="0">Never</option></select>
-        <label for="capSel">Meta pile: copies per card</label><select id="capSel"><option value="0" selected>No limit</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+        <label for="sortSel">Sort piles by</label><select id="sortSel"><option value="dom" selected>Domain</option><option value="play">Play rate</option></select>
+        <label for="slvSel" class="domOnly">Perfect-fit sleeve from</label><select id="slvSel" class="domOnly"><option value="2">$2</option><option value="3">$3</option><option value="4" selected>$4</option><option value="5">$5</option><option value="10">$10</option></select>
+        <label for="dblSel" class="domOnly">Double-sleeve from</label><select id="dblSel" class="domOnly"><option value="10">$10</option><option value="15">$15</option><option value="20" selected>$20</option><option value="25">$25</option><option value="30">$30</option></select>
+        <label for="tlSel" class="domOnly">Toploader from</label><select id="tlSel" class="domOnly"><option value="30">$30</option><option value="50" selected>$50</option><option value="100">$100</option><option value="0">Never</option></select>
+        <label for="metaTopSel" class="playOnly">Meta card to toploader at</label><select id="metaTopSel" class="playOnly"><option value="30">$30</option><option value="50" selected>$50</option><option value="100">$100</option><option value="0">Never</option></select>
+        <label for="capSel" class="playOnly">Meta pile: copies per card</label><select id="capSel" class="playOnly"><option value="0" selected>No limit</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
         <label for="sndSel">Sound</label><select id="sndSel"><option value="1" selected>Chime on add</option><option value="0">Off</option></select>
         <label for="bfSel">Battlefields (sideways code)</label><select id="bfSel"><option value="1" selected>Read them</option><option value="0">Off</option></select>
         <label for="unkSel">Codes not in card list</label><select id="unkSel"><option value="0" selected>Ignore</option><option value="1">Add (after 3 reads)</option></select>
@@ -661,7 +669,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="deckcheck.js?v=2.0"></script>
-<script src="app.js?v=2.0"></script>
+<script src="deckcheck.js?v=2.1"></script>
+<script src="app.js?v=2.1"></script>
 </body>
 </html>

@@ -1,6 +1,24 @@
 # Rift Scanner
 
-Version 2.0 (shown next to the title in the app).
+Version 2.1 (shown next to the title in the app).
+
+**What's new in 2.1: sorting by domain** (now the default on both pages)
+- Every card goes into its domain's bulk box: **Fury, Calm, Mind, Body, Chaos, Order**. Two-color cards and
+  colorless cards share a **Two-color** box. Runes, tokens and battlefields stay in **Misc**. Domains come from
+  TCGplayer's card data (checked 2026-12-03; it also fixed 29 cards whose domain was wrong in the card list).
+- Sleeves go by price, inside the bulk box: **perfect fit from $4**, **perfect fit + penny sleeve from $20**, and the
+  **Toploaders** box from **$50**. The phone badge and the sorter's tags say which ("Sleeve", "Double sleeve").
+- Sounds: one chime for the sleeve (plain beep = bulk, two notes = sleeve, three notes = double sleeve, the old
+  sparkle = toploader, tap-tap = Misc), then a short high **blip if the card is played** (1%+ of decks).
+- **A saved deck needs it:** a fanfare and a white ★ badge with the deck's name when a deck in your collection is
+  short of real copies: **Replaces a proxy**, or **Missing from the deck**. On the phone this works with the
+  collection file opened under My collection; copies you already scanned count first, so only the copies a deck can
+  use call out. The sorter tags those rows ★ and plays the fanfare when you pull them.
+- Sorter: **Collection → Box check** lists every Meta / Junk card with its new domain box ("Sort by domain") and
+  tags the ones to sleeve; **Move them all** re-files them in one step (Undo can reverse it). Empty Meta / Junk boxes
+  can then be deleted. Proxy backers now come from the domain boxes, unplayed cards first.
+- The old sort is still there: **Sort piles by → Play rate** on the phone, **Sort by → Play rate (Meta / Junk)**
+  in the sorter's "How cards are sorted". Switching back makes a Meta and a Junk box again if you deleted them.
 
 **What's new in 2.0** (a full pass over both pages):
 - Phone: the status pill and settings no longer get cut off on a phone (shorter setting labels; the Collection

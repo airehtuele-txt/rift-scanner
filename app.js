@@ -90,7 +90,7 @@ if (typeof document !== 'undefined') {
     if (storeWarned) return; storeWarned = true;
     setTimeout(() => { try { toast("This phone isn't saving the list (storage is off or full). Back up or share the CSV before you close the app.", 8000); } catch (e) { /* toast not ready */ } }, 300);
   }
-  const APP_VERSION = '2.0';
+  const APP_VERSION = '2.1';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), quickWrap: $('#quickWrap'), qOpen: $('#qOpen'), pad: $('#pad'), padBack: $('#padBack'), padZoom: $('#padZoom'), padClose: $('#padClose'), qSets: $('#qSets'), qSetShow: $('#qSetShow'), qNumShow: $('#qNumShow'), qHint: $('#qHint'), keys: $('#keys'), qHits: $('#qHits'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
@@ -98,7 +98,7 @@ if (typeof document !== 'undefined') {
     photoIn: $('#photoIn'), photoLog: $('#photoLog'), camSel: $('#camSel'), resSel: $('#resSel'), needSel: $('#needSel'), moveSel: $('#moveSel'),
     unkSel: $('#unkSel'), bfSel: $('#bfSel'), sndSel: $('#sndSel'), dbgSel: $('#dbgSel'), debug: $('#debug'), dbgCanvas: $('#dbgCanvas'), dbgText: $('#dbgText'),
     listDetails: $('#listDetails'), listSum: $('#listSum'), pile: $('#pile'), pileName: $('#pileName'), pileSub: $('#pileSub'),
-    pileSel: $('#pileSel'), metaTopSel: $('#metaTopSel'), capSel: $('#capSel'),
+    pileSel: $('#pileSel'), metaTopSel: $('#metaTopSel'), capSel: $('#capSel'), sortSel: $('#sortSel'), slvSel: $('#slvSel'), dblSel: $('#dblSel'), tlSel: $('#tlSel'),
     dataNote: $('#dataNote'), manualIn: $('#manualIn'), manualBtn: $('#manualBtn'), cardList: $('#cardList'), cards: $('#cards'), empty: $('#emptyMsg'),
     totCards: $('#totCards'), totUnique: $('#totUnique'), totFoil: $('#totFoil'), share: $('#shareBtn'), dl: $('#dlBtn'),
     copyTxt: $('#copyTxtBtn'), clear: $('#clearBtn'), csvOut: $('#csvOut'), dlg: $('#confirmDlg'), dlgMsg: $('#confirmMsg'), dlgPickWrap: $('#confirmPickWrap'), dlgPick: $('#confirmPick'),
@@ -114,7 +114,7 @@ if (typeof document !== 'undefined') {
   let dc = null; // the deck check in progress (see Deck check below)
   function dcOn() { return !!(dc && dc.list); }
   let ocrBusy = false, lastOcrAt = 0;
-  const settings = Object.assign({ cam: '', res: '1080', need: '2', move: '10', unk: '0', snd: '1', dbg: '0', bf: '1', pile: '1', metaTop: '50', cap: '0', val: '20', say: '0', junk: '1', meta: '10', auto: '1', zoom: '1' }, store.get('settings', {}));
+  const settings = Object.assign({ cam: '', res: '1080', need: '2', move: '10', unk: '0', snd: '1', dbg: '0', bf: '1', pile: '1', metaTop: '50', cap: '0', sort: /[?&]play\b/.test(location.search) ? 'play' : 'dom', slv: '4', dbl: '20', tl: '50', val: '20', say: '0', junk: '1', meta: '10', auto: '1', zoom: '1' }, store.get('settings', {}));
   if (!settings.capV) { if (settings.cap === '3') settings.cap = '0'; settings.capV = 2; store.set('settings', settings); } // 1.22: no Meta copy limit by default
   if (!settings.valV) { if (settings.val === '5') settings.val = '20'; settings.valV = 2; store.set('settings', settings); } // 1.12: default flag $5 -> $20
   const PRICE_URL = 'https://raw.githubusercontent.com/rleutz/riftbound-prices/main/prices/riftbound_prices_updated.json';
@@ -169,9 +169,57 @@ if (typeof document !== 'undefined') {
      Misc = runes, tokens, battlefields; Meta = played in ≥ the junk cutoff (or too new for data), unless worth the
      meta-to-toploader amount, and at most `cap` copies per card name in this session; Toploader = anything else worth
      the flag amount, and expensive meta; Junk = the rest, including banned cards under the flag amount. ---- */
-  const PILES = { top: 'Toploader', meta: 'Meta', misc: 'Misc', junk: 'Junk' };
-  function pileOf(card) {
+  const PILES = { top: 'Toploader', meta: 'Meta', misc: 'Misc', junk: 'Junk', dFury: 'Fury', dCalm: 'Calm', dMind: 'Mind', dBody: 'Body', dChaos: 'Chaos', dOrder: 'Order', dTwo: 'Two-color', deck: 'Deck' };
+  /* ---- Sorting by domain (v2.1, the default): every card goes into its domain's bulk box (two-color and colorless
+     cards share one), sleeved by price: perfect fit from $slv, perfect fit + penny sleeve from $dbl, the Toploaders
+     box from $tl. Runes, tokens and battlefields stay in Misc. Domains come from TCGplayer's card data (cards.json dd). */
+  const DOMS = ['Fury', 'Calm', 'Mind', 'Body', 'Chaos', 'Order'];
+  const domKey = card => (card.dd && card.dd.length > 1) || !DOMS.includes(card.d) ? 'Two' : card.d;
+  function sleeveOf(pr) { // '' | 'slv' | 'dbl' | 'top'
+    if (pr == null) return '';
+    const tl = +settings.tl;
+    return tl > 0 && pr >= tl ? 'top' : pr >= +settings.dbl ? 'dbl' : pr >= +settings.slv ? 'slv' : '';
+  }
+  function pileDom(card) {
+    const pr = priceOf(card.i), $ = money(pr), sl = sleeveOf(pr);
+    if (/-T\d\d/.test(card.i)) return { p: 'misc', sub: 'Token · penny sleeve' };
+    if (/ Rune$/.test(card.n) || /-R\d\d/.test(card.i)) return { p: 'misc', sub: card.r === 'Showcase' || /\d[a-z]$/.test(card.i) ? 'Showcase rune · double-sleeve' : 'Rune' };
+    if (card.t === 'B') return sl === 'top' ? { p: 'top', sub: 'Battlefield · ' + $, tier: 'top' } : { p: 'misc', sub: 'Battlefield' + (sl ? ' · ' + $ : ''), tier: sl };
+    if (sl === 'top') return { p: 'top', sub: 'Toploader · ' + $, tier: 'top' };
+    const k = domKey(card), two = k === 'Two' ? (card.dd && card.dd.length > 1 ? card.dd.join(' + ') : 'Colorless') + ' · ' : '';
+    return { p: 'd' + k, tier: sl, sub: two + (sl === 'dbl' ? 'Double-sleeve · ' + $ : sl === 'slv' ? 'Perfect fit · ' + $ : 'Bulk') };
+  }
+  /* A deck you saved (in the collection file opened under My collection) still needs this card: it has a proxy for it,
+     or neither the card nor a proxy. Copies already in this scan list count first, so only the copies a deck can use
+     call out. Returns {deck, kind: 'proxy' | 'missing'} or null. */
+  function deckNeed(card) {
+    try { return deckNeed0(card); } catch (e) { return null; } // e.g. before My collection is set up at start
+  }
+  function deckNeed0(card) {
+    if (!card || !my || !my.coll) return null;
+    const k = normName(card.n);
+    let before = 0;
+    for (const e of Object.values(tally)) { const c = IX && IX.byId.get(e.id); if (c && normName(c.n) === k) before += e.normal + e.foil; }
+    before = Math.max(0, before - 1); // this copy is already in the list
+    for (const d of my.coll.boxes) {
+      if (d.kind !== 'deck' || !d.list) continue;
+      let need = 0; for (const v of Object.values(d.list)) if (normName(v.name) === k) need += +v.n || 0;
+      if (!need) continue;
+      let real = 0; const items = my.coll.items[d.id] || {}, bk = d.backer || {};
+      for (const [key, n] of Object.entries(items)) { const c = IX && IX.byId.get(key.split('|')[0]); if (c && normName(c.n) === k) real += n - (bk[key] || 0); }
+      const px = (d.proxy || {})[k] || 0, gap = need - real; if (gap <= 0) continue;
+      const bare = Math.max(0, gap - px); // slots with neither the card nor a proxy
+      if (before < bare) return { deck: d.name, kind: 'missing' };
+      if (before < gap) return { deck: d.name, kind: 'proxy' };
+      before -= gap;
+    }
+    return null;
+  }
+  function pileOf(card, noDeck) { // noDeck: lists of earlier copies and My collection, where "a deck needs it" isn't about this copy
     if (!card) return null;
+    const dn = noDeck ? null : deckNeed(card);
+    if (dn) return { p: 'deck', name: dn.deck, sub: dn.kind === 'proxy' ? 'Replaces a proxy' : 'Missing from the deck' };
+    if (settings.sort !== 'play') return pileDom(card);
     const pr = priceOf(card.i), flag = +settings.val, rich = !!(flag && pr != null && pr >= flag), $ = money(pr);
     const mt = +settings.metaTop, cap = +settings.cap;
     if (/-T\d\d/.test(card.i)) return { p: 'misc', sub: 'Token · penny sleeve' };
@@ -203,13 +251,13 @@ if (typeof document !== 'undefined') {
   function showPile(pl) {
     if (!pl || settings.pile === '0') { ui.pile.hidden = true; return; }
     ui.pile.className = 'pile pile-' + pl.p; ui.pile.hidden = false;
-    ui.pileName.textContent = PILES[pl.p]; ui.pileSub.textContent = pl.sub || '';
+    ui.pileName.textContent = pl.name || PILES[pl.p]; ui.pileSub.textContent = pl.sub || '';
   }
   function usageNote(extra) {
     if (USAGE && USAGE.cur) {
       const w = x => `${x.set} (${(x.decks || 0).toLocaleString()} decks)`;
       ui.usageNote.textContent = `Play rates: ${w(USAGE.cur)}${USAGE.prev ? ' and ' + w(USAGE.prev) : ''}, BoundRift, ${USAGE.src || ''} ${USAGE.at || ''}. ` +
-        `Junk = under ${settings.junk}% in both and not worth $${settings.val}+. Meta = ${settings.meta}%+ now. Banned list of Nov 23, 2026.` + (extra ? ' ' + extra : '');
+        (settings.sort !== 'play' ? `Sorting by domain: sleeve from $${settings.slv}, double-sleeve from $${settings.dbl}, toploader from $${settings.tl}; a high blip = played in ${settings.junk}%+ of decks. Banned list of Nov 23, 2026.` : `Junk = under ${settings.junk}% in both and not worth $${settings.val}+. Meta = ${settings.meta}%+ now. Banned list of Nov 23, 2026.`) + (extra ? ' ' + extra : '');
     } else ui.usageNote.textContent = 'Play rates: not loaded. Banned cards are still marked. ' + (extra || '');
   }
   function showUsageHelp(show) {
@@ -316,10 +364,14 @@ if (typeof document !== 'undefined') {
   }
   function chime(kind) {
     if (settings.snd !== '1') return;
-    if (kind !== 'meta' && kind !== 'money' && kind !== 'misc') { beep(true); return; }
+    if (!['meta', 'money', 'misc', 'deck', 'slv', 'dbl', 'blip'].includes(kind)) { beep(true); return; }
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-      if (kind === 'misc') { tone(784, 0, 0.07, 0.25, 'triangle'); tone(784, 0.1, 0.09, 0.25, 'triangle'); }              // G5 tap-tap
+      if (kind === 'deck') { [784, 988, 1175, 1568].forEach((f, i) => tone(f, i * 0.085, i === 3 ? 0.42 : 0.1, 0.2, 'square')); tone(1568, 0.34, 0.42, 0.1, 'triangle'); } // G5 B5 D6 G6 fanfare
+      else if (kind === 'slv') { tone(1047, 0, 0.1, 0.24, 'sine'); tone(1568, 0.09, 0.2, 0.24, 'sine'); }          // C6 → G6
+      else if (kind === 'dbl') { tone(1047, 0, 0.09, 0.22, 'sine'); tone(1319, 0.08, 0.09, 0.22, 'sine'); tone(1568, 0.16, 0.24, 0.22, 'sine'); } // C6 E6 G6
+      else if (kind === 'blip') { tone(2637, 0, 0.05, 0.12, 'triangle'); tone(3136, 0.06, 0.07, 0.1, 'triangle'); } // short high "played" tick
+      else if (kind === 'misc') { tone(784, 0, 0.07, 0.25, 'triangle'); tone(784, 0.1, 0.09, 0.25, 'triangle'); }              // G5 tap-tap
       else if (kind === 'meta') { tone(1319, 0, 0.12, 0.22, 'triangle'); tone(1760, 0.09, 0.18, 0.22, 'triangle'); }          // E6 → A6
       else { [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, i * 0.075, i === 3 ? 0.35 : 0.14, 0.2, 'sine'));          // C6 E6 G6 C7
         tone(4186, 0.225, 0.3, 0.05, 'sine'); }                                                                          // sparkle on top
@@ -847,7 +899,7 @@ if (typeof document !== 'undefined') {
     if (color) kp.card.style.setProperty('--kpc', color);
     kp.card.classList.add(cls);
   }
-  const PILE_COL = { top: 'var(--acc)', meta: '#5fc98a', misc: '#b48cf0', junk: '#7a828f' };
+  const PILE_COL = { top: 'var(--acc)', meta: '#5fc98a', misc: '#b48cf0', junk: '#7a828f', dFury: '#ef5a4c', dCalm: '#3fbf6e', dMind: '#4c9aff', dBody: '#f39a3d', dChaos: '#a66be0', dOrder: '#e8c23a', dTwo: '#c9ced6', deck: '#ff4fa3' };
   // The card panel: the last copy added (from here or from the camera).
   function kpShowCard(state) {
     let card = lastCard, rec = lastRec && log.includes(lastRec) ? lastRec : null;
@@ -865,7 +917,7 @@ if (typeof document !== 'undefined') {
     kp.stats.innerHTML = chipsFor(card, rec);
     showOwn($('#kpOwn'), card);
     const pl = pileOf(card);
-    if (pl && settings.pile !== '0') { kp.pile.className = 'pile kpPile pile-' + pl.p; kp.pile.hidden = false; kp.pileName.textContent = PILES[pl.p]; kp.pileSub.textContent = pl.sub || ''; }
+    if (pl && settings.pile !== '0') { kp.pile.className = 'pile kpPile pile-' + pl.p; kp.pile.hidden = false; kp.pileName.textContent = pl.name || PILES[pl.p]; kp.pileSub.textContent = pl.sub || ''; }
     else kp.pile.hidden = true;
     const canFoil = !!card && card.f === 'b';
     kp.foil.disabled = !canFoil; kp.foil.setAttribute('aria-pressed', !!rec.foil);
@@ -876,7 +928,7 @@ if (typeof document !== 'undefined') {
     const live = kpLive(), n = live.length;
     kp.count.textContent = dcOn() ? `${n} added · ${dc.scans.length} in the ${dc.list.name} check` : `${n} added · ${log.length} in list`;
     kp.recent.innerHTML = n ? live.slice(-12).reverse().map(r => {
-      const c = IX && IX.byId.get(r.id), pl = pileOf(c);
+      const c = IX && IX.byId.get(r.id), pl = pileOf(c, true);
       return `<span class="pile-${pl ? pl.p : 'junk'}"><b>${esc(c ? c.s + ' ' + c.c.split('/')[0].replace(/^[A-Z]+-?/, '') : r.id)}</b>${esc(c ? c.n : '')}${r.foil ? ' ✦' : ''}</span>`;
     }).join('') : '<span class="none">Cards added here: none yet</span>';
   }
@@ -1176,12 +1228,12 @@ if (typeof document !== 'undefined') {
     mc.dTitle.textContent = card ? card.n : id;
     if (card && DATA.img && card.m) setImg(mc.dImg, card, 480);
     else mc.dImg.hidden = true;
-    const p = priceOf(id), cl = classify(card), pl = card ? pileOf(card) : null;
+    const p = priceOf(id), cl = classify(card), pl = card ? pileOf(card, true) : null;
     const nN = w.filter(x => !x.foil).reduce((a, x) => a + x.n, 0), nF = n - nN;
     mc.dInfo.innerHTML = `<div class="nm">${esc(card ? card.n : id)}</div><div class="cd">${esc(card ? `${card.c} · ${card.r} · ${SET_NAMES[card.s] || card.s}${card.f === 'f' ? ' · foil only' : card.f === 'n' ? ' · no foil' : ''}` : 'not in card list')}</div>` +
       (cl ? `<div class="ln t-${cl.k}">${esc(cl.label)}</div>` : '') +
       `<div class="ln">${p != null ? money(p) + ' each' : 'No price'}${p != null && n ? ` · ${money(p * n)} for yours` : ''}</div>` +
-      (pl ? `<div class="ln">Sorts to: <b>${esc(PILES[pl.p])}</b></div>` : '') +
+      (pl ? `<div class="ln">Sorts to: <b>${esc(pl.name ? pl.name + (/\bdeck$/i.test(pl.name) ? '' : ' deck') : PILES[pl.p])}</b>${pl.sub ? ' · ' + esc(pl.sub) : ''}</div>` : '') +
       `<div class="tot">You own <b>${n}</b>${n ? ` (${nN} normal, ${nF} foil)` : ''}</div>`;
     const boxes = my ? my.coll.boxes : [];
     const opt = (cur) => `<option value="">Move 1…</option>` + boxes.filter(b => b.id !== cur).map(b => `<option value="${esc(b.id)}">${esc(boxLabel(b))}</option>`).join('');
@@ -1397,9 +1449,15 @@ if (typeof document !== 'undefined') {
   function cueFor(card) {
     const pr = card ? priceOf(card.i) : undefined, flag = +settings.val, rich = flag && pr != null && pr >= flag;
     const cl = classify(card), pl = pileOf(card);
+    const played = cl && (cl.k === 'meta' || cl.k === 'play');
     if (!card) beep(false);
+    else if (pl && pl.p === 'deck') chime('deck');
+    else if (settings.pile !== '0' && pl && settings.sort !== 'play') {
+      chime(pl.p === 'top' ? 'money' : pl.p === 'misc' ? 'misc' : pl.tier === 'dbl' ? 'dbl' : pl.tier === 'slv' ? 'slv' : 'plain');
+      if (played) setTimeout(() => chime('blip'), pl.p === 'top' ? 520 : 330);
+    }
     else if (settings.pile !== '0' && pl) chime(pl.p === 'top' ? 'money' : pl.p === 'meta' ? 'meta' : pl.p === 'misc' ? 'misc' : 'plain');
-    else chime(rich ? 'money' : cl && (cl.k === 'meta' || cl.k === 'play') ? 'meta' : 'plain');
+    else chime(rich ? 'money' : played ? 'meta' : 'plain');
     say((card ? card.n : 'Unknown code') + (rich ? ', worth ' + Math.round(pr) + ' dollars' : ''));
   }
   function afterAdd(card, rec, state, quiet) {
@@ -1918,6 +1976,8 @@ if (typeof document !== 'undefined') {
   bind(ui.valSel, 'val', () => { render(); usageNote(); });
   bind(ui.pileSel, 'pile', () => { if (settings.pile === '0') ui.pile.hidden = true; else if (lastCard) showPile(pileOf(lastCard)); });
   bind(ui.metaTopSel, 'metaTop'); bind(ui.capSel, 'cap');
+  const sortMode = () => { document.body.classList.toggle('sortDom', settings.sort !== 'play'); if (lastCard && !dcOn()) showPile(pileOf(lastCard)); render(); usageNote(); };
+  bind(ui.sortSel, 'sort', sortMode); bind(ui.slvSel, 'slv', sortMode); bind(ui.dblSel, 'dbl', sortMode); bind(ui.tlSel, 'tl', sortMode); sortMode();
   bind(ui.junkSel, 'junk', () => { render(); usageNote(); }); bind(ui.metaSel, 'meta', () => { render(); usageNote(); });
   bind(ui.sayName, 'say', () => { if (settings.say === '1') say('Card names on'); });
   bind(ui.dbgSel, 'dbg', () => { ui.debug.style.display = settings.dbg === '1' ? 'block' : 'none'; });
