@@ -1,6 +1,11 @@
 # Rift Scanner
 
-Version 2.1 (shown next to the title in the app).
+Version 2.2 (shown next to the title in the app).
+
+**What's new in 2.2:** card colors (domains) checked one by one against riftbound.gg. Ten were still wrong and are
+fixed: Demon Shade (Chaos, was Fury), Gravity Field (Mind), Chemtech Cask, Breakneck Mech, Moonlight Affliction and
+Smoke and Mirrors (Mind, not Calm), Forgefire Cape (Calm + Mind), and Antagonistic Apparatus (Fury), Hush (Calm) and
+One-Two Punch (Order), which had no domain. (The Good Stuff is Chaos and Bilgewater Tracker is Fury since 2.1.)
 
 **What's new in 2.1: sorting by domain** (now the default on both pages)
 - Every card goes into its domain's bulk box: **Fury, Calm, Mind, Body, Chaos, Order**. Two-color cards and
