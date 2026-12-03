@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.43 (shown next to the title in the app).
+Version 1.44 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -551,10 +551,28 @@ A deck is a place in your collection, like a box: its cards are physically out o
 The sorter shows the same version number as the app next to its title (click it to reload). If the
 site has a newer version than the page you have open, a gold **Reload for v…** button appears.
 
+## 10. Deck check (v1.44)
+Check what's physically in a deck against its list, on the phone or in the box sorter. Nothing in a check changes
+your binders or the collection.
+- **Pick the list:** a deck saved in your collection file (on the phone, open the file under My collection first), or
+  paste a decklist ("3 Card Name", "Card Name x3", section headers like Main Deck: and Sideboard:).
+- **Phone:** tap **Check a deck** (under My collection). While a check is on, a gold bar shows over the controls and
+  every card you add (camera, keypad, by hand, photos) goes into the check instead of a binder; the read panel says
+  "On the list 2/3", "Extra", or "Not on this list", with its own sound. Undo and +1 again work on the check.
+  **Stop** ends it and cards go to binders again.
+- **Box sorter:** Collection tab → **Deck check**, or **Check this deck** in an open deck. Type a code or a name and
+  press Enter (a count works: "3 Defy"), or paste many at once, one per line or separated by commas.
+- **The result:** missing cards, proxy slots (saved decks only: a slot short of real cards that the deck has a proxy
+  for shows as "proxy", not missing; a scanned proxy counts as a copy), extras (more copies than the list, or not on it),
+  and what was found. **Copy missing** puts it on the clipboard as text.
+- Cards match by name, so any printing counts (every basic rune of one colour is one card). Copies fill the main deck
+  first, then the sideboard. The matching lives in `deckcheck.js`, shared by both pages.
+
 ## Files
 
 - `index.html`, `app.js`: the app.
 - `sort.html`, `sort.js`: the box sorter and collection for a computer (section 9).
+- `deckcheck.js`: deck check matching (list parsing, missing / proxy / extra), shared by the app and the sorter (section 10).
 - `cards.json`: 1,408 printings (Origins, Proving Grounds, Spiritforged, Unleashed,
   Vendetta, Radiance), from Riot's public card gallery via
   github.com/Dystorted888/riftbound-card-data, snapshot of 2026-10-26. The 77 battlefield

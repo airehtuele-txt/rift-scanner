@@ -1625,7 +1625,7 @@
           <div class="drow"><button class="primary" id="dkPasteBtn">Add these cards</button><label class="btn">Load CSV<input type="file" id="dkCsv" accept=".csv,text/csv"></label><span class="mute">The mode above decides whether they're pulled, new, or list only.</span></div>
         </details>
         <div class="drow dbtns"><button id="deckPick" ${s.pull || s.miss ? '' : 'disabled'} aria-pressed="${showPick}">Pick list by box</button><button id="deckPull" ${s.pull ? '' : 'disabled'}>Pull all${s.pull ? ` (${s.pull})` : ''}</button><button id="deckUndo" ${d.hist && d.hist.length ? '' : 'disabled'} title="${d.hist && d.hist[0] ? esc('Undo: ' + d.hist[0].label) : ''}">Undo</button>
-          <button id="deckRb" title="The cards in this deck, for riftbound.gg">riftbound.gg CSV</button><button id="deckMissShow" aria-pressed="${showMiss}" title="What you'd need to get: cheapest printing, set, rarity, price, total">Missing cards</button><button id="deckProxyRest" ${s.gap ? '' : 'disabled'} title="Proxy every copy you can't pull from a box (missing, or only in another deck). Real cards replace them later.">Proxy the rest</button><button id="deckProxyShow" ${s.prox ? '' : 'disabled'} aria-pressed="${showProxy}" title="This deck's proxies, to copy or buy">Proxies${s.prox ? ` (${s.prox})` : ''}</button>${s.prox || s.bk ? `<button id="deckBk" aria-pressed="${showBk}" class="${s.bkNeed || s.bkSpare ? 'bkdue' : ''}" title="The bulk cards behind this deck's proxies">Backers${s.bk || s.bkNeed ? ` (${s.bk}/${s.bk + s.bkNeed - s.bkSpare})` : ''}</button>` : ''}<button id="deckMiss" ${s.miss ? '' : 'disabled'} title="Cards on the list you don't own, as a riftbound.gg CSV (a want list)">Missing list CSV</button>
+          <button id="deckRb" title="The cards in this deck, for riftbound.gg">riftbound.gg CSV</button><button id="deckCheck" title="Type or paste the cards physically in this deck and see what's missing">Check this deck</button><button id="deckMissShow" aria-pressed="${showMiss}" title="What you'd need to get: cheapest printing, set, rarity, price, total">Missing cards</button><button id="deckProxyRest" ${s.gap ? '' : 'disabled'} title="Proxy every copy you can't pull from a box (missing, or only in another deck). Real cards replace them later.">Proxy the rest</button><button id="deckProxyShow" ${s.prox ? '' : 'disabled'} aria-pressed="${showProxy}" title="This deck's proxies, to copy or buy">Proxies${s.prox ? ` (${s.prox})` : ''}</button>${s.prox || s.bk ? `<button id="deckBk" aria-pressed="${showBk}" class="${s.bkNeed || s.bkSpare ? 'bkdue' : ''}" title="The bulk cards behind this deck's proxies">Backers${s.bk || s.bkNeed ? ` (${s.bk}/${s.bk + s.bkNeed - s.bkSpare})` : ''}</button>` : ''}<button id="deckMiss" ${s.miss ? '' : 'disabled'} title="Cards on the list you don't own, as a riftbound.gg CSV (a want list)">Missing list CSV</button>
           <button id="deckApart" ${s.cards ? '' : 'disabled'} title="Every card goes back to the box the sorter picks; the deck and its list stay">Take apart</button><button id="deckDissolve" title="${s.cards ? 'The deck goes away: put its cards where they belong, or rescan them' : 'Nothing is in this deck, so the list just goes away (Undo brings it back)'}">${s.cards ? 'Dissolve…' : 'Remove list'}</button></div>
         ${dissolveAsk ? `<div class="dask"><b>Dissolve ${esc(d.name)}?</b> <span class="mute">${s.cards} card${s.cards === 1 ? '' : 's'}; the deck and its list are removed (Undo at the top of the tab brings it back).</span>
           <div class="drow"><button class="primary" id="dsScan" title="The deck leaves your collection now. Scan its cards with the scanner (the pile cue says where each goes), load the CSV on the Sort tab: it checks every card got scanned, then Put away.">Rescan with the scanner</button><button id="dsHome" title="Every card moves to the box the sorter picks; you get a put-back list by box to print">Put every card where it belongs</button><button id="dsNo">Cancel</button></div></div>` : ''}
@@ -1702,6 +1702,7 @@
     else if (id === 'deckProxyShow') { showProxy = !showProxy; renderColl(); }
     else if (id === 'pxOutDone') { d.proxyOut = {}; saveColl(true); renderColl(); }
     else if (id === 'deckBk') { showBk = !showBk; renderColl(); }
+    else if (id === 'deckCheck') dcStart(Object.assign(DeckCheck.fromDeck(d), { src: 'coll' }), true);
     else if (id === 'bkPull') pullBackers(d);
     else if (id === 'bkPrint') backerPrint(d);
     else if (b.classList.contains('bkHome')) backerHome(d, b.dataset.bk);
@@ -1978,7 +1979,7 @@
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.43';
+  const SORT_VERSION = '1.44';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;
@@ -1995,10 +1996,74 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 
   /* ---- boot ---- */
+
+  /* ---- Deck check (v1.44; deckcheck.js has the matching, shared with the phone scanner).
+     Pick a deck (or paste a decklist), then type or paste the cards that are physically in the deck. Shows what's
+     missing, what proxies cover, and extras. Nothing here changes the collection. ---- */
+  let dcS = store.get('deckcheck', null), dcShow = store.get('deckcheckOpen', false), dcPasteTxt = store.get('deckcheckPaste', ''), dcBadL = [], dcManyBad = [];
+  if (!dcS || !dcS.list || !Array.isArray(dcS.scans)) dcS = null;
+  DeckCheck.injectCss();
+  const dcSave = () => { store.set('deckcheck', dcS); store.set('deckcheckOpen', dcShow); };
+  function dcStart(list, scroll) { dcS = { list, scans: [], hist: [] }; dcShow = true; dcBadL = []; dcManyBad = []; dcSave(); renderDc(); if (scroll) $('#dcBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => { const i = $('#dcIn'); if (i) i.focus(); }, 50); }
+  function dcAddIds(ids, label) { if (!ids.length) return; dcS.scans.push(...ids); dcS.hist = (dcS.hist || []).concat([ids.length]).slice(-200); dcSave(); renderDc(); if (label) toast(label); }
+  function renderDc() {
+    const box = $('#dcBox'); if (!box) return;
+    $('#dcBtn').setAttribute('aria-pressed', !!dcShow);
+    if (!dcShow) { box.innerHTML = ''; return; }
+    if (!DeckCheck.ready()) { box.innerHTML = '<div class="dcp">Loading the card list…</div>'; return; }
+    if (!dcS) {
+      const decks = coll ? deckBoxes().filter(d => d.list && Object.keys(d.list).length) : [];
+      box.innerHTML = `<div class="dcp"><h3>Deck check<span class="sp"></span><button id="dcClose">Close</button></h3>
+        <p class="note">Pick a deck, then type or paste the cards that are in it. You'll see what's missing. Nothing here changes your collection.</p>
+        <div class="dcrow">${decks.length ? decks.map(d => `<button data-dcdeck="${d.id}">${esc(d.name)}</button>`).join('') : '<span class="note">No decks with a list yet.</span>'}</div>
+        <h4 class="dch">Or paste a decklist</h4><textarea id="dcPaste" spellcheck="false" placeholder="1 Kai'Sa, Daughter of the Void&#10;3 Hextech Ray&#10;Sideboard:&#10;2 Noxus Saboteur">${esc(dcPasteTxt)}</textarea>
+        ${dcBadL.length ? `<p class="dcbad">Couldn't read ${dcBadL.length} line${dcBadL.length === 1 ? '' : 's'}: ${esc(dcBadL.slice(0, 8).join(' · '))}</p>` : ''}
+        <div class="dcrow"><input type="text" id="dcPasteName" placeholder="Name (optional)"><button class="primary" id="dcPasteGo">Check this list</button></div></div>`;
+      return;
+    }
+    const res = DeckCheck.compute(dcS.list, dcS.scans), n = dcS.scans.length;
+    box.innerHTML = `<div class="dcp"><h3>Deck check: ${esc(dcS.list.name)}<span class="sp"></span><button id="dcUndo" ${(dcS.hist || []).length ? '' : 'disabled'}>Undo</button><button id="dcCopy">Copy missing</button><button id="dcClear" ${n ? '' : 'disabled'}>Clear</button><button id="dcOther">Other deck</button><button id="dcClose">Close</button></h3>
+      <div class="dcrow"><input type="search" id="dcIn" list="dcNames" placeholder="Type a code or name and press Enter (OGN-039, 3 Defy, Hextech Ray)" autocomplete="off"><button id="dcAdd">Add</button></div>
+      <details ${dcManyBad.length ? 'open' : ''}><summary class="note">Paste many at once (one per line or separated by commas)</summary><textarea id="dcMany" spellcheck="false" placeholder="Scuttle Crab, Hunker Down, 3 Defy, Orianna, Exquisite, …"></textarea>
+        ${dcManyBad.length ? `<p class="dcbad">Couldn't read: ${esc(dcManyBad.slice(0, 10).join(' · '))}${dcManyBad.length > 10 ? ' …' : ''}</p>` : ''}<div class="dcrow"><button class="primary" id="dcManyGo">Add these</button></div></details>
+      <p class="note">${n} card${n === 1 ? '' : 's'} entered · ${dcS.list.src === 'paste' ? 'pasted list' : 'list from the collection'} · any printing counts.</p>
+      ${DeckCheck.render(dcS.list, res, c => imgUrl(c))}</div>`;
+    let dl = document.getElementById('dcNames');
+    if (!dl) { dl = document.createElement('datalist'); dl.id = 'dcNames'; dl.innerHTML = [...new Set(DATA.cards.map(c => c.n))].sort().map(x => `<option value="${esc(x)}"></option>`).join(''); document.body.appendChild(dl); }
+  }
+  function dcAddTyped() {
+    const inp = $('#dcIn'); if (!inp || !inp.value.trim()) return;
+    const r = DeckCheck.parseMany(inp.value);
+    if (!r.ids.length) { toast(`No card matches “${inp.value.trim()}”`); return; }
+    const c = DeckCheck.cardById(r.ids[0]), st = DeckCheck.status(dcS.list, dcS.scans.concat(r.ids), c);
+    dcAddIds(r.ids, `${r.ids.length > 1 ? r.ids.length + '× ' : ''}${c.n}: ${st.text}${st.count ? ' (' + st.count + ')' : ''}`);
+    chime(st.kind === 'need' || st.kind === 'done' ? 'meta' : 'bad');
+    const i = $('#dcIn'); if (i) { i.value = ''; i.focus(); }
+  }
+  $('#dcBtn').onclick = () => { dcShow = !dcShow; dcSave(); renderDc(); if (dcShow) $('#dcBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  $('#dcBox').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.dcdeck) { const d = boxById(b.dataset.dcdeck); if (isDeck(d)) dcStart(Object.assign(DeckCheck.fromDeck(d), { src: 'coll' })); return; }
+    switch (b.id) {
+      case 'dcClose': dcShow = false; dcSave(); renderDc(); return;
+      case 'dcPasteGo': { dcPasteTxt = $('#dcPaste').value; store.set('deckcheckPaste', dcPasteTxt); const p = DeckCheck.parse(dcPasteTxt); dcBadL = p.bad;
+        if (!p.entries.length) { toast('No cards found in that list'); renderDc(); return; }
+        const bad = p.bad; dcStart({ name: $('#dcPasteName').value.trim() || 'Pasted list', entries: p.entries, proxy: {}, src: 'paste' }); if (bad.length) toast(`Couldn't read ${bad.length} line${bad.length === 1 ? '' : 's'}; checking the rest`); return; }
+      case 'dcAdd': dcAddTyped(); return;
+      case 'dcManyGo': { const r = DeckCheck.parseMany($('#dcMany').value); dcManyBad = r.bad; if (!r.ids.length) { toast('No cards found'); renderDc(); return; } dcAddIds(r.ids, `Added ${r.ids.length} card${r.ids.length === 1 ? '' : 's'}${r.bad.length ? `; couldn't read ${r.bad.length}` : ''}`); return; }
+      case 'dcUndo': { const k = (dcS.hist || []).pop(); if (k) dcS.scans.splice(-k, k); dcSave(); renderDc(); return; }
+      case 'dcClear': if (confirm(`Clear the ${dcS.scans.length} cards entered for ${dcS.list.name}?`)) { dcS.scans = []; dcS.hist = []; dcManyBad = []; dcSave(); renderDc(); } return;
+      case 'dcOther': if (!dcS.scans.length || confirm(`Pick another deck? The ${dcS.scans.length} cards entered for ${dcS.list.name} are cleared.`)) { dcS = null; dcSave(); renderDc(); } return;
+      case 'dcCopy': navigator.clipboard.writeText(DeckCheck.missingText(dcS.list, DeckCheck.compute(dcS.list, dcS.scans))).then(() => toast('Copied the missing list'), () => toast("Couldn't copy")); return;
+    }
+  });
+  $('#dcBox').addEventListener('keydown', e => { if (e.target.id === 'dcIn' && e.key === 'Enter') { e.preventDefault(); dcAddTyped(); } });
+
   async function boot() {
     try {
       DATA = await (await fetch('cards.json', { cache: 'no-cache' })).json();
       for (const c of DATA.cards) { byId.set(c.i.toUpperCase(), c); const k = normName(c.n); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(c); }
+      DeckCheck.setCards(DATA.cards); renderDc();
     } catch (e) { ui.data.textContent = "Couldn't load the card list (cards.json). Open this page from the Rift Scanner site."; return; }
     try {
       const u = await (await fetch('usage.json', { cache: 'no-cache' })).json();

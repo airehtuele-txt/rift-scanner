@@ -85,7 +85,7 @@ if (typeof document !== 'undefined') {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
   };
-  const APP_VERSION = '1.43';
+  const APP_VERSION = '1.44';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), quickWrap: $('#quickWrap'), qOpen: $('#qOpen'), pad: $('#pad'), padBack: $('#padBack'), padZoom: $('#padZoom'), padClose: $('#padClose'), qSets: $('#qSets'), qSetShow: $('#qSetShow'), qNumShow: $('#qNumShow'), qHint: $('#qHint'), keys: $('#keys'), qHits: $('#qHits'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
@@ -106,6 +106,8 @@ if (typeof document !== 'undefined') {
   };
 
   let IX = null, DATA = null, worker = null, stream = null, running = false;
+  let dc = null; // the deck check in progress (see Deck check below)
+  function dcOn() { return !!(dc && dc.list); }
   let ocrBusy = false, lastOcrAt = 0;
   const settings = Object.assign({ cam: '', res: '1080', need: '2', move: '10', unk: '0', snd: '1', dbg: '0', bf: '1', pile: '1', metaTop: '50', cap: '0', val: '20', say: '0', junk: '1', meta: '10', auto: '1', zoom: '1' }, store.get('settings', {}));
   if (!settings.capV) { if (settings.cap === '3') settings.cap = '0'; settings.capV = 2; store.set('settings', settings); } // 1.22: no Meta copy limit by default
@@ -334,6 +336,7 @@ if (typeof document !== 'undefined') {
     return foilBatch;
   }
   function addCard(card, opts = {}) {
+    if (dcOn()) { if (!card) return; return dcAdd(card); } // a deck check takes every card while it's on
     const id = card ? card.i : opts.unknownId;
     if (!id) return;
     let foil = opts.foil != null ? opts.foil : isFoil(card);
@@ -382,6 +385,7 @@ if (typeof document !== 'undefined') {
     afterAdd(IX && IX.byId.get(last.id), last, state, true);
   }
   function undo() {
+    if (dcOn()) { dcUndo(); return; }
     const last = log.pop();
     if (!last) return;
     const e = tally[last.key], k = last.foil ? 'foil' : 'normal';
@@ -394,6 +398,7 @@ if (typeof document !== 'undefined') {
     showLast(log.length ? `Undid ${name}. Showing the card before it.` : `Undid ${name}. The list is empty.`);
   }
   function redo() {
+    if (dcOn()) return;
     const item = redoStack.pop();
     if (!item) return;
     const rec = item.rec, k = rec.foil ? 'foil' : 'normal';
@@ -454,6 +459,7 @@ if (typeof document !== 'undefined') {
     ui.redo.disabled = !nx;
     ui.redoName.textContent = nx ? recName(nx.rec) + (nx.rec.foil ? ' (foil)' : '') : 'nothing yet';
     ui.redo.setAttribute('aria-label', nx ? 'Redo ' + ui.redoName.textContent : 'Redo');
+    if (dcOn()) dcButtons();
     renderLog();
     renderStack();
   }
@@ -1226,6 +1232,116 @@ if (typeof document !== 'undefined') {
   $('#readOwn').onclick = () => { if (my && lastCard) cvDetail(lastCard.i); };
   $('#kpOwn').onclick = () => { if (my && lastCard) cvDetail(lastCard.i); };
   document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!mc.det.hidden) mc.back.onclick(); else if (!mc.cv.hidden) cvClose(); });
+
+  /* ---- Deck check (v1.44; deckcheck.js has the matching, shared with the box sorter).
+     Pick a deck saved in the opened collection file, or paste a decklist, then scan or type the cards in the deck.
+     While a check is on, every card you add (camera, keypad, by hand, photos) goes into the check, not a binder;
+     Undo and +1 again work on the check. Stop ends it. ---- */
+  const dcUi = { sheet: $('#dc'), body: $('#dcBody'), title: $('#dcTitle'), undo: $('#dcUndo'), done: $('#dcDone'), open: $('#dcOpen'), sum: $('#dcSum'), bar: $('#dcBar'), barTxt: $('#dcBarTxt'), barList: $('#dcBarList'), barStop: $('#dcBarStop') };
+  dc = store.get('deckcheck', null); if (!dc || !dc.list || !Array.isArray(dc.scans)) dc = null;
+  let dcPaste = store.get('deckcheckPaste', ''), dcBad = [], dcManyBad = [];
+  DeckCheck.injectCss();
+  const dcSave = () => store.set('deckcheck', dc);
+  const dcRes = () => DeckCheck.compute(dc.list, dc.scans);
+  function dcAdd(card) { dc.scans.push(card.i); dcSave(); dcRefresh(); return { dc: true, id: card.i, foil: false, key: null, binder: '', t: Date.now() }; }
+  function dcUndo() {
+    const id = dc.scans.pop(); if (!id) return; dcSave();
+    const c = IX && IX.byId.get(id), last = dc.scans[dc.scans.length - 1], lc = last && IX && IX.byId.get(last);
+    lastAddedId = last || null; dcRefresh(); render();
+    if (lc) afterAdd(lc, { dc: true, id: last, foil: false }, `Undid ${c ? c.n : id}. Showing the card before it.`, true);
+    else { lastRec = null; lastCard = null; showRead(null, `Undid ${c ? c.n : id}. Nothing in the check yet.`, false, ''); ui.readImg.hidden = true; }
+  }
+  function dcAfter(card, rec, state, quiet) {
+    const st = DeckCheck.status(dc.list, dc.scans, card), good = st.kind === 'need' || st.kind === 'done';
+    const chips = `<span class="t-${good ? 'meta' : 'junk'}">${esc(st.text)}</span><span class="have"><b class="cn">${esc(st.count)}</b></span><span class="t-none">${esc(dc.list.name)}</span>`;
+    showRead(card, state, true, '', chips); showOwn($('#readOwn'), card); ui.pile.hidden = true;
+    lastRec = rec; lastCard = card; lastState = state; qFollow(card);
+    ui.foilLast.disabled = true; ui.foilLast.setAttribute('aria-pressed', false); ui.foilLast.querySelector('span').textContent = 'Deck check';
+    render();
+    if (quiet) return;
+    const t = st.res.tot;
+    if (!good) beep(false); else chime(t.miss === 0 && t.have === t.want ? 'money' : st.kind === 'done' ? 'meta' : 'plain');
+    say(card.n + (good ? '' : st.kind === 'extra' ? ', extra' : ', not on the list'));
+    flash();
+  }
+  function dcButtons() { // Undo / Redo / +1 again follow the check while it's on
+    const last = dc.scans[dc.scans.length - 1], lc = last && IX && IX.byId.get(last);
+    ui.undo.disabled = !last; ui.again.disabled = !last; ui.redo.disabled = true; ui.redoName.textContent = 'in the check';
+    ui.undoName.textContent = lc ? lc.n : last || 'nothing yet'; ui.undo.setAttribute('aria-label', last ? 'Undo ' + ui.undoName.textContent : 'Undo');
+  }
+  function dcRefresh() {
+    const on = dcOn(), lbl = dcUi.open.lastChild;
+    dcUi.bar.hidden = !on;
+    if (on && DeckCheck.ready()) {
+      const t = dcRes().tot;
+      dcUi.barTxt.textContent = `${dc.list.name} · ${t.have}/${t.want} found · ${t.miss ? t.miss + ' missing' : 'none missing'}${t.px ? ` · ${t.px} prox${t.px === 1 ? 'y' : 'ies'}` : ''}`;
+      dcUi.sum.textContent = '· ' + dc.list.name; lbl.textContent = 'Open the check';
+      dcButtons();
+    } else { dcUi.sum.textContent = ''; lbl.textContent = 'Check a deck'; }
+    if (!dcUi.sheet.hidden) dcRender();
+  }
+  function dcRender() {
+    dcUi.undo.disabled = !(dcOn() && dc.scans.length);
+    if (!DeckCheck.ready()) { dcUi.body.innerHTML = '<p class="note">Loading the card list…</p>'; return; }
+    if (!dcOn()) {
+      dcUi.title.textContent = 'Deck check';
+      const decks = my ? my.coll.boxes.filter(b => b.kind === 'deck' && b.list && Object.keys(b.list).length) : [];
+      let h = '<h3>Your decks</h3>' + (decks.length
+        ? `<div class="dcDecks">${decks.map(b => { const n = Object.values(b.list).reduce((a, v) => a + (+v.n || 0), 0); return `<button data-deck="${esc(b.id)}"><span>${esc(b.name)}</span><small>${n} cards on the list</small></button>`; }).join('')}</div>`
+        : `<p class="note">${my ? 'Your collection file has no decks with a list.' : 'Open your collection file (My collection) to check a deck you saved in the box sorter.'}</p>`);
+      h += `<h3>Or paste a decklist</h3><textarea id="dcPaste" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="1 Kai'Sa, Daughter of the Void&#10;3 Hextech Ray&#10;6 Fury Rune&#10;Sideboard:&#10;2 Noxus Saboteur">${esc(dcPaste)}</textarea>`
+        + (dcBad.length ? `<p class="dcBad">Couldn't read ${dcBad.length} line${dcBad.length === 1 ? '' : 's'}: ${esc(dcBad.slice(0, 6).join(' · '))}${dcBad.length > 6 ? ' …' : ''}</p>` : '')
+        + `<div class="dcRow"><input type="text" id="dcPasteName" placeholder="Name (optional)" autocomplete="off"><button class="primary" id="dcPasteGo">Check this list</button></div>`;
+      dcUi.body.innerHTML = h; return;
+    }
+    const res = dcRes(), n = dc.scans.length;
+    dcUi.title.textContent = dc.list.name;
+    dcUi.body.innerHTML = `<div class="dcRow"><button class="primary w2" id="dcScan">Scan cards with the camera</button><button id="dcCopy">Copy missing</button><button id="dcClear" ${n ? '' : 'disabled'}>Clear scans</button><button id="dcChange">Other deck</button><button id="dcStop">Stop check</button></div>`
+      + `<div class="dcAddRow"><input type="search" id="dcIn" list="cardList" placeholder="Code or name, e.g. OGN-039" autocomplete="off" enterkeyhint="done"><button id="dcAddBtn">Add</button></div>`
+      + `<details class="dcMany"${dcManyBad.length ? ' open' : ''}><summary class="note">Type or paste many at once</summary><textarea id="dcMany" spellcheck="false" autocapitalize="off" placeholder="Scuttle Crab, Hunker Down, 3 Defy, Orianna, Exquisite, …"></textarea>${dcManyBad.length ? `<p class="dcBad">Couldn't read: ${esc(dcManyBad.slice(0, 10).join(' · '))}${dcManyBad.length > 10 ? ' …' : ''}</p>` : ''}<div class="dcRow"><button class="primary w2" id="dcManyGo">Add these</button></div></details>`
+      + `<p class="note">${n} card${n === 1 ? '' : 's'} scanned · ${dc.list.src === 'paste' ? 'pasted list' : 'list from your collection file'} · any printing counts.</p>`
+      + DeckCheck.render(dc.list, res, c => c && DATA && DATA.img && c.m ? imgOf(c, 120) : '');
+  }
+  function dcStart(list) { dc = { list, scans: [], t: Date.now() }; dcSave(); dcRefresh(); render(); dcRender(); dcUi.sheet.scrollTop = 0; }
+  function dcEnd(close) { dc = null; dcSave(); dcRefresh(); render(); showLast(''); if (close) dcClose(); else dcRender(); }
+  function dcOpenSheet() { dcUi.sheet.hidden = false; document.body.classList.add('cvOn'); dcRender(); dcUi.sheet.scrollTop = 0; }
+  function dcClose() { dcUi.sheet.hidden = true; if (mc.cv.hidden && mc.det.hidden) document.body.classList.remove('cvOn'); }
+  function dcAddTyped() {
+    const inp = $('#dcIn'); if (!inp || !inp.value.trim()) return;
+    const c = findManual(inp.value); if (!c) { toast('No card matches that. Pick one from the suggestions.'); return; }
+    const rec = addCard(c); afterAdd(c, rec, 'Added by hand'); markHandled(c.i);
+    const again = $('#dcIn'); if (again) { again.value = ''; again.focus(); }
+  }
+  dcUi.body.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.deck) { const box = my && my.coll.boxes.find(x => x.id === b.dataset.deck); if (box) dcStart(Object.assign(DeckCheck.fromDeck(box), { src: 'coll' })); return; }
+    switch (b.id) {
+      case 'dcPasteGo': {
+        dcPaste = $('#dcPaste').value; store.set('deckcheckPaste', dcPaste);
+        const p = DeckCheck.parse(dcPaste); dcBad = p.bad;
+        if (!p.entries.length) { toast('No cards found in that list.'); dcRender(); return; }
+        if (p.bad.length) toast(`Couldn't read ${p.bad.length} line${p.bad.length === 1 ? '' : 's'}; checking the rest.`);
+        dcStart({ name: $('#dcPasteName').value.trim() || 'Pasted list', entries: p.entries, proxy: {}, src: 'paste' }); return;
+      }
+      case 'dcScan': dcClose(); toast(`Scanning into the ${dc.list.name} check`); return;
+      case 'dcCopy': { const t = DeckCheck.missingText(dc.list, dcRes()); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied the missing list'), () => toast('Couldn’t copy')); return; }
+      case 'dcClear': confirmAsk(`Clear the ${dc.scans.length} cards scanned for ${dc.list.name}?`, 'Clear', () => { dc.scans = []; dcSave(); dcRefresh(); render(); showLast(''); }); return;
+      case 'dcChange': if (dc.scans.length) confirmAsk(`Pick another deck? The ${dc.scans.length} cards scanned for ${dc.list.name} are cleared.`, 'Other deck', () => dcEnd(false)); else dcEnd(false); return;
+      case 'dcStop': if (dc.scans.length) confirmAsk(`Stop checking ${dc.list.name}? Its ${dc.scans.length} scanned cards are cleared, and new cards go into your binders again.`, 'Stop', () => dcEnd(true)); else dcEnd(true); return;
+      case 'dcAddBtn': dcAddTyped(); return;
+      case 'dcManyGo': { const r = DeckCheck.parseMany($('#dcMany').value); dcManyBad = r.bad;
+        if (!r.ids.length) { toast('No cards found'); dcRender(); return; }
+        dc.scans.push(...r.ids); dcSave(); dcRefresh(); render(); dcRender(); chime('meta');
+        toast(`Added ${r.ids.length} card${r.ids.length === 1 ? '' : 's'}${r.bad.length ? `; couldn't read ${r.bad.length}` : ''}`); return; }
+    }
+  });
+  dcUi.body.addEventListener('keydown', e => { if (e.target.id === 'dcIn' && e.key === 'Enter') { e.preventDefault(); dcAddTyped(); } });
+  dcUi.undo.onclick = () => { if (dcOn()) dcUndo(); };
+  dcUi.done.onclick = dcClose;
+  dcUi.open.onclick = dcUi.barList.onclick = dcOpenSheet;
+  dcUi.barStop.onclick = () => { if (!dcOn()) return; if (dc.scans.length) confirmAsk(`Stop checking ${dc.list.name}? Its ${dc.scans.length} scanned cards are cleared, and new cards go into your binders again.`, 'Stop', () => dcEnd(true)); else dcEnd(true); };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !dcUi.sheet.hidden) dcClose(); });
+
   function mcInit() {
     mc.set.innerHTML = '<option value="">All sets</option>' + SET_ORDER.slice().reverse().map(c => `<option value="${c}">${esc(SET_NAMES[c] || c)}</option>`).join('');
     mc.sort.value = store.get('cvSort', 'name');
@@ -1275,6 +1391,7 @@ if (typeof document !== 'undefined') {
   }
   function afterAdd(card, rec, state, quiet) {
     if (!rec) return;
+    if (rec.dc) { dcAfter(card, rec, state, quiet); return; }
     const chips = chipsFor(card, rec);
     showRead(card, state, true, card ? '' : rec.id, chips);
     showOwn($('#readOwn'), card);
@@ -1773,6 +1890,7 @@ if (typeof document !== 'undefined') {
   ui.undo.onclick = undo;
   ui.redo.onclick = redo;
   ui.again.onclick = () => {
+    if (dcOn()) { const id = dc.scans[dc.scans.length - 1], c = id && IX && IX.byId.get(id); if (c) { const rec = addCard(c); afterAdd(c, rec, 'Added another copy', true); } return; }
     const last = log[log.length - 1]; if (!last) return;
     const card = IX.byId.get(last.id);
     if (card) { const rec = addCard(card, { foil: last.foil, binder: last.binder }); afterAdd(card, rec, 'Added another copy', true); }
@@ -1844,6 +1962,7 @@ if (typeof document !== 'undefined') {
       qFillSets(); placeQuick(); kpFillSets(); kp.open.disabled = false;
       byName = new Map(); for (const c of DATA.cards) { const k = normName(c.n); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(c); }
       mcInit();
+      DeckCheck.setCards(DATA.cards); dcRefresh();
       usageNote(); fetchUsage();
       ui.cardList.innerHTML = DATA.cards.map(c => `<option value="${esc(c.c + ' · ' + c.n)}"></option>`).join('');
       ui.dataNote.textContent = `Card list: ${DATA.cards.length} printings from ${DATA.sets.map(s => s.name).join(', ')} (${DATA.source}, ${DATA.fetched}). Promo cards are not in it; add those by hand.`;

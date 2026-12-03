@@ -196,6 +196,15 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 .rulesBox .rules{margin-top:8px}
 .ctools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
 .ctools input[type=search]{flex:1;min-width:220px}
+#dcBtn[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+.dcp{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0 14px;max-width:880px}
+.dcp h3{margin:0 0 8px;font-size:17px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.dcp h3 .sp{flex:1}
+.dcp h4.dch{margin:14px 0 6px;font-size:14px}
+.dcp .dcrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.dcp .dcrow input[type=search],.dcp .dcrow input[type=text]{flex:1;min-width:240px}
+.dcp textarea{width:100%;min-height:110px;font:13.5px/1.4 ui-monospace,Menlo,monospace;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
+.dcp .dcbad{color:var(--bad);font-size:13px;margin:4px 0}
+.dcp .dk-list{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 #boxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:12px}
 .boxList{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto}
 .kind{margin:0 0 8px;display:flex;align-items:center;gap:8px}
@@ -431,8 +440,10 @@ h4.dg .mute{margin-left:4px}
       <select id="cRbWhat" aria-label="What to export"><option value="all">Whole collection</option><option value="last">Last put away</option></select>
       <button id="whereBtn">Where-everything-is CSV</button>
       <button id="undoPut" disabled>Undo</button>
+      <button id="dcBtn" title="Type or paste the cards in a deck and see what's missing">Deck check</button>
     </div>
     <p class="note" id="saveNote"></p>
+    <div id="dcBox"></div>
     <div id="cResults"></div>
     <div id="putBackBox"></div>
     <div id="foilBox"></div>
@@ -448,6 +459,7 @@ h4.dg .mute{margin-left:4px}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="sort.js?v=1.43"></script>
+<script src="deckcheck.js?v=1.44"></script>
+<script src="sort.js?v=1.44"></script>
 </body>
 </html>

@@ -90,6 +90,18 @@ body.hasColl .read .own,body.hasColl .kp .own{display:block;font-size:13px;line-
 .mcPanel{padding:12px}.mcPanel .note{margin:0 0 10px}
 .mcBtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mcBtns .w2{grid-column:1/-1}
 body.cvOn{overflow:hidden}
+.dcBar{display:flex;align-items:center;gap:6px;margin:6px 0;padding:6px 8px 6px 12px;border-radius:12px;background:color-mix(in srgb,var(--acc) 16%,var(--panel,#1b1e24));border:1px solid var(--acc)}
+.dcBarT{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}.dcBarT b{font-size:13px;color:var(--acc)}.dcBarT span{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dcBar button{min-height:34px;padding:0 12px;flex:none}
+.dcBody{max-width:640px;margin:0 auto;padding-bottom:20px}
+.dcBody h3{font-size:15px;margin:16px 0 8px}
+.dcDecks{display:grid;gap:8px}.dcDecks button{min-height:48px;text-align:left;display:flex;justify-content:space-between;align-items:center;padding:0 14px}
+.dcDecks button small{opacity:.7}
+.dcBody textarea{width:100%;min-height:150px;font:14px/1.4 ui-monospace,Menlo,monospace;border-radius:10px;padding:8px;background:var(--panel,#1b1e24);color:inherit;border:1px solid var(--line,#2d323b)}
+.dcRow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.dcRow .w2{grid-column:1/-1}.dcRow button{min-height:42px}
+.dcAddRow{display:grid;grid-template-columns:1fr auto;gap:6px;margin:8px 0}.dcAddRow input{font-size:16px;min-width:0}.dcAddRow button{min-height:40px}
+.dcBad{font-size:13px;color:#ff7b72;margin:6px 0}
+.dcMany{margin:6px 0}.dcMany summary{cursor:pointer}.dcMany textarea{min-height:110px;margin-top:6px}
 .cv{position:fixed;inset:0;z-index:46;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 10px calc(16px + env(safe-area-inset-bottom))}
 .cv[hidden],.cvDet[hidden]{display:none}
 .cvHead{position:sticky;top:0;z-index:2;background:var(--bg);padding:calc(8px + env(safe-area-inset-top)) 0 8px;display:flex;flex-direction:column;gap:7px;max-width:640px;margin:0 auto}
@@ -458,6 +470,10 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
     <ul class="cvList" id="cvList"></ul>
     <button class="cvMore" id="cvMore" hidden>Show more</button>
   </div>
+  <div class="cv dc" id="dc" hidden role="dialog" aria-label="Deck check">
+    <div class="cvHead"><div class="cvTop"><b id="dcTitle">Deck check</b><span class="cvSp"></span><button id="dcUndo" disabled>Undo</button><button id="dcDone">Done</button></div></div>
+    <div class="dcBody" id="dcBody"></div>
+  </div>
   <div class="cvDet" id="cvDet" hidden role="dialog" aria-label="Card">
     <div class="cvHead"><div class="cvTop"><button id="cvBack">‹ Back</button><b id="cvDTitle"></b><button id="cvDUndo" disabled>Undo</button></div></div>
     <div class="cvDBody">
@@ -507,6 +523,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
       <div class="state" id="readState"></div>
     </div>
   </div>
+  <div class="dcBar" id="dcBar" hidden><span class="dcBarT"><b>Deck check</b><span id="dcBarTxt"></span></span><button id="dcBarList">List</button><button id="dcBarStop">Stop</button></div>
   <div class="controls">
     <button class="undo w2" id="undoBtn" disabled><span class="row1"><svg class="ic"><use href="#i-undo"/></svg>Undo</span><small id="undoName">nothing yet</small></button>
     <button class="undo w2" id="redoBtn" disabled><span class="row1"><svg class="ic flip"><use href="#i-undo"/></svg>Redo</span><small id="redoName">nothing yet</small></button>
@@ -574,6 +591,13 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
     </div>
   </section>
   <section>
+    <h2>Deck check <small class="logCount" id="dcSum"></small></h2>
+    <div class="panel mcPanel">
+      <p class="note" id="dcNote">Scan or type the cards in a deck to see what's missing. Cards you scan in a deck check don't go into your binders.</p>
+      <div class="mcBtns"><button class="primary w2" id="dcOpen"><svg class="ic"><use href="#i-list"/></svg>Check a deck</button></div>
+    </div>
+  </section>
+  <section>
     <h2>Add by hand</h2>
     <div class="row">
       <input type="search" id="manualIn" list="cardList" placeholder="Code or name, e.g. OGN-247 or Kai'Sa" autocomplete="off">
@@ -634,6 +658,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="app.js?v=1.43"></script>
+<script src="deckcheck.js?v=1.44"></script>
+<script src="app.js?v=1.44"></script>
 </body>
 </html>
