@@ -1,6 +1,6 @@
 # Rift Scanner
 
-Version 1.41 (shown next to the title in the app).
+Version 1.43 (shown next to the title in the app).
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.
@@ -527,6 +527,14 @@ A deck is a place in your collection, like a box: its cards are physically out o
   CSV, never pulled into another deck), but **Where is…** shows them in the deck. There's no one-to-one match: when a real
   card replaces a proxy, take out the proxy and the backer behind it, then tap **→ Junk 1** on that backer. **Take apart**
   leaves the backers (the proxies stay); **Dissolve** sends them home with everything else; the deck's **Undo** reverses a pull.
+- **Basic runes are one card** (v1.43): the plain Fury/Calm/Mind/Body/Chaos/Order Rune of every set (Common, normal finish)
+  is filed under the Origins printing (OGN-007 … OGN-214) and shows as "basic rune, any set", so a box, a deck, Where is…
+  and Pull count them together. Foil runes and Showcase runes (alt art a/b, promo c) stay as their own printings.
+- **Shared backers** (v1.42): under Backers, **Share backers with** lists your other decks; tick the ones whose backers
+  you keep in one pile. Their backers then show as one list (**Shared backers: Kai'Sa / Irelia / Evelynn**) in each of
+  those decks, and **→ Junk 1** takes any card from it: the card you took out can be recorded under another deck of the
+  group, and the counts stay right for each deck. Untick a deck to give it its own backers again (it keeps the ones
+  recorded under it).
 - **Remove list** (a deck with no cards in it, only a list): goes away at once, no questions;
   **Undo** on the Collection tab brings it back.
 - **Dissolve…**: the deck goes away, two ways:

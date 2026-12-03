@@ -738,6 +738,7 @@
   let openBox = store.get('openBox', null);
   const kindOfBox = id => (boxById(id) || {}).kind;
   function renderColl() {
+    try { if (mergeRunes()) store.set('coll', coll); } catch (e) {} // a collection kept from before v1.43: file every basic rune as one card
     if (!coll) return;
     renderSaveState();
     $('#undoPut').disabled = !coll.putaways.length;
@@ -766,7 +767,7 @@
       const list = [...hits.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
       $('#cResults').innerHTML = `<div class="res"><h4>${list.length ? `${list.reduce((a, h) => a + h.total, 0)} copies of ${list.length} printing${list.length === 1 ? '' : 's'}` : 'Not in your collection'}</h4>` +
         (list.length ? `<table>${list.slice(0, 200).map(h => `<tr><td class="th">${h.card && h.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(h.card))}" data-big="${esc(imgUrl(h.card))}">` : ''}</td>
-          <td class="nm"><b>${esc(h.name)}</b>${h.foil ? ' <span class="foil">✦ foil</span>' : ''} <small>${esc(h.card ? h.card.c : h.id)}</small></td>
+          <td class="nm"><b>${esc(h.name)}</b>${h.foil ? ' <span class="foil">✦ foil</span>' : ''} <small>${basicRune(h.card) && !h.foil ? 'basic rune, any set' : esc(h.card ? h.card.c : h.id)}</small></td>
           <td>${h.where.map(w => `<span class="bx k-${w.b.kind}">${esc(w.b.name)} ×${w.n}</span>`).join('')}</td>
           <td class="pr">${money(priceOf(h.id))}</td>
           <td class="mv">${deckBoxes().length && h.where.some(w => !isDeck(w.b)) ? `<select class="toDeck" data-card="${esc(h.id)}|${h.foil ? 'f' : 'n'}" aria-label="Pull one into a deck"><option value="">Pull into deck…</option>${deckBoxes().map(dk => `<option value="${dk.id}">${esc(dk.name)}</option>`).join('')}</select>` : ''}</td></tr>`).join('')}</table>` : '') + '</div>';
@@ -782,7 +783,7 @@
       ${coll.current[b.kind] === b.id ? '<span class="mute">New cards go here</span>' : `<button id="boxCurrent">Put new ${KIND_BASE[b.kind]} cards here</button>`}
       ${boxCopies(b.id) ? '' : '<button id="boxDelete">Delete empty box</button>'}<button id="boxClose">Close</button></header>
       ${items.length ? `<table>${items.map(it => `<tr data-ck="${esc(it.k)}"><td class="th">${it.card && it.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(it.card))}" data-big="${esc(imgUrl(it.card))}">` : ''}</td>
-        <td class="nm"><b>${esc(it.name)}</b>${it.foil ? ' <span class="foil">✦ foil</span>' : ''}${badFoil(it.card, it.foil) ? ` <span class="badf">${it.foil ? 'no foil version' : 'foil only'}</span>` : ''} <small>${esc(it.card ? it.card.c : it.id)}${it.card ? ' · ' + esc(it.card.r) : ''}</small></td>
+        <td class="nm"><b>${esc(it.name)}</b>${it.foil ? ' <span class="foil">✦ foil</span>' : ''}${badFoil(it.card, it.foil) ? ` <span class="badf">${it.foil ? 'no foil version' : 'foil only'}</span>` : ''} <small>${basicRune(it.card) && !it.foil ? 'basic rune, any set' : esc(it.card ? it.card.c : it.id) + (it.card ? ' · ' + esc(it.card.r) : '')}</small></td>
         <td class="qty">×${it.n}</td><td class="pr">${money(it.price)}</td>
         <td><button class="rm1" title="Remove one copy from the collection (sold, traded, lost). Undo is at the top of this tab.">− 1</button></td>
         <td class="mv"><select class="mvSel" aria-label="Move to"><option value="">Move to…</option>${others.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select></td></tr>`).join('')}</table>` : '<p class="none">Empty box.</p>'}</div>`;
@@ -840,7 +841,7 @@
       const lost = coll.changes ? `\n\nThis browser has ${coll.changes} change${coll.changes === 1 ? '' : 's'} not saved to a file; they'll be replaced.` : '';
       if (!window.confirm(`Replace the collection in this browser with ${f.name} (${d.coll.boxes.length} boxes, ${total} cards, saved ${new Date(d.saved).toLocaleString()}${d.from === 'phone' ? ' on the phone' : ''})?${lost}`)) return;
       coll = d.coll; coll.changes = 0; coll.savedAt = Date.parse(d.saved) || Date.now(); openBox = null;
-      store.set('coll', coll); render(); renderColl(); toast(`Opened ${f.name}`);
+      fixAllProxies(); store.set('coll', coll); render(); renderColl(); toast(`Opened ${f.name}`);
     } catch (err) { toast(f.name + ' ' + err.message, 6000); }
   };
   function collCopies() { const out = []; for (const b of coll.boxes) for (const [k, n] of Object.entries(coll.items[b.id])) { const { id, foil } = keyParts(k); out.push({ id, foil, n, box: b }); } return out; }
@@ -975,6 +976,24 @@
      into another deck). No one-to-one match: a deck wants as many backers as proxies. */
   const backerOf = (d, k) => (d && d.backer && d.backer[k]) || 0;
   const backerN = d => Object.values((d && d.backer) || {}).reduce((a, n) => a + n, 0);
+  /* Shared backers: decks with the same deck.bkShare list (deck ids, on each member) use their backers as one pile, so a
+     backer can sit behind a proxy in any of them and → Junk takes any card from the group. Copies stay recorded in the
+     deck boxes so each deck's count stays right; when the card you took out is recorded under another deck of the group,
+     one of this deck's backers is recorded under that deck instead. A deck with no bkShare has its own backers. */
+  const shareOf = d => { if (!d) return []; const g = Array.isArray(d.bkShare) ? d.bkShare.map(boxById).filter(isDeck) : []; return g.length > 1 && g.includes(d) ? g : [d]; };
+  function setShare(ids) { ids = [...new Set(ids)]; for (const id of ids) { const x = boxById(id); if (!isDeck(x)) continue; if (ids.length > 1) x.bkShare = ids.slice(); else delete x.bkShare; } }
+  function fixShares() { // drop deleted decks; a deck whose group lists it no more stands alone
+    for (let pass = 0; pass < 2; pass++) for (const d of coll.boxes) if (isDeck(d) && d.bkShare) {
+      const ok = d.bkShare.filter(id => { const x = boxById(id); return isDeck(x) && (x === d || (Array.isArray(x.bkShare) && x.bkShare.includes(d.id))); });
+      if (ok.length > 1 && ok.includes(d.id)) d.bkShare = ok; else delete d.bkShare;
+    }
+  }
+  function toggleShare(d, xid) {
+    const g = shareOf(d).map(b => b.id), x = boxById(xid); if (!isDeck(x) || x === d) return;
+    if (g.includes(xid)) { setShare(g.filter(id => id !== xid)); delete x.bkShare; lastDeckMsg = `${x.name} keeps its own backers now`; }
+    else { setShare(shareOf(x).map(b => b.id).filter(id => id !== xid)); setShare([...g, xid]); lastDeckMsg = `${x.name} shares backers with ${d.name} now`; }
+    saveColl(true); renderColl(); toast(lastDeckMsg);
+  }
   const realItems = d => Object.entries(coll.items[d.id] || {}).map(([k, c]) => [k, c - backerOf(d, k)]).filter(([, c]) => c > 0);
   function fixBackers(d) { // a marked copy that left the deck (moved, dissolved) isn't a backer any more
     if (!d.backer) return;
@@ -1006,8 +1025,26 @@
       proxyNews.push(`${deck.name}: take out ${out} prox${out === 1 ? 'y' : 'ies'} for ${nameOfKey(deck, key)}`);
     }
   }
+  /* Basic runes (the plain Common Fury/Calm/Mind/Body/Chaos/Order Rune of every set, normal finish) are one card: every
+     copy is kept under the Origins printing (OGN-007 Fury … OGN-214 Order), so boxes, decks, Where is… and pulls count
+     them together. Foil runes and Showcase runes (a/b/c) keep their own printings. */
+  const RUNE_CANON = { Fury: 'OGN-007', Calm: 'OGN-042', Mind: 'OGN-089', Body: 'OGN-126', Chaos: 'OGN-166', Order: 'OGN-214' };
+  const basicRune = c => !!(c && c.r === 'Common' && / Rune$/.test(c.n) && RUNE_CANON[c.d]);
+  const canonKey = k => { if (typeof k !== 'string' || k.indexOf('|') < 0) return k; const { id, foil } = keyParts(k); if (foil) return k; const c = byId.get(id.toUpperCase()); return basicRune(c) && RUNE_CANON[c.d] !== c.i ? RUNE_CANON[c.d] + '|n' : k; };
+  function mergeRunes() { // returns how many copies were re-filed
+    if (!coll || !byId.size) return 0;
+    let n = 0;
+    for (const b of coll.boxes) { const it = coll.items[b.id] || {}; for (const k of Object.keys(it)) { const c = canonKey(k); if (c !== k) { it[c] = (it[c] || 0) + it[k]; n += it[k]; delete it[k]; } } }
+    if (!n) return 0;
+    const fix = o => { if (o && o.k) o.k = canonKey(o.k); if (o && o.key) o.key = canonKey(o.key); };
+    for (const d of coll.boxes) for (const h of d.hist || []) for (const m of h.moves || []) fix(m); // so Undo finds them
+    for (const e of coll.putaways || []) { for (const a of e.adds || []) fix(a); for (const m of e.moves || []) fix(m); fix(e); }
+    if (coll.keep) coll.keep = Object.fromEntries(Object.entries(coll.keep).map(([k, t]) => { const i = k.indexOf('|'); return [k.slice(0, i + 1) + canonKey(k.slice(i + 1)), t]; }));
+    return n;
+  }
   function fixAllProxies() {
     if (!coll) return;
+    mergeRunes();
     const old = coll.boxes.find(b => b.kind === 'backer'); // an early v1.40 test kept backers in their own box: move them into their decks
     if (old) {
       const it = coll.items[old.id] || {};
@@ -1016,6 +1053,7 @@
       coll.boxes = coll.boxes.filter(b => b !== old); delete coll.items[old.id];
     }
     for (const d of coll.boxes) if (isDeck(d)) { fixProxies(d); fixBackers(d); }
+    fixShares();
     if (proxyNews.length) { const t = proxyNews.join(' · '); proxyNews = []; setTimeout(() => toast(t, 6000), 0); }
   }
   const nameOfKey = (deck, key) => ((deck.list[key] || deck.list[key + '#side'] || {}).name) || (byName.get(key) ? byName.get(key)[0].n : key);
@@ -1132,6 +1170,7 @@
     if (h.px) deck.proxy = Object.assign({}, h.px);
     if (h.pxo) deck.proxyOut = Object.assign({}, h.pxo);
     if (h.bk) { if (Object.keys(h.bk).length) deck.backer = Object.assign({}, h.bk); else delete deck.backer; }
+    for (const [id, bk] of Object.entries(h.bko || {})) { const x = boxById(id); if (!isDeck(x)) continue; if (Object.keys(bk).length) x.backer = Object.assign({}, bk); else delete x.backer; } // shared backers: the other deck's record
     lastDeckMsg = 'Undone: ' + h.label; saveColl(true); renderColl(); toast(lastDeckMsg);
   }
   // what's still to pull for the whole list, without moving anything: [{key, n, from: [{box, k, n}]}] + missing
@@ -1362,11 +1401,17 @@
     deckHist(d, `Pulled ${n} backers`, moves, [], []); d.hist[0].bk = before;
     lastDeckMsg = `${n} backers are in ${d.name} now, one behind each proxy.`; saveColl(true); renderColl(); toast(lastDeckMsg); chime('junk');
   }
-  function backerHome(d, k) { // one backer out of the deck, back to its box
-    if (!backerOf(d, k)) return;
-    const before = Object.assign({}, d.backer), { id } = keyParts(k), to = homeBox(id, false);
-    moveCopy(d.id, k, to, 1); d.backer[k]--; if (d.backer[k] <= 0) delete d.backer[k];
-    deckHist(d, `Backer back: ${nameOfId(id)}`, [{ from: d.id, to, k, n: 1 }], [], []); d.hist[0].bk = before;
+  function backerHome(d, k) { // one backer out of the deck, back to its box (with shared backers: any card of the group)
+    const holder = backerOf(d, k) ? d : shareOf(d).find(x => backerOf(x, k)); if (!holder) return;
+    const before = Object.assign({}, d.backer || {}), hb = Object.assign({}, holder.backer || {}), { id } = keyParts(k), to = homeBox(id, false);
+    const moves = [{ from: holder.id, to, k, n: 1 }];
+    moveCopy(holder.id, k, to, 1); holder.backer[k]--; if (holder.backer[k] <= 0) delete holder.backer[k];
+    if (holder !== d) { // the copy came out of this deck, so one of this deck's backers is recorded under the other deck now
+      const j = Object.entries(d.backer || {}).sort((a, b) => b[1] - a[1])[0];
+      if (j) { moveCopy(d.id, j[0], holder.id, 1); d.backer[j[0]]--; if (d.backer[j[0]] <= 0) delete d.backer[j[0]]; holder.backer = holder.backer || {}; holder.backer[j[0]] = (holder.backer[j[0]] || 0) + 1; moves.push({ from: d.id, to: holder.id, k: j[0], n: 1 }); }
+    }
+    for (const x of [d, holder]) if (x.backer && !Object.keys(x.backer).length) delete x.backer;
+    deckHist(d, `Backer back: ${nameOfId(id)}`, moves, [], []); d.hist[0].bk = before; if (holder !== d) d.hist[0].bko = { [holder.id]: hb };
     lastDeckMsg = `${nameOfId(id)} → ${(boxById(to) || {}).name}`; saveColl(true); renderColl(); toast(lastDeckMsg);
   }
   const domTag = c => { const dm = (c && c.d) || 'Colorless'; return `<span class="dom" style="--d:${DOM_COL[dm] || DOM_COL.Colorless}">${esc(dm)}</span>`; };
@@ -1377,7 +1422,13 @@
     if (pullN) h += `<h4>Pull ${pullN} from Junk</h4><div class="bkg">${plan.map(p => bkCard(p.card, p.id, p.n, `${esc(p.box.name)}${p.banned ? ' · banned' : ''}`)).join('')}</div><div class="drow"><button id="bkPull" class="primary">I pulled them (${pullN})</button></div>`;
     if (short > 0) h += `<p class="bkshort">Not enough bulk in your Junk boxes for ${short} more.</p>`;
     if (s.bkSpare) h += `<p class="bkspare"><b>${s.bkSpare} spare backer${s.bkSpare === 1 ? '' : 's'}:</b> real cards replaced proxies. Tap <b>→ Junk</b> on the backer${s.bkSpare === 1 ? '' : 's'} you took out.</p>`;
-    if (s.bk) h += `<h4>In this deck</h4><div class="bkg sm">${Object.entries(d.backer).sort((a, b) => b[1] - a[1]).map(([k, n]) => { const id = keyParts(k).id, to = boxById(homeBox(id, false)); return bkCard(cardOf(id), id, n, '', `<button class="bkHome" data-bk="${esc(k)}" title="One copy back to ${esc(to ? to.name : 'its box')}">→ ${esc(to ? to.name : 'box')}</button>`); }).join('')}</div>`;
+    const grp = shareOf(d), shared = grp.length > 1, others = deckBoxes().filter(x => x !== d && (proxyTotal(x) || backerN(x) || shareOf(x).length > 1));
+    if (others.length) h += `<div class="bkshare"><span class="mute">Share backers with</span>${others.map(x => `<button class="bkShareT" data-deck2="${x.id}" aria-pressed="${grp.includes(x)}" title="${grp.includes(x) ? 'Give ' + esc(x.name) + ' its own backers again' : 'Backers can be in either deck'}">${esc(x.name)}</button>`).join('')}</div>`;
+    const pile = {}; for (const x of grp) for (const [k, n] of Object.entries(x.backer || {})) pile[k] = (pile[k] || 0) + n;
+    const pileN = Object.values(pile).reduce((a, n) => a + n, 0);
+    if (shared && pileN) h += `<h4>Shared backers: ${esc(grp.map(x => x.name).join(' / '))} <span class="mute">· ${pileN} in all, ${s.bk} in this deck · any of them can be in any of these decks</span></h4><div class="bkg sm">${Object.entries(pile).sort((a, b) => b[1] - a[1]).map(([k, n]) => {
+      const id = keyParts(k).id, to = boxById(homeBox(id, false)); return bkCard(cardOf(id), id, n, '', `<button class="bkHome" data-bk="${esc(k)}" title="You took this one out of ${esc(d.name)}: one copy back to ${esc(to ? to.name : 'its box')}">→ ${esc(to ? to.name : 'box')}</button>`); }).join('')}</div>`;
+    else if (s.bk) h += `<h4>In this deck</h4><div class="bkg sm">${Object.entries(d.backer).sort((a, b) => b[1] - a[1]).map(([k, n]) => { const id = keyParts(k).id, to = boxById(homeBox(id, false)); return bkCard(cardOf(id), id, n, '', `<button class="bkHome" data-bk="${esc(k)}" title="One copy back to ${esc(to ? to.name : 'its box')}">→ ${esc(to ? to.name : 'box')}</button>`); }).join('')}</div>`;
     return h + '</div>';
   }
   function backerPrint(d) {
@@ -1654,6 +1705,7 @@
     else if (id === 'bkPull') pullBackers(d);
     else if (id === 'bkPrint') backerPrint(d);
     else if (b.classList.contains('bkHome')) backerHome(d, b.dataset.bk);
+    else if (b.classList.contains('bkShareT')) toggleShare(d, b.dataset.deck2);
     else if (id === 'pxCopy') { const t = proxyText([d]); copyText(t).then(ok => toast(ok ? 'Copied the proxy list' : 'Copy failed')); }
     else if (id === 'pxTcg') { const t = proxyTcgText([d]); copyText(t).then(ok => toast(ok ? `Copied ${t.split('\n').length} lines for TCGplayer Mass Entry` : 'Copy failed')); }
     else if (id === 'missPrint') printMiss(d);
@@ -1926,7 +1978,7 @@
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.41';
+  const SORT_VERSION = '1.43';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;
