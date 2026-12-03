@@ -90,7 +90,8 @@ if (typeof document !== 'undefined') {
     if (storeWarned) return; storeWarned = true;
     setTimeout(() => { try { toast("This phone isn't saving the list (storage is off or full). Back up or share the CSV before you close the app.", 8000); } catch (e) { /* toast not ready */ } }, 300);
   }
-  const APP_VERSION = '2.2';
+  // read from index.html's  app.js?v=…  (bumped every release for the cache anyway), so the label can't fall behind
+  const APP_VERSION = ((document.querySelector('script[src*="app.js?v="]') || {}).src || '').split('v=')[1] || '?';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), quickWrap: $('#quickWrap'), qOpen: $('#qOpen'), pad: $('#pad'), padBack: $('#padBack'), padZoom: $('#padZoom'), padClose: $('#padClose'), qSets: $('#qSets'), qSetShow: $('#qSetShow'), qNumShow: $('#qNumShow'), qHint: $('#qHint'), keys: $('#keys'), qHits: $('#qHits'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),

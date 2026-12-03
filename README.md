@@ -1,6 +1,10 @@
 # Rift Scanner
 
-Version 2.2 (shown next to the title in the app).
+Version 2.3 (shown next to the title in the app).
+
+**What's new in 2.3:** the box sorter's version label was stuck on v2.0 (it had its own number that wasn't bumped),
+so it kept offering "Reload for v2.x" even after reloading. Both pages now read their version from the same place
+the release already updates, so they always show the version that's actually loaded.
 
 **What's new in 2.2:** card colors (domains) checked one by one against riftbound.gg. Ten were still wrong and are
 fixed: Demon Shade (Chaos, was Fury), Gravity Field (Mind), Chemtech Cask, Breakneck Mech, Moonlight Affliction and

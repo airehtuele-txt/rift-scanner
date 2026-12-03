@@ -2102,7 +2102,8 @@
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '2.0';
+  // read from sort.html's  sort.js?v=…  (bumped every release for the cache anyway), so the label can't fall behind
+  const SORT_VERSION = ((document.querySelector('script[src*="sort.js?v="]') || {}).src || '').split('v=')[1] || '?';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;
