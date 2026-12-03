@@ -83,6 +83,7 @@ html,body{overflow-x:hidden}
 /* My collection (rift-collection.json from the box sorter) */
 .hdrBtn{flex:none;height:32px;padding:0 10px;border-radius:10px;font-size:13px;display:inline-flex;align-items:center;gap:5px;color:var(--acc)}
 .hdrBtn .ic{width:16px;height:16px}
+@media (max-width:430px){.hdrBtn{width:36px;padding:0;justify-content:center}.hdrBtn .lbl{display:none}.pill{max-width:none;overflow:visible}header{gap:8px;padding:10px 12px 8px}}
 .read .own,.kp .own{display:none}
 body.hasColl .read{height:204px}
 body.hasColl .read .own,body.hasColl .kp .own{display:block;font-size:13px;line-height:1.35;height:1.35em;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#9fd3ff}
@@ -90,7 +91,11 @@ body.hasColl .read .own,body.hasColl .kp .own{display:block;font-size:13px;line-
 .mcPanel{padding:12px}.mcPanel .note{margin:0 0 10px}
 .mcBtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mcBtns .w2{grid-column:1/-1}
 body.cvOn{overflow:hidden}
-.dcBar{display:flex;align-items:center;gap:6px;margin:6px 0;padding:6px 8px 6px 12px;border-radius:12px;background:color-mix(in srgb,var(--acc) 16%,var(--panel,#1b1e24));border:1px solid var(--acc)}
+.cvList img.noimg,.cvList img:not([src]){background:var(--panel2,#22262e);border-radius:5px}
+body.dcOn .stack,body.dcOn .read .acts,body.dcOn .binderPick,body.dcOn #foilBtn,body.dcOn #nextFoilBtn{display:none!important}
+body.dcOn .controls{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.dcOn .controls>.w2{grid-column:auto}
+.dcBar{display:flex;align-items:center;gap:6px;margin:0 0 8px;padding:6px 8px 6px 12px;border-radius:12px;background:color-mix(in srgb,var(--acc) 16%,var(--panel,#1b1e24));border:1px solid var(--acc)}
 .dcBarT{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}.dcBarT b{font-size:13px;color:var(--acc)}.dcBarT span{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dcBar button{min-height:34px;padding:0 12px;flex:none}
 .dcBody{max-width:640px;margin:0 auto;padding-bottom:20px}
@@ -419,10 +424,11 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
   <h1><i></i>Rift Scanner<small class="ver" id="appVer"></small></h1>
   <button class="updBtn" id="updateBtn" hidden>Update</button>
   <span class="pill" id="status">Loading…</span>
-  <button class="hdrBtn" id="collBtn" title="My collection: every card you own, where it is"><svg class="ic"><use href="#i-binder"/></svg>Collection</button>
+  <button class="hdrBtn" id="collBtn" title="My collection: every card you own, where it is" aria-label="My collection"><svg class="ic"><use href="#i-binder"/></svg><span class="lbl">Collection</span></button>
 </header>
 <main>
 <div>
+  <div class="dcBar" id="dcBar" hidden><span class="dcBarT"><b id="dcBarName">Deck check</b><span id="dcBarTxt"></span></span><button id="dcBarList">List</button><button id="dcBarStop">Stop</button></div>
   <div class="stage" id="stage">
     <video id="video" playsinline muted autoplay></video>
     <canvas id="overlay"></canvas>
@@ -458,7 +464,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
     <div class="cvHead">
       <div class="cvTop"><b>Collection</b><span class="cvSp"></span><button id="cvUndo" disabled>Undo</button><button class="save" id="cvSave" disabled>Save</button><button id="cvDone">Done</button></div>
       <div class="cvSum" id="cvSum"></div>
-      <input type="search" id="cvQ" placeholder="Name, code or number (Kai'Sa, OGN-247, 247)" autocomplete="off" enterkeyhint="search">
+      <input type="search" id="cvQ" placeholder="Name, code or number" autocomplete="off" enterkeyhint="search">
       <div class="cvBoxes" id="cvBoxes"></div>
       <div class="cvOpts">
         <select id="cvSet" aria-label="Set"><option value="">All sets</option></select>
@@ -523,7 +529,6 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
       <div class="state" id="readState"></div>
     </div>
   </div>
-  <div class="dcBar" id="dcBar" hidden><span class="dcBarT"><b>Deck check</b><span id="dcBarTxt"></span></span><button id="dcBarList">List</button><button id="dcBarStop">Stop</button></div>
   <div class="controls">
     <button class="undo w2" id="undoBtn" disabled><span class="row1"><svg class="ic"><use href="#i-undo"/></svg>Undo</span><small id="undoName">nothing yet</small></button>
     <button class="undo w2" id="redoBtn" disabled><span class="row1"><svg class="ic flip"><use href="#i-undo"/></svg>Redo</span><small id="redoName">nothing yet</small></button>
@@ -547,7 +552,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
       <summary><span class="row"><svg class="ic"><use href="#i-binder"/></svg>Add, rename or delete binders</span></summary>
       <div class="panel">
         <ul class="binders" id="binderList"></ul>
-        <div class="row"><input type="text" id="binderName" placeholder="New binder, e.g. Trade binder" autocomplete="off"><button id="binderAdd" style="flex:none"><svg class="ic"><use href="#i-plus"/></svg>Add</button></div>
+        <div class="row"><input type="text" id="binderName" placeholder="New binder name" autocomplete="off"><button id="binderAdd" style="flex:none"><svg class="ic"><use href="#i-plus"/></svg>Add</button></div>
         <p class="note">Deleting a binder asks first and lets you pick where its cards go. Make matching binders on riftbound.gg, then export and import each one.</p>
       </div>
     </details>
@@ -557,15 +562,15 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
     <details id="setDetails">
       <summary><span class="row"><svg class="ic"><use href="#i-gear"/></svg>Camera, reading and sound</span></summary>
       <div class="panel set">
-        <label for="camSel">Camera</label><select id="camSel"><option value="">Back ultra wide (default)</option></select>
+        <label for="camSel">Camera</label><select id="camSel"><option value="">Ultra wide</option></select>
         <label for="resSel">Resolution</label><select id="resSel"><option value="1080">1080p (faster)</option><option value="2160">4K (sharper text)</option></select>
         <label for="needSel">Matching reads to add</label><select id="needSel"><option value="1">1 (fastest)</option><option value="2" selected>2 (safer)</option><option value="3">3 (safest)</option></select>
         <label for="moveSel">New-card motion sensitivity</label><select id="moveSel"><option value="16">Low</option><option value="10" selected>Medium</option><option value="6">High</option></select>
-        <label for="junkSel">Junk: played in fewer than</label><select id="junkSel"><option value="0.5">0.5% of tournament decks</option><option value="1" selected>1% of tournament decks</option><option value="2">2% of tournament decks</option></select>
-        <label for="metaSel">Meta: played in at least</label><select id="metaSel"><option value="5">5% of tournament decks</option><option value="10" selected>10% of tournament decks</option><option value="15">15% of tournament decks</option></select>
+        <label for="junkSel">Junk: in fewer than (of tournament decks)</label><select id="junkSel"><option value="0.5">0.5%</option><option value="1" selected>1%</option><option value="2">2%</option></select>
+        <label for="metaSel">Meta: in at least (of tournament decks)</label><select id="metaSel"><option value="5">5%</option><option value="10" selected>10%</option><option value="15">15%</option></select>
         <label for="valSel">Flag cards worth at least</label><select id="valSel"><option value="0">Off</option><option value="2">$2</option><option value="5">$5</option><option value="10">$10</option><option value="20" selected>$20</option><option value="25">$25</option><option value="30">$30</option><option value="50">$50</option></select>
         <label for="sayName">Say the card name</label><select id="sayName"><option value="0" selected>Off</option><option value="1">On</option></select>
-        <label for="pileSel">Pile cue</label><select id="pileSel"><option value="1" selected>On (badge and sound per pile)</option><option value="0">Off</option></select>
+        <label for="pileSel">Pile cue</label><select id="pileSel"><option value="1" selected>Badge + sound</option><option value="0">Off</option></select>
         <label for="metaTopSel">Meta card to toploader at</label><select id="metaTopSel"><option value="30">$30</option><option value="50" selected>$50</option><option value="100">$100</option><option value="0">Never</option></select>
         <label for="capSel">Meta pile: copies per card</label><select id="capSel"><option value="0" selected>No limit</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
         <label for="sndSel">Sound</label><select id="sndSel"><option value="1" selected>Chime on add</option><option value="0">Off</option></select>
@@ -600,7 +605,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
   <section>
     <h2>Add by hand</h2>
     <div class="row">
-      <input type="search" id="manualIn" list="cardList" placeholder="Code or name, e.g. OGN-247 or Kai'Sa" autocomplete="off">
+      <input type="search" id="manualIn" list="cardList" placeholder="Code or name" autocomplete="off">
       <datalist id="cardList"></datalist>
       <button id="manualBtn" style="flex:none"><svg class="ic"><use href="#i-plus"/></svg>Add</button>
     </div>
@@ -639,9 +644,8 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
     </details>
     <label class="exportPick"><span>Export</span><select id="exportBinder" aria-label="Binder to export"></select></label>
     <div class="exports">
-      <button class="primary w2" id="shareBtn"><svg class="ic"><use href="#i-share"/></svg>Share CSV for riftbound.gg</button>
+      <button class="primary w2" id="shareBtn"><svg class="ic"><use href="#i-share"/></svg>Share CSV</button>
       <button id="dlBtn"><svg class="ic"><use href="#i-download"/></svg>Download CSV</button>
-      <button id="copyBtn"><svg class="ic"><use href="#i-copy"/></svg>Copy CSV</button>
       <button id="copyTxtBtn"><svg class="ic"><use href="#i-list"/></svg>Copy text list</button>
       <button id="backupBtn"><svg class="ic"><use href="#i-download"/></svg>Back up</button>
       <label class="btn" id="restoreLbl"><svg class="ic"><use href="#i-reset"/></svg>Restore<input type="file" id="restoreIn" accept=".json,application/json"></label>
@@ -649,16 +653,15 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
     </div>
     <textarea id="csvOut" readonly hidden></textarea>
     <p class="note" id="priceNote">Prices: loading…</p>
-    <p class="note"><b>Where your list lives:</b> only on this phone, in this browser's storage. It stays until you clear it, but Safari can delete storage for sites you haven't opened in a while, and the Home Screen app keeps a separate copy from a Safari tab. Tap <b>Back up</b> after big scanning sessions.</p>
-    <p class="note"><b>Sorting the box on a computer:</b> set Export to All binders, download or share the CSV, and open <a href="sort.html">the box sorter</a> on your computer (this site, <code>/sort.html</code>). It lists what to pull for Toploaders, Meta 1, and Misc (runes, tokens, and battlefields), and makes one CSV per binder.</p>
-    <p class="note">CSV columns are <code>CardId,Normal,Foil,Name,Set</code>, the format riftbound.gg's collection import reads. The text list (<code>3 Name (ID)</code>) has no foil counts.</p>
+    <p class="note"><b>Next step:</b> share or download the CSV (Export: All binders) and load it in <a href="sort.html">the box sorter</a> on your computer (Sort a session → Load files). The sorter puts the cards away into boxes and keeps your collection file. The same CSV also imports into riftbound.gg.</p>
+    <p class="note"><b>Where your list lives:</b> only in this browser on this phone, until you reset it. Safari can clear storage for sites you haven't opened in a while, and the Home Screen app keeps its own copy, separate from a Safari tab. Tap <b>Back up</b> after a big session.</p>
   </section>
 </div>
 </main>
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="deckcheck.js?v=1.44"></script>
-<script src="app.js?v=1.44"></script>
+<script src="deckcheck.js?v=2.0"></script>
+<script src="app.js?v=2.0"></script>
 </body>
 </html>

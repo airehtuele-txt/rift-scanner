@@ -1,6 +1,18 @@
 # Rift Scanner
 
-Version 1.44 (shown next to the title in the app).
+Version 2.0 (shown next to the title in the app).
+
+**What's new in 2.0** (a full pass over both pages):
+- Phone: the status pill and settings no longer get cut off on a phone (shorter setting labels; the Collection
+  button is just its icon on narrow screens). While a deck check is on, its bar sits above the camera and the
+  binder, foil and card-stack controls are hidden, since every card goes into the check.
+- Phone: if this browser can't save the list (private browsing, or storage full), it now says so once instead of
+  losing scans silently. Exporting or sharing an empty list says "Nothing to export yet" instead of sending a blank
+  CSV. **Copy CSV** is gone (Share CSV and Download CSV cover it); the export notes now describe the current
+  phone → box sorter workflow.
+- Sorter: the hover picture opens beside the pointer (left of it on the right half of the screen) instead of
+  covering the right side of the page; session and deck tables stay readable in a narrow window (about 900px).
+- Deck check: long card names wrap to two lines; small wording fixes throughout.
 
 **Refreshing:** tap the version number to reload the app (a Home Screen app has no reload button).
 When a newer version is on your site, a gold **Update vX.X** button appears next to the title; tap it.

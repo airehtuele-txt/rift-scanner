@@ -83,9 +83,14 @@ if (typeof document !== 'undefined') {
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = {
     get(k, d) { try { const v = localStorage.getItem('riftscan.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); } catch (e) { /* storage may be off */ } }
+    set(k, v) { try { localStorage.setItem('riftscan.' + k, JSON.stringify(v)); return true; } catch (e) { storeFailed(); return false; } }
   };
-  const APP_VERSION = '1.44';
+  let storeWarned = false;
+  function storeFailed() { // private browsing or full storage: scans would vanish on reload, so say so once
+    if (storeWarned) return; storeWarned = true;
+    setTimeout(() => { try { toast("This phone isn't saving the list (storage is off or full). Back up or share the CSV before you close the app.", 8000); } catch (e) { /* toast not ready */ } }, 300);
+  }
+  const APP_VERSION = '2.0';
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), quickWrap: $('#quickWrap'), qOpen: $('#qOpen'), pad: $('#pad'), padBack: $('#padBack'), padZoom: $('#padZoom'), padClose: $('#padClose'), qSets: $('#qSets'), qSetShow: $('#qSetShow'), qNumShow: $('#qNumShow'), qHint: $('#qHint'), keys: $('#keys'), qHits: $('#qHits'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
@@ -95,7 +100,7 @@ if (typeof document !== 'undefined') {
     listDetails: $('#listDetails'), listSum: $('#listSum'), pile: $('#pile'), pileName: $('#pileName'), pileSub: $('#pileSub'),
     pileSel: $('#pileSel'), metaTopSel: $('#metaTopSel'), capSel: $('#capSel'),
     dataNote: $('#dataNote'), manualIn: $('#manualIn'), manualBtn: $('#manualBtn'), cardList: $('#cardList'), cards: $('#cards'), empty: $('#emptyMsg'),
-    totCards: $('#totCards'), totUnique: $('#totUnique'), totFoil: $('#totFoil'), share: $('#shareBtn'), dl: $('#dlBtn'), copy: $('#copyBtn'),
+    totCards: $('#totCards'), totUnique: $('#totUnique'), totFoil: $('#totFoil'), share: $('#shareBtn'), dl: $('#dlBtn'),
     copyTxt: $('#copyTxtBtn'), clear: $('#clearBtn'), csvOut: $('#csvOut'), dlg: $('#confirmDlg'), dlgMsg: $('#confirmMsg'), dlgPickWrap: $('#confirmPickWrap'), dlgPick: $('#confirmPick'),
     dlgYes: $('#confirmYes'), dlgNo: $('#confirmNo'), toast: $('#toast'),
     readImg: $('#readImg'), readChips: $('#readChips'), foilLast: $('#foilLastBtn'), undoName: $('#undoName'), resetGeom: $('#resetGeomBtn'),
@@ -284,7 +289,7 @@ if (typeof document !== 'undefined') {
 
   /* ---- helpers ---- */
   let toastT;
-  function toast(msg) { ui.toast.textContent = msg; ui.toast.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => ui.toast.classList.remove('show'), 2200); }
+  function toast(msg, ms) { ui.toast.textContent = msg; ui.toast.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => ui.toast.classList.remove('show'), ms || 2200); }
   function setStatus(txt, cls) { ui.status.textContent = txt; ui.status.className = 'pill' + (cls ? ' ' + cls : ''); }
   function save() { store.set('tally', tally); store.set('log', log.slice(-500)); }
   let actx = null;
@@ -380,6 +385,11 @@ if (typeof document !== 'undefined') {
   const recName = r => { const e = tally[r.key], c = IX && IX.byId.get(r.id); return (e && e.name) || (c && c.n) || r.id; };
   // After Undo or Redo, the card panel shows whatever is now the last card in the list, with fresh counts.
   function showLast(state) {
+    if (dcOn()) { // a deck check: the last card scanned into the check, not the binder list
+      const id = dc.scans[dc.scans.length - 1], c = id && IX && IX.byId.get(id);
+      if (c) { afterAdd(c, { dc: true, id, foil: false }, state, true); return; }
+      lastRec = null; lastCard = null; showRead(null, state, false, ''); ui.readImg.hidden = true; return;
+    }
     const last = log[log.length - 1];
     if (!last) { lastRec = null; lastCard = null; showRead(null, state, false, ''); ui.readImg.hidden = true; return; }
     afterAdd(IX && IX.byId.get(last.id), last, state, true);
@@ -620,14 +630,16 @@ if (typeof document !== 'undefined') {
     try { await navigator.clipboard.writeText(txt); markExported(exportBinder); toast(what + ' copied'); }
     catch (e) { ui.csvOut.hidden = false; ui.csvOut.value = txt; ui.csvOut.select(); toast('Select the text below and copy it'); }
   }
-  ui.copy.onclick = () => copyText(csv(), 'CSV');
-  ui.copyTxt.onclick = () => copyText(textList(), 'Text list');
+  const nothingToExport = () => { if (exportRows().length) return false; toast(exportBinder === 'all' ? 'Nothing to export yet' : `Nothing in ${exportBinder} yet`); return true; };
+  ui.copyTxt.onclick = () => { if (!nothingToExport()) copyText(textList(), 'Text list'); };
   ui.dl.onclick = () => {
+    if (nothingToExport()) return;
     const url = URL.createObjectURL(new Blob([csv()], { type: 'text/csv' }));
     const a = document.createElement('a'); a.href = url; a.download = fname(); document.body.appendChild(a); a.click(); a.remove(); markExported(exportBinder);
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
   ui.share.onclick = async () => {
+    if (nothingToExport()) return;
     const file = new File([csv()], fname(), { type: 'text/csv' });
     try {
       if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Riftbound scan' }); markExported(exportBinder); return; }
@@ -829,7 +841,7 @@ if (typeof document !== 'undefined') {
     if (!order.includes(kpSet)) kpSet = order[0];
     kp.sets.innerHTML = order.map(c => `<button data-s="${c}" title="${esc(SET_NAMES[c] || c)}">${c}</button>`).join('');
   }
-  const kpLive = () => kpRecs.filter(r => log.includes(r));
+  const kpLive = () => kpRecs.filter(r => r.dc ? dcOn() : log.includes(r));
   function kpPulse(cls, color) {
     kp.card.classList.remove('go', 'miss'); void kp.card.offsetWidth;
     if (color) kp.card.style.setProperty('--kpc', color);
@@ -862,7 +874,7 @@ if (typeof document !== 'undefined') {
   }
   function kpShowList() {
     const live = kpLive(), n = live.length;
-    kp.count.textContent = `${n} added · ${log.length} in list`;
+    kp.count.textContent = dcOn() ? `${n} added · ${dc.scans.length} in the ${dc.list.name} check` : `${n} added · ${log.length} in list`;
     kp.recent.innerHTML = n ? live.slice(-12).reverse().map(r => {
       const c = IX && IX.byId.get(r.id), pl = pileOf(c);
       return `<span class="pile-${pl ? pl.p : 'junk'}"><b>${esc(c ? c.s + ' ' + c.c.split('/')[0].replace(/^[A-Z]+-?/, '') : r.id)}</b>${esc(c ? c.n : '')}${r.foil ? ' ✦' : ''}</span>`;
@@ -1130,7 +1142,7 @@ if (typeof document !== 'undefined') {
     else if (num != null && !cvBox) extra = DATA.cards.filter(c => !myIdx.has(c.i) && hit(c)).slice(0, 30);
     return { rows, extra };
   }
-  const cvThumb = card => card && DATA.img && card.m ? `<img loading="lazy" decoding="async" alt="" src="${esc(imgOf(card, 240))}" onerror="this.onerror=null;this.src='${esc(DATA.img + card.m)}'">` : '<img alt="">';
+  const cvThumb = card => card && DATA.img && card.m ? `<img loading="lazy" decoding="async" alt="" src="${esc(imgOf(card, 240))}" onerror="if(this.dataset.f){this.onerror=null;this.removeAttribute('src');this.classList.add('noimg')}else{this.dataset.f=1;this.src='${esc(DATA.img + card.m)}'}">` : '<img alt="" class="noimg">';
   function cvRender(keep) {
     if (!keep) cvShown = 150;
     mcStatus();
@@ -1271,10 +1283,11 @@ if (typeof document !== 'undefined') {
   }
   function dcRefresh() {
     const on = dcOn(), lbl = dcUi.open.lastChild;
-    dcUi.bar.hidden = !on;
+    dcUi.bar.hidden = !on; document.body.classList.toggle('dcOn', on);
     if (on && DeckCheck.ready()) {
       const t = dcRes().tot;
-      dcUi.barTxt.textContent = `${dc.list.name} · ${t.have}/${t.want} found · ${t.miss ? t.miss + ' missing' : 'none missing'}${t.px ? ` · ${t.px} prox${t.px === 1 ? 'y' : 'ies'}` : ''}`;
+      $('#dcBarName').textContent = 'Deck check · ' + dc.list.name;
+      dcUi.barTxt.textContent = `${t.have}/${t.want} found · ${t.miss ? t.miss + ' missing' : 'none missing'}${t.px ? ` · ${t.px} prox${t.px === 1 ? 'y' : 'ies'}` : ''}`;
       dcUi.sum.textContent = '· ' + dc.list.name; lbl.textContent = 'Open the check';
       dcButtons();
     } else { dcUi.sum.textContent = ''; lbl.textContent = 'Check a deck'; }
@@ -1816,7 +1829,7 @@ if (typeof document !== 'undefined') {
   async function listCams() {
     try {
       const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
-      ui.camSel.innerHTML = '<option value="">Back ultra wide (default)</option>' + devs.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Camera ' + (i + 1))}</option>`).join('');
+      ui.camSel.innerHTML = '<option value="">Ultra wide</option>' + devs.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Camera ' + (i + 1))}</option>`).join('');
       ui.camSel.value = devs.some(d => d.deviceId === settings.cam) ? settings.cam : '';
     } catch (e) { /* ignore */ }
   }
@@ -1861,7 +1874,7 @@ if (typeof document !== 'undefined') {
     await setupZoom();
     placeQuick();
     setStart('Pause', 'pause');
-    setStatus(`Scanning · ${ui.video.videoWidth}×${ui.video.videoHeight}`, 'on');
+    setStatus('Scanning', 'on'); ui.status.title = `Camera ${ui.video.videoWidth}×${ui.video.videoHeight}`;
     const tip = 'Line the card up with the dashed outline. The blue box should sit over the code.';
     if (lastRec) ui.readState.textContent = tip; // keep showing the last card
     else { showRead(null, tip, false); ui.readCode.textContent = 'Ready'; }
@@ -1969,7 +1982,7 @@ if (typeof document !== 'undefined') {
       render();
     } catch (e) { setStatus('Card list failed to load', 'err'); return; }
     try {
-      setStatus('Loading reader…');
+      setStatus('Loading…');
       await initOCR();
       setStatus('Ready');
       ui.start.disabled = false;

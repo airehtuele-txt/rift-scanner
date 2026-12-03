@@ -332,7 +332,7 @@
   ui.groups.addEventListener('mouseover', e => {
     const img = e.target.closest('img[data-big]');
     if (!img) { ui.prev.hidden = true; return; }
-    ui.prev.src = img.dataset.big; ui.prev.hidden = false;
+    ui.prev.src = img.dataset.big; ui.prev.hidden = false; prevAt(e);
   });
   ui.groups.addEventListener('mouseleave', () => { ui.prev.hidden = true; });
   ui.logBtn.onclick = () => { ui.logBox.hidden = !ui.logBox.hidden; };
@@ -743,7 +743,7 @@
     renderSaveState();
     $('#undoPut').disabled = !coll.putaways.length;
     $('#undoPut').title = coll.putaways.length ? 'Undo: ' + coll.putaways[0].label : 'Nothing to undo';
-    $('#undoPut').textContent = coll.putaways.length ? 'Undo: ' + (coll.putaways[0].label.length > 44 ? coll.putaways[0].label.slice(0, 42) + '…' : coll.putaways[0].label) : 'Undo';
+    $('#undoPut').textContent = coll.putaways.length ? 'Undo: ' + (coll.putaways[0].label.length > 30 ? coll.putaways[0].label.slice(0, 28).replace(/[\s,→]+$/, '') + '…' : coll.putaways[0].label) : 'Undo';
     let html = '';
     for (const k of KINDS) {
       const list = coll.boxes.filter(b => b.kind === k);
@@ -820,7 +820,7 @@
   });
   $('#boxView').addEventListener('keydown', e => { if (e.target.id === 'boxName' && e.key === 'Enter') $('#boxRename').click(); });
   for (const id of ['#cResults', '#boxView', '#deckView']) {
-    $(id).addEventListener('mouseover', e => { const img = e.target.closest('img[data-big]'); if (!img) { ui.prev.hidden = true; return; } ui.prev.src = img.dataset.big; ui.prev.hidden = false; });
+    $(id).addEventListener('mouseover', e => { const img = e.target.closest('img[data-big]'); if (!img) { ui.prev.hidden = true; return; } ui.prev.src = img.dataset.big; ui.prev.hidden = false; prevAt(e); });
     $(id).addEventListener('mouseleave', () => { ui.prev.hidden = true; });
   }
   $('#cSearch').oninput = renderColl;
@@ -885,7 +885,7 @@
     if (!n) { el.innerHTML = '<div class="bchk0">✓ Box check: every card is in the right box for today\'s prices and play rates.</div>'; return; }
     const by = new Map(); for (const x of l) { if (!by.has(x.box.id)) by.set(x.box.id, []); by.get(x.box.id).push(x); }
     const cnt = {}; for (const x of l) cnt[x.why] = (cnt[x.why] || 0) + x.n;
-    el.innerHTML = `<div class="bchk"><div class="drow"><b>${n} card${n === 1 ? '' : 's'} belong in a different box now</b><span class="mute">${Object.entries(cnt).map(([w, c]) => `${c} ${w.toLowerCase()}`).join(' · ')}</span>
+    el.innerHTML = `<div class="bchk"><div class="drow"><b>${n} card${n === 1 ? ' belongs' : 's belong'} in a different box now</b><span class="mute">${Object.entries(cnt).map(([w, c]) => `${c} ${w.toLowerCase()}`).join(' · ')}</span>
       <button id="chkShow" aria-pressed="${showCheck}">${showCheck ? 'Hide' : 'Show'}</button>${showCheck ? '<button id="chkPrint">Print</button><button class="primary" id="chkMove">Move them all</button>' : ''}</div>
       ${showCheck ? [...by].map(([bid, xs]) => { const b = boxById(bid); xs.sort((p, q) => (setIdx(p.card) - setIdx(q.card)) || (num(p.card) - num(q.card)));
         return `<div class="pbox k-${b.kind}"><h5>From ${esc(b.name)} <span class="mute">· ${xs.reduce((a, x) => a + x.n, 0)}</span></h5><table class="dtab">${xs.map(x => `<tr data-ck="${esc(bid + '|' + x.k)}"><td class="nm"><span class="pc">${esc(x.card.c.split('/')[0])}</span> <b>${esc(x.card.n)}</b>${x.foil ? ' <span class="foil">✦</span>' : ''}${x.n > 1 ? ` ×${x.n}` : ''}</td>
@@ -1819,7 +1819,14 @@
       addToDeck(d, [{ card: c, name: c.n, id: c.i, foil: f === 'f', n: 1, side: false }], 'pull', c.n); renderColl();
     }
   });
-  $('#deckView').addEventListener('mouseover', e => { const img = e.target.closest('img[data-big]'); if (!img) { ui.prev.hidden = true; return; } ui.prev.src = img.dataset.big; ui.prev.hidden = false; });
+  $('#deckView').addEventListener('mouseover', e => { const img = e.target.closest('img[data-big]'); if (!img) { ui.prev.hidden = true; return; } ui.prev.src = img.dataset.big; ui.prev.hidden = false; prevAt(e); });
+  function prevAt(e) { // beside the pointer, on whichever side has room, so it never covers what you're looking at
+    const p = ui.prev, w = 300, h = p.naturalWidth > p.naturalHeight ? w * 744 / 1039 : w * 1039 / 744, gap = 28;
+    let x = e.clientX + gap; if (x + w > innerWidth - 8) x = Math.max(8, e.clientX - gap - w);
+    const y = Math.min(Math.max(8, e.clientY - h / 2), Math.max(8, innerHeight - h - 8));
+    p.style.left = x + 'px'; p.style.top = y + 'px';
+  }
+  document.addEventListener('mousemove', e => { if (!ui.prev.hidden) prevAt(e); }, { passive: true });
   $('#deckView').addEventListener('mouseleave', () => { ui.prev.hidden = true; });
 
   // closing or reloading the page with unsaved changes: the browser asks first
@@ -1979,7 +1986,7 @@
   $('#qeSound').checked = !!S.sound; $('#qeSound').onchange = () => { S.sound = $('#qeSound').checked; store.set('settings', S); };
 
   /* ---- version: same number as the phone app; a newer one on the site shows a reload button ---- */
-  const SORT_VERSION = '1.44';
+  const SORT_VERSION = '2.0';
   const verEl = $('#sortVer'), updEl = $('#sortUpd');
   const hardReload = e => { if (e) e.preventDefault(); location.replace(location.pathname + '?u=' + Date.now()); };
   verEl.textContent = 'v' + SORT_VERSION; verEl.onclick = () => hardReload(); updEl.onclick = hardReload;
@@ -2083,7 +2090,7 @@
     setSearchHint(); renderSets();
     build(); render(); renderColl();
     { const l = boxCheck(), n = l ? l.reduce((a, x) => a + x.n, 0) : 0, sig = n + '|' + priceDate + '|' + usageDay;
-      if (n && store.get('checkSeen', '') !== sig) { store.set('checkSeen', sig); setTimeout(() => toast(`Box check: ${n} card${n === 1 ? '' : 's'} belong in a different box now (prices or play rates changed). See the Collection tab.`, 7000), 800); } }
+      if (n && store.get('checkSeen', '') !== sig) { store.set('checkSeen', sig); setTimeout(() => toast(`Box check: ${n} card${n === 1 ? ' belongs' : 's belong'} in a different box now (prices or play rates changed). See the Collection tab.`, 7000), 800); } }
     const h = qeHist[0]; if (h && byId.get(h.id.toUpperCase())) qeShow(byId.get(h.id.toUpperCase()), h.foil, h.n); else renderQeLog();
     showTab(store.get('tab', 'sort'));
   }

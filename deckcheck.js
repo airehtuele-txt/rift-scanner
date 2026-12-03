@@ -133,7 +133,7 @@
     const parts = r => { const a = []; if (r.main) a.push(`main ${r.mainHave}/${r.main}`); if (r.side) a.push(`side ${r.sideHave}/${r.side}`); return a.join(' · '); };
     const row = (r, pill, cls) => `<li class="dk-row ${cls}"><span class="dk-pic">${pic(r.card)}</span><span class="dk-nm"><b>${esc(r.name)}</b><small>${esc(parts(r))}</small></span><span class="dk-pill">${pill}</span></li>`;
     const t = res.tot, miss = res.rows.filter(r => r.miss), px = res.rows.filter(r => r.px && !r.miss), ex = res.rows.filter(r => r.extra), done = res.rows.filter(r => !r.miss && !r.px);
-    let h = `<div class="dk-sum"><div class="${t.miss ? 'bad' : 'ok'}"><b>${t.miss}</b><span>missing</span></div><div><b>${t.have}/${t.want}</b><span>found${t.side ? ` (${t.side} side)` : ''}</span></div>`
+    let h = `<div class="dk-sum"><div class="${t.miss ? 'bad' : 'ok'}"><b>${t.miss}</b><span>missing</span></div><div><b>${t.have}/${t.want}</b><span>found</span></div>`
       + (t.px ? `<div class="px"><b>${t.px}</b><span>proxies</span></div>` : '') + (t.extra ? `<div class="ex"><b>${t.extra}</b><span>extra</span></div>` : '') + `</div>`;
     if (!t.miss && !t.px && t.have === t.want) h += `<p class="dk-all">Every card on the list is here.</p>`;
     else if (!t.miss) h += `<p class="dk-all">Nothing missing${t.px ? ` (${t.px} slot${t.px === 1 ? ' is' : 's are'} proxies)` : ''}.</p>`;
@@ -155,7 +155,7 @@
 .dk-row{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:10px;align-items:center;background:#ffffff0a;border:1px solid #ffffff17;border-radius:9px;padding:5px 8px}
 .dk-row.miss{border-left:3px solid #ff7b72}.dk-row.pxr{border-left:3px solid #f0a05a}.dk-row.exr{border-left:3px solid #9db4ff}.dk-row.ok{opacity:.8}
 .dk-pic img{width:38px;height:53px;object-fit:cover;border-radius:4px;display:block;background:#ffffff14}
-.dk-nm{min-width:0}.dk-nm b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dk-nm small{opacity:.7;font-size:12px}
+.dk-nm{min-width:0}.dk-nm b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.25}.dk-nm small{opacity:.7;font-size:12px}
 .dk-pill{font-size:13px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 .miss .dk-pill{color:#ff7b72}.pxr .dk-pill{color:#f0a05a}.exr .dk-pill{color:#9db4ff}.ok .dk-pill{color:#5fc98a}
 .dk-done{margin-top:12px}.dk-done summary{cursor:pointer;font-weight:600;font-size:14px;padding:4px 0}`;

@@ -109,7 +109,7 @@ tr.part td.nm b{color:var(--ok)}
 tr.part .step{border-color:var(--ok)}
 td.pr{width:78px;text-align:right;font-variant-numeric:tabular-nums}
 td.why{color:var(--mute);font-size:12.5px;width:26%}
-td.to{width:176px;padding-right:14px}
+td.to{width:176px;min-width:130px;padding-right:14px}
 td.to select{width:100%;min-height:28px}
 .tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);white-space:nowrap}
 .t-meta{color:var(--ok);border-color:#2e5a40}.t-playable{color:#9fd4b4}.t-junk,.t-banned{color:#c7a29d}.t-not{color:var(--acc)}.t-rune,.t-token,.t-battlefield{color:var(--rt)}.t-new{color:var(--box)}.t-unknown{color:var(--bad)}
@@ -325,11 +325,12 @@ h4.dg .mute{margin-left:4px}
 .res{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .res h4{margin:0;padding:10px 16px;font-size:14px}
 .bx{display:inline-block;font-size:12px;font-weight:650;padding:1px 8px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--c);margin:1px 4px 1px 0;white-space:nowrap}
-#preview{position:fixed;right:22px;top:50%;transform:translateY(-50%);width:300px;border-radius:12px;box-shadow:0 10px 40px #000a;pointer-events:none;z-index:5}
+#preview{position:fixed;left:0;top:0;width:300px;border-radius:12px;box-shadow:0 10px 40px #000a;pointer-events:none;z-index:5}
 #drop{position:fixed;inset:0;background:#121418d9;border:3px dashed var(--acc);display:none;place-items:center;font-size:22px;z-index:9;pointer-events:none}
 #drop.on{display:grid}
 .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,30px);opacity:0;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 16px;transition:.2s;pointer-events:none;max-width:90vw}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+@media (max-width:1100px){td.why{display:none}.dtab,.mtab{display:block;overflow-x:auto}}
 @media (max-width:820px){main{padding:16px 12px 60px}.top{grid-template-columns:1fr}.qeShow{grid-template-columns:110px 1fr}.qePic{width:110px}.setStrip.full{grid-template-columns:repeat(3,minmax(0,1fr))}.kgrid{grid-template-columns:repeat(2,minmax(0,1fr))}#boxes{grid-template-columns:repeat(2,minmax(0,1fr))}.dlist{grid-template-columns:repeat(2,minmax(0,1fr))}.dtab td.stc{white-space:normal}.summary{grid-template-columns:repeat(2,1fr)}td.th,td.why{display:none}#preview{display:none}.grp header{display:block}.grp h2{flex-wrap:wrap}.gbtns{margin-top:8px;flex-wrap:wrap}.grp table{display:block;overflow-x:auto}td{font-size:13px;padding:6px 5px}td.ck{padding-left:10px}td.nm{min-width:130px}td.to{width:auto;min-width:130px;padding-right:10px}.tools input[type=search]{min-width:100%}}
 @media print{.top,.tools,.gbtns,td.to,#preview{display:none}body,html{background:#fff;color:#000}.grp,.sum{border-color:#999;background:#fff}}
 </style>
@@ -459,7 +460,7 @@ h4.dg .mute{margin-left:4px}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="deckcheck.js?v=1.44"></script>
-<script src="sort.js?v=1.44"></script>
+<script src="deckcheck.js?v=2.0"></script>
+<script src="sort.js?v=2.0"></script>
 </body>
 </html>
