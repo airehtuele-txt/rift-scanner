@@ -40,7 +40,7 @@ jobs:
           fi
 
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5   # was v3; v5 matches deploy-pages@v5 (v3 deploys failed twice: "No artifacts named github-pages")
         with:
           path: '.'
       - id: deployment

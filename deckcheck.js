@@ -175,7 +175,9 @@
      champion, main deck, battlefields, runes, sideboard. Names are written the official way ("Kai'Sa, Survivor";
      signature cards without the champion: "Icathian Rain"). Two layouts:
        'pa'   Piltover Archive's copy-as-text: groups separated by blank lines, no headings (sideboard under "Sideboard:")
-       'head' the same groups with headings (Legend:, Champion:, Main Deck:, Battlefields:, Runes:, Sideboard:)
+       'head' (default since 2.5) the headings Riot's own tournament decklists use: Legend:, Champion:, Main Deck:,
+              Battlefields:, Rune Pool:, Sideboard: (playriftbound.com "Top Decks" articles; Main Deck there is 39 + the
+              champion listed under Champion:, the same split as here)
      Both paste back into this app (deck check, the sorter's deck paste) and into deck sites.
      The chosen champion: box.champ (a name key) if set, else the first champion unit of the legend's champion. It is
      one copy of that card: the main deck lists the rest. */
@@ -211,7 +213,7 @@
   function exportText(box, fmt) {
     const P = deckParts(box), line = x => `${x.n} ${exportName(x.card, x.name)}`;
     const main = P.main.map(x => x !== P.champ ? x : x.n > 1 ? Object.assign({}, x, { n: x.n - 1 }) : null).filter(Boolean);
-    const G = [['Legend', P.legend], ['Champion', P.champ ? [Object.assign({}, P.champ, { n: 1 })] : []], ['Main Deck', main], ['Battlefields', P.bf], ['Runes', P.rune]];
+    const G = [['Legend', P.legend], ['Champion', P.champ ? [Object.assign({}, P.champ, { n: 1 })] : []], ['Main Deck', main], ['Battlefields', P.bf], ['Rune Pool', P.rune]];
     const side = P.side.length ? 'Sideboard:\n' + P.side.map(line).join('\n') : '';
     const body = G.filter(g => g[1].length).map(([h, l]) => (fmt === 'head' ? h + ':\n' : '') + l.map(line).join('\n'));
     return body.concat(side ? [side] : []).join('\n\n') + '\n';
@@ -228,11 +230,11 @@
     const chk = exportChecks(P).map(([l, h, w]) => `<span class="${l === 'Sideboard' ? 'nt' : h === w ? 'ok' : 'off'}">${esc(l)} ${h}${l === 'Sideboard' ? '' : '/' + w}</span>`).join('');
     const opts = P.champOpts.length ? `<label class="xpCh">Chosen champion <select id="xpChamp">${P.champOpts.map(x => `<option value="${esc(x.key)}"${x === P.champ ? ' selected' : ''}>${esc(exportName(x.card, x.name))}</option>`).join('')}<option value="-"${!P.champ ? ' selected' : ''}>None</option></select></label>` : '';
     return `<div class="xp">
-      <div class="xpRow"><div class="xpSeg" role="group" aria-label="Layout"><button data-xfmt="pa" aria-pressed="${fmt !== 'head'}">Piltover Archive</button><button data-xfmt="head" aria-pressed="${fmt === 'head'}">With headings</button></div>${opts}</div>
+      <div class="xpRow"><div class="xpSeg" role="group" aria-label="Layout"><button data-xfmt="head" aria-pressed="${fmt !== 'pa'}">Headings (Riot)</button><button data-xfmt="pa" aria-pressed="${fmt === 'pa'}">Piltover Archive</button></div>${opts}</div>
       <textarea id="xpText" readonly spellcheck="false" rows="${o.rows || 14}" aria-label="Deck list text">${esc(text)}</textarea>
       <div class="xpRow"><button class="primary" id="xpCopy">Copy text</button>${o.share ? '<button id="xpShare">Share…</button>' : ''}<button id="xpTxt">Save .txt</button></div>
       <div class="xpChk">${chk}</div>
-      <p class="xpNote">The deck's list (what it should have), not only what's in it now: proxies count as the card. Piltover Archive layout = the order its own text export uses (legend, chosen champion, main deck, battlefields, runes, a blank line between groups). Either layout pastes back into this app.</p>
+      <p class="xpNote">The deck's list (what it should have), not only what's in it now: proxies count as the card. Headings (Riot) = the layout of Riot's tournament decklists (Legend:, Champion:, Main Deck:, Battlefields:, Rune Pool:, Sideboard:). Piltover Archive = the same order without headings. Either pastes back into this app.</p>
     </div>`;
   }
   window.DeckCheck = { norm, setCards, ready, cardById, find, parse, parseMany, fromDeck, compute, status, missingText, render, injectCss, deckParts, exportText, exportPanel, exportName };

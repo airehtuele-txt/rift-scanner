@@ -170,7 +170,7 @@
     const first = Math.min(...(byName.get(normName(card.n)) || [card]).map(c => SET_ORDER.indexOf(c.s)).filter(i => i >= 0));
     const tooNew = first > curIdx || (first === curIdx && cur.decks < 300);
     const rc = rateIn(card, cur), r = Math.max(rc, prev ? rateIn(card, prev) : 0);
-    return { label: tooNew ? 'New set' : rc >= +S.meta ? 'Meta · ' + pct(rc) : r >= +S.play ? 'Playable · ' + pct(r) : 'Unplayed · ' + pct(r), played: tooNew || r >= +S.play };
+    return { label: tooNew ? 'New set' : rc >= +S.meta ? 'Meta · ' + pct(rc) : r >= +S.play ? 'Playable · ' + pct(r) : 'Not played · ' + pct(r), played: tooNew || r >= +S.play };
   }
   const tierOf = p => p == null ? '' : +S.tl > 0 && p >= +S.tl ? 'top' : p >= +S.dbl ? 'dbl' : p >= +S.slv ? 'slv' : '';
   function decideDom(card, p) {
@@ -251,7 +251,9 @@
   let toastT = 0;
   function toast(msg, ms) { ui.toast.textContent = msg; ui.toast.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => ui.toast.classList.remove('on'), ms || 2600); }
   // WebP at quality 75 from Riot's image CDN: about 13 times smaller than the default PNG. On error: the full PNG, then hidden.
-  const imgUrl = c => c && c.m && DATA.img ? DATA.img + c.m + '?w=360&fm=webp&q=75' : '';
+  // card pictures: Riot's gallery, or (v2.5) a file in this app's img/ folder for cards the gallery doesn't have (runes)
+  const imgUrl = c => !c || !c.m ? '' : /^img\//.test(c.m) ? c.m : DATA.img ? DATA.img + c.m + '?w=360&fm=webp&q=75' : '';
+  const imgFull = c => !c || !c.m ? '' : /^img\//.test(c.m) ? c.m : (DATA.img || '') + c.m;
   const IMG_ERR = `onerror="if(this.dataset.f)this.style.visibility='hidden';else{this.dataset.f=1;this.src=this.src.split('?')[0]}"`;
   const setIdx = c => c ? SET_ORDER.indexOf(c.s) : 99;
   const num = c => { const m = c && c.c.match(/-[A-Z]*(\d+)/); return m ? +m[1] : 9999; };
@@ -285,7 +287,7 @@
     const k = r.label.split(' ')[0].toLowerCase();
     return `<tr class="${done ? 'done' : ''}${part ? ' part' : ''}${overridden ? ' ovr' : ''}" data-key="${esc(r.key)}">
       <td class="ck"><input type="checkbox" class="pull" aria-label="Pulled all ${r.n}" ${done ? 'checked' : ''}${part ? ' data-part="1"' : ''}${r.dest === 'junk' ? ' style="visibility:hidden"' : ''}></td>
-      <td class="th">${c && c.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(c))}" data-big="${esc(imgUrl(c))}">` : ''}</td>
+      <td class="th">${c && c.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(c))}" data-big="${esc(imgUrl(c))}">` : '<span class="noimg"></span>'}</td>
       <td class="nm"><b>${esc(r.name)}</b>${r.foil ? ' <span class="foil" title="Foil">✦ foil</span>' : ''} <small>${esc(code)}${c ? ' · ' + esc(c.r) : ''}</small></td>
       <td class="qty">${r.n > 1 && r.dest !== 'junk' ? `<span class="step"><button class="pm" data-s="-1" aria-label="One fewer pulled"${pn ? '' : ' disabled'}>−</button><b>${pn}/${r.n}</b><button class="pm" data-s="1" aria-label="One more pulled"${done ? ' disabled' : ''}>+</button></span>` : '×' + r.n}</td>
       <td class="tg"><span class="tag t-${esc(k)}">${esc(r.label)}</span>${tierTag(r)}${deckTag(r)}</td>
@@ -877,7 +879,7 @@
       }
       const list = [...hits.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
       $('#cResults').innerHTML = `<div class="res"><h4>${list.length ? `${list.reduce((a, h) => a + h.total, 0)} copies of ${list.length} printing${list.length === 1 ? '' : 's'}` : 'Not in your collection'}</h4>` +
-        (list.length ? `<table>${list.slice(0, 200).map(h => `<tr><td class="th">${h.card && h.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(h.card))}" data-big="${esc(imgUrl(h.card))}">` : ''}</td>
+        (list.length ? `<table>${list.slice(0, 200).map(h => `<tr><td class="th">${h.card && h.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(h.card))}" data-big="${esc(imgUrl(h.card))}">` : '<span class="noimg"></span>'}</td>
           <td class="nm"><b>${esc(h.name)}</b>${h.foil ? ' <span class="foil">✦ foil</span>' : ''} <small>${basicRune(h.card) && !h.foil ? 'basic rune, any set' : esc(h.card ? h.card.c : h.id)}</small></td>
           <td>${h.where.map(w => `<span class="bx k-${w.b.kind}">${esc(w.b.name)} ×${w.n}</span>`).join('')}</td>
           <td class="pr">${money(priceOf(h.id))}</td>
@@ -886,14 +888,18 @@
     // one box's contents
     const b = openBox && boxById(openBox);
     if (!b) { $('#boxView').innerHTML = ''; return; }
+    const bySet = (x, y) => (setIdx(x.card) - setIdx(y.card)) || (num(x.card) - num(y.card)) || x.id.localeCompare(y.id) || (y.foil - x.foil);
+    const pr = x => x.price == null ? -1 : x.price;
+    const BSORT = { set: bySet, pdown: (x, y) => (pr(y) - pr(x)) || bySet(x, y), pup: (x, y) => ((x.price == null) - (y.price == null)) || (pr(x) - pr(y)) || bySet(x, y),
+      name: (x, y) => x.name.localeCompare(y.name) || bySet(x, y), qty: (x, y) => (y.n - x.n) || bySet(x, y) };
     const items = Object.entries(coll.items[b.id]).map(([k, n]) => { const { id, foil } = keyParts(k), card = byId.get(id.toUpperCase()); return { k, id, foil, n, card, name: card ? card.n : (coll.names && coll.names[id]) || id, price: priceOf(id) }; })
-      .sort((x, y) => (setIdx(x.card) - setIdx(y.card)) || (num(x.card) - num(y.card)) || x.id.localeCompare(y.id) || (y.foil - x.foil));
+      .sort(BSORT[S.boxSort] || bySet);
     const others = coll.boxes.filter(o => o.id !== b.id);
     $('#boxView').innerHTML = `<div class="bv k-${b.kind}"><header><h2>${esc(b.name)} <span class="mute">· ${boxCopies(b.id)} card${boxCopies(b.id) === 1 ? '' : 's'} · ${money(boxValue(b.id)) || '$0.00'}</span></h2>
       <input type="text" id="boxName" value="${esc(b.name)}" aria-label="Box name"><button id="boxRename">Rename</button>
       ${coll.current[b.kind] === b.id ? '<span class="mute">New cards go here</span>' : `<button id="boxCurrent">Put new ${KIND_BASE[b.kind]} cards here</button>`}
-      ${boxCopies(b.id) ? '' : '<button id="boxDelete">Delete empty box</button>'}<button id="boxClose">Close</button></header>
-      ${items.length ? `<table>${items.map(it => `<tr data-ck="${esc(it.k)}"><td class="th">${it.card && it.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(it.card))}" data-big="${esc(imgUrl(it.card))}">` : ''}</td>
+      ${boxCopies(b.id) ? '' : '<button id="boxDelete">Delete empty box</button>'}<label class="bsort">Sort <select id="boxSort" aria-label="Sort this box">${[['set', 'Set & number'], ['pdown', 'Price: high to low'], ['pup', 'Price: low to high'], ['name', 'Name'], ['qty', 'Copies']].map(([v, l]) => `<option value="${v}"${(S.boxSort || 'set') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label><button id="boxClose">Close</button></header>
+      ${items.length ? `<table>${items.map(it => `<tr data-ck="${esc(it.k)}"><td class="th">${it.card && it.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(it.card))}" data-big="${esc(imgUrl(it.card))}">` : '<span class="noimg"></span>'}</td>
         <td class="nm"><b>${esc(it.name)}</b>${it.foil ? ' <span class="foil">✦ foil</span>' : ''}${badFoil(it.card, it.foil) ? ` <span class="badf">${it.foil ? 'no foil version' : 'foil only'}</span>` : ''} <small>${basicRune(it.card) && !it.foil ? 'basic rune, any set' : esc(it.card ? it.card.c : it.id) + (it.card ? ' · ' + esc(it.card.r) : '')}</small></td>
         <td class="qty">×${it.n}</td><td class="pr">${money(it.price)}</td>
         <td><button class="rm1" title="Remove one copy from the collection (sold, traded, lost). Undo is at the top of this tab.">− 1</button></td>
@@ -924,6 +930,7 @@
     }
   });
   $('#boxView').addEventListener('change', e => {
+    if (e.target.id === 'boxSort') { S.boxSort = e.target.value; store.set('settings', S); renderColl(); return; }
     const b = boxById(openBox); if (!b || !e.target.classList.contains('mvSel') || !e.target.value) return;
     const k = e.target.closest('tr').dataset.ck, to = e.target.value, n = coll.items[b.id][k];
     coll.items[to][k] = (coll.items[to][k] || 0) + n; delete coll.items[b.id][k];
@@ -1719,7 +1726,7 @@
            canBox > 0 && !px ? `<span class="st pull" title="Copies there: ${esc(where(r.avail))}">Pull ${canBox} · ${esc([...new Set(r.avail.map(x => x.box.name))].join(', '))}</span>` : canBox > px ? `<span class="st pull">Pull ${canBox - px} more</span>` : '',
            canDeck ? `<span class="st pull deckp" title="Copies there: ${esc(where(r.other))}">${canDeck} only in ${esc([...new Set(r.other.map(x => x.box.name))].join(', '))}</span>` : '', miss ? `<span class="st miss">Missing ${miss}</span>` : ''].join(' ');
       const mv = r.inN || r.extra ? `<select class="dkMove" aria-label="Move a copy"><option value="">Move 1…</option><option value="home">Back to its box</option>${others.map(o => `<option value="${o.id}">To ${esc(o.name)}</option>`).join('')}</select>` : '';
-      return `<tr data-key="${esc(r.lk)}"><td class="th">${r.card && r.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(r.card))}" data-big="${esc(imgUrl(r.card))}">` : ''}</td>
+      return `<tr data-key="${esc(r.lk)}"><td class="th">${r.card && r.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(r.card))}" data-big="${esc(imgUrl(r.card))}">` : '<span class="noimg"></span>'}</td>
         <td class="qty">${r.extra ? `<b>${r.inN}</b>` : `<b>${r.inN}</b>/${r.L.n}`}</td>
         <td class="nm"><b>${esc(r.L.name)}</b> <small>${printings ? 'In it: ' + printings : (r.card ? esc(r.card.c.split('/')[0]) : '')}</small>${allTxt}</td>
         <td class="stc">${status}</td>
@@ -1746,7 +1753,7 @@
           <button id="deckApart" ${s.cards ? '' : 'disabled'} title="Every card goes back to the box the sorter picks; the deck and its list stay">Take apart</button><button id="deckDissolve" title="${s.cards ? 'The deck goes away: put its cards where they belong, or rescan them' : 'Nothing is in this deck, so the list just goes away (Undo brings it back)'}">${s.cards ? 'Dissolve…' : 'Remove list'}</button></div>
         ${dissolveAsk ? `<div class="dask"><b>Dissolve ${esc(d.name)}?</b> <span class="mute">${s.cards} card${s.cards === 1 ? '' : 's'}; the deck and its list are removed (Undo at the top of the tab brings it back).</span>
           <div class="drow"><button class="primary" id="dsScan" title="The deck leaves your collection now. Scan its cards with the scanner (the pile cue says where each goes), load the CSV on the Sort tab: it checks every card got scanned, then Put away.">Rescan with the scanner</button><button id="dsHome" title="Every card moves to the box the sorter picks; you get a put-back list by box to print">Put every card where it belongs</button><button id="dsNo">Cancel</button></div></div>` : ''}
-        ${showXp && Object.keys(d.list || {}).length ? `<div class="pick xpw"><div class="drow"><b>Export ${esc(d.name)}</b><span class="mute">Copy it, share it, or save it as a text file.</span><button id="xpClose">Close</button></div>${DeckCheck.exportPanel(d, S.xpFmt || 'pa', { share: !!navigator.share, rows: 16 })}</div>` : ''}
+        ${showXp && Object.keys(d.list || {}).length ? `<div class="pick xpw"><div class="drow"><b>Export ${esc(d.name)}</b><span class="mute">Copy it, share it, or save it as a text file.</span><button id="xpClose">Close</button></div>${DeckCheck.exportPanel(d, S.xpFmt || 'head', { share: !!navigator.share, rows: 16 })}</div>` : ''}
         ${showBk || s.bkNeed || s.bkSpare ? backerPanel(d, s) : ''}
         ${s.out ? `<div class="pxout"><div class="drow"><b>Take these proxies out</b><span class="mute">Real cards replaced them. Take out each one's backer too, then tap <b>→ box</b> on it under Backers.</span><button id="pxOutDone" class="primary">Done</button></div><ul>${Object.entries(d.proxyOut).map(([k, n]) => `<li>${esc(nameOfKey(d, k))}${n > 1 ? ` <b>×${n}</b>` : ''}</li>`).join('')}</ul></div>` : ''}
         ${showProxy && s.prox ? `<div class="pick pxl"><div class="drow"><b>Proxies in ${esc(d.name)}</b><span class="mute">${s.prox} card${s.prox === 1 ? '' : 's'} standing in until you get them. Pull swaps a real card in once it's in a box.</span><button id="pxCopy">Copy list</button><button id="pxTcg" class="primary">Copy for TCGplayer</button></div>${proxyTableHtml([d])}</div>` : ''}
@@ -1818,9 +1825,9 @@
     else if (id === 'pickPrint') printPick(d);
     else if (id === 'deckMissShow') { showMiss = !showMiss; renderColl(); }
     else if (id === 'deckXp' || id === 'xpClose') { showXp = id === 'deckXp' ? !showXp : false; renderColl(); if (showXp) { const p = $('#deckView .xpw'); if (p) p.scrollIntoView({ block: 'nearest' }); } }
-    else if (id === 'xpCopy') { copyText(DeckCheck.exportText(d, S.xpFmt || 'pa')).then(ok => toast(ok ? `Copied ${d.name}'s list` : "Couldn't copy: select the text and copy it")); }
-    else if (id === 'xpShare') { navigator.share({ title: d.name, text: DeckCheck.exportText(d, S.xpFmt || 'pa') }).catch(() => {}); }
-    else if (id === 'xpTxt') saveBlob(DeckCheck.exportText(d, S.xpFmt || 'pa'), `${d.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'deck'}-list.txt`, 'text/plain');
+    else if (id === 'xpCopy') { copyText(DeckCheck.exportText(d, S.xpFmt || 'head')).then(ok => toast(ok ? `Copied ${d.name}'s list` : "Couldn't copy: select the text and copy it")); }
+    else if (id === 'xpShare') { navigator.share({ title: d.name, text: DeckCheck.exportText(d, S.xpFmt || 'head') }).catch(() => {}); }
+    else if (id === 'xpTxt') saveBlob(DeckCheck.exportText(d, S.xpFmt || 'head'), `${d.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'deck'}-list.txt`, 'text/plain');
     else if (id === 'deckProxyRest') { const n = proxyRest(d); if (n) { lastDeckMsg = `Proxied ${n} card${n === 1 ? '' : 's'} you don't have in a box. Pull fills the rest from your boxes.`; toast(lastDeckMsg); saveColl(true); } renderColl(); }
     else if (id === 'deckProxyShow') { showProxy = !showProxy; renderColl(); }
     else if (id === 'pxOutDone') { d.proxyOut = {}; saveColl(true); renderColl(); }
@@ -2017,10 +2024,19 @@
     if (!card) { box.classList.add('blank'); img.hidden = true; pile.hidden = true; nm.textContent = ''; meta.textContent = 'The card, its pile, and its box show here.'; renderQeLog(); return; }
     box.classList.remove('blank');
     const r = rows.filter(y => y.id === card.i && y.foil === foil).pop(), d = r ? r.dest : 'junk';
-    if (card.m && DATA.img) { img.onerror = () => { img.onerror = () => { img.hidden = true; }; img.src = DATA.img + card.m; }; img.src = DATA.img + card.m + '?w=480&fm=webp&q=75'; img.hidden = false; ph.hidden = true; } else { img.hidden = true; ph.hidden = false; ph.textContent = card.n; }
+    if (card.m && DATA.img) { img.onerror = () => { img.onerror = () => { img.hidden = true; }; img.src = imgFull(card); }; img.src = /^img\//.test(card.m) ? card.m : DATA.img + card.m + '?w=480&fm=webp&q=75'; img.hidden = false; ph.hidden = true; } else { img.hidden = true; ph.hidden = false; ph.textContent = card.n; }
     pile.className = 'pile pile-' + d; pile.hidden = false;
-    $('#qePileName').textContent = r && r.deck ? '★ ' + r.deck.deck : PILE[d]; $('#qePileBox').textContent = r && r.deck ? deckNote(r.deck) + ' · ' + dName(d) : '→ ' + dName(d) + (r && r.tier === 'dbl' ? ' · double sleeve' : r && r.tier === 'slv' ? ' · sleeve' : '');
-    if (r && r.deck) pile.className = 'pile pile-deck';
+    const p0 = priceOf(card.i), $0 = p0 != null ? money(p0) : 'No price';
+    if (domMode() && r && !r.deck && r.dest !== 'rt') { // v2.6: price and playability only; the card's colour tells you the box
+      const pl = /^Meta/.test(r.label) ? 'meta' : r.played ? 'played' : 'bulk';
+      pile.className = 'pile pile-' + (pl === 'meta' ? 'pmeta' : pl) + (r.dest === 'top' ? ' tl' : '');
+      $('#qePileName').textContent = $0;
+      $('#qePileBox').textContent = [r.label || 'No play data', r.dest === 'top' ? 'Toploader' : r.tier === 'dbl' ? 'Double sleeve' : r.tier === 'slv' ? 'Sleeve' : ''].filter(Boolean).join(' · ');
+    } else if (r && r.deck) {
+      pile.className = 'pile pile-deck'; $('#qePileName').textContent = '★ ' + $0; $('#qePileBox').textContent = deckNote(r.deck) + ' · ' + r.deck.deck;
+    } else {
+      $('#qePileName').textContent = PILE[d]; $('#qePileBox').textContent = '→ ' + dName(d) + (r && r.tier === 'dbl' ? ' · double sleeve' : r && r.tier === 'slv' ? ' · sleeve' : '');
+    }
     nm.className = 'qeName'; nm.textContent = `${card.n}${foil ? ' ✦' : ''}${n > 1 ? ' ×' + n : ''}`;
     const p = priceOf(card.i);
     meta.textContent = `${card.c} · ${card.r}${p != null ? ' · ' + money(p) : ''}${r ? ' · ' + r.why : ''}`;
@@ -2028,7 +2044,7 @@
   }
   function renderQeLog() {
     $('#qeUndo').disabled = !qeHist.length;
-    $('#qeLog').innerHTML = qeHist.slice(0, 8).map(h => { const c = byId.get(h.id.toUpperCase()); return `<li><span class="d d-${h.dest}"></span><span>${esc(c ? c.n : h.id)}${h.foil ? ' ✦' : ''}${h.n > 1 ? ' ×' + h.n : ''}</span><small>${esc(c ? c.c : h.id)} → ${esc(dName(h.dest))}</small></li>`; }).join('');
+    $('#qeLog').innerHTML = qeHist.slice(0, 8).map(h => { const c = byId.get(h.id.toUpperCase()); return `<li><span class="d d-${h.dest}"></span><span>${esc(c ? c.n : h.id)}${h.foil ? ' ✦' : ''}${h.n > 1 ? ' ×' + h.n : ''}</span><small>${esc(c ? c.c : h.id)}${domMode() && c && priceOf(c.i) != null ? ' · ' + money(priceOf(c.i)) : ' → ' + esc(dName(h.dest))}</small></li>`; }).join('');
   }
   function qeRemoveLast() { // take the last typed entry back out of the session (no messages)
     const h = qeHist.shift(); if (!h) return null;

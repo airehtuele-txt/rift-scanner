@@ -170,7 +170,8 @@ if (typeof document !== 'undefined') {
      Misc = runes, tokens, battlefields; Meta = played in ≥ the junk cutoff (or too new for data), unless worth the
      meta-to-toploader amount, and at most `cap` copies per card name in this session; Toploader = anything else worth
      the flag amount, and expensive meta; Junk = the rest, including banned cards under the flag amount. ---- */
-  const PILES = { top: 'Toploader', meta: 'Meta', misc: 'Misc', junk: 'Junk', dFury: 'Fury', dCalm: 'Calm', dMind: 'Mind', dBody: 'Body', dChaos: 'Chaos', dOrder: 'Order', dTwo: 'Two-color', deck: 'Deck' };
+  const PILES = { top: 'Toploader', meta: 'Meta', misc: 'Misc', junk: 'Junk', dFury: 'Fury', dCalm: 'Calm', dMind: 'Mind', dBody: 'Body', dChaos: 'Chaos', dOrder: 'Order', dTwo: 'Two-color', deck: 'Deck',
+    dbl: 'Double', slv: 'Sleeve', pmeta: 'Meta', played: 'Played', bulk: 'Bulk' };
   /* ---- Sorting by domain (v2.1, the default): every card goes into its domain's bulk box (two-color and colorless
      cards share one), sleeved by price: perfect fit from $slv, perfect fit + penny sleeve from $dbl, the Toploaders
      box from $tl. Runes, tokens and battlefields stay in Misc. Domains come from TCGplayer's card data (cards.json dd). */
@@ -181,14 +182,26 @@ if (typeof document !== 'undefined') {
     const tl = +settings.tl;
     return tl > 0 && pr >= tl ? 'top' : pr >= +settings.dbl ? 'dbl' : pr >= +settings.slv ? 'slv' : '';
   }
+  /* v2.6: the badge shows price and playability only. The colour of the card tells you its box, so the badge never
+     names one. Background = playability (green Meta, light green Played, grey Not played); a gold glow = toploader
+     price; a pink outline + star = a deck still needs this card. */
+  function playOf(card) {
+    const cl = classify(card);
+    if (!cl) return { played: false, label: '' };
+    const r = (cl.label.match(/\d[\d.]*%/) || [''])[0];
+    if (cl.k === 'meta') return { played: true, meta: true, label: 'Meta · ' + r + ' of decks' };
+    if (cl.k === 'play') return { played: true, label: 'Played · ' + r + ' of decks' };
+    if (/^New set/.test(cl.label)) return { played: true, label: 'New set · no data yet' };
+    if (/banned/i.test(cl.label)) return { played: false, label: 'Banned' };
+    return { played: false, label: 'Not played' + (r ? ' · ' + r : '') };
+  }
   function pileDom(card) {
-    const pr = priceOf(card.i), $ = money(pr), sl = sleeveOf(pr);
-    if (/-T\d\d/.test(card.i)) return { p: 'misc', sub: 'Token · penny sleeve' };
-    if (/ Rune$/.test(card.n) || /-R\d\d/.test(card.i)) return { p: 'misc', sub: card.r === 'Showcase' || /\d[a-z]$/.test(card.i) ? 'Showcase rune · double-sleeve' : 'Rune' };
-    if (card.t === 'B') return sl === 'top' ? { p: 'top', sub: 'Battlefield · ' + $, tier: 'top' } : { p: 'misc', sub: 'Battlefield' + (sl ? ' · ' + $ : ''), tier: sl };
-    if (sl === 'top') return { p: 'top', sub: 'Toploader · ' + $, tier: 'top' };
-    const k = domKey(card), two = k === 'Two' ? (card.dd && card.dd.length > 1 ? card.dd.join(' + ') : 'Colorless') + ' · ' : '';
-    return { p: 'd' + k, tier: sl, sub: two + (sl === 'dbl' ? 'Double-sleeve · ' + $ : sl === 'slv' ? 'Perfect fit · ' + $ : 'Bulk') };
+    const pr = priceOf(card.i), $ = pr != null ? money(pr) : 'No price', sl = sleeveOf(pr), pl = playOf(card), dot = a => a.filter(Boolean).join(' · ');
+    const cls = pl.meta ? 'pmeta' : pl.played ? 'played' : 'bulk', hint = sl === 'top' ? 'Toploader' : sl === 'dbl' ? 'Double sleeve' : sl === 'slv' ? 'Sleeve' : '';
+    if (/-T\d\d/.test(card.i)) return { p: 'bulk', name: $, sub: 'Token' };
+    if (/ Rune$/.test(card.n) || /-R\d\d/.test(card.i)) return { p: 'bulk', name: $, sub: card.r === 'Showcase' || /\d[a-z]$/.test(card.i) ? 'Showcase rune · double sleeve' : 'Rune' };
+    if (card.t === 'B') return { p: cls, name: $, sub: dot(['Battlefield', pl.label, hint]), tl: sl === 'top', tier: sl };
+    return { p: cls, name: $, sub: dot([pl.label || 'No play data', hint]), tl: sl === 'top', tier: sl };
   }
   /* A deck you saved (in the collection file opened under My collection) still needs this card: it has a proxy for it,
      or neither the card nor a proxy. Copies already in this scan list count first, so only the copies a deck can use
@@ -219,7 +232,7 @@ if (typeof document !== 'undefined') {
   function pileOf(card, noDeck) { // noDeck: lists of earlier copies and My collection, where "a deck needs it" isn't about this copy
     if (!card) return null;
     const dn = noDeck ? null : deckNeed(card);
-    if (dn) return { p: 'deck', name: dn.deck, sub: dn.kind === 'proxy' ? 'Replaces a proxy' : 'Missing from the deck' };
+    if (dn) { const pr = priceOf(card.i), pl = settings.sort !== 'play' ? playOf(card) : { label: '' }; return { p: 'deck', name: pr != null ? money(pr) : 'No price', sub: [(dn.kind === 'proxy' ? 'Replaces a proxy in ' : 'Missing from ') + dn.deck, pl.label].filter(Boolean).join('\n') }; }
     if (settings.sort !== 'play') return pileDom(card);
     const pr = priceOf(card.i), flag = +settings.val, rich = !!(flag && pr != null && pr >= flag), $ = money(pr);
     const mt = +settings.metaTop, cap = +settings.cap;
@@ -251,14 +264,14 @@ if (typeof document !== 'undefined') {
   }
   function showPile(pl) {
     if (!pl || settings.pile === '0') { ui.pile.hidden = true; return; }
-    ui.pile.className = 'pile pile-' + pl.p; ui.pile.hidden = false;
+    ui.pile.className = 'pile pile-' + pl.p + (pl.tl ? ' tl' : ''); ui.pile.hidden = false;
     ui.pileName.textContent = pl.name || PILES[pl.p]; ui.pileSub.textContent = pl.sub || '';
   }
   function usageNote(extra) {
     if (USAGE && USAGE.cur) {
       const w = x => `${x.set} (${(x.decks || 0).toLocaleString()} decks)`;
       ui.usageNote.textContent = `Play rates: ${w(USAGE.cur)}${USAGE.prev ? ' and ' + w(USAGE.prev) : ''}, BoundRift, ${USAGE.src || ''} ${USAGE.at || ''}. ` +
-        (settings.sort !== 'play' ? `Sorting by domain: sleeve from $${settings.slv}, double-sleeve from $${settings.dbl}, toploader from $${settings.tl}; a high blip = played in ${settings.junk}%+ of decks. Banned list of Nov 23, 2026.` : `Junk = under ${settings.junk}% in both and not worth $${settings.val}+. Meta = ${settings.meta}%+ now. Banned list of Nov 23, 2026.`) + (extra ? ' ' + extra : '');
+        (settings.sort !== 'play' ? `Badge: Toploader from $${settings.tl}, double sleeve from $${settings.dbl}, sleeve from $${settings.slv}, then Meta / Played (${settings.junk}%+ of decks) / Bulk; a high blip = played. Cards go in their domain's box. Banned list of Nov 23, 2026.` : `Junk = under ${settings.junk}% in both and not worth $${settings.val}+. Meta = ${settings.meta}%+ now. Banned list of Nov 23, 2026.`) + (extra ? ' ' + extra : '');
     } else ui.usageNote.textContent = 'Play rates: not loaded. Banned cards are still marked. ' + (extra || '');
   }
   function showUsageHelp(show) {
@@ -862,9 +875,12 @@ if (typeof document !== 'undefined') {
      than the PNG it sends by default (34 KB vs 449 KB at 480 px wide), which was most of the wait after a card was added.
      If WebP fails, the full PNG is tried, then the picture is hidden. The keypad also fetches the pictures of the cards
      the number you're typing could still become, so the picture is usually there the moment the card is added. ---- */
-  const imgOf = (card, w) => DATA.img + card.m + `?w=${w}&fm=webp&q=75`;
+  // card pictures: Riot's gallery, or (v2.5) a file in this app's img/ folder for cards the gallery doesn't have (runes)
+  const LOCAL_IMG = m => /^img\//.test(m);
+  const imgFull = card => LOCAL_IMG(card.m) ? card.m : DATA.img + card.m;
+  const imgOf = (card, w) => LOCAL_IMG(card.m) ? card.m : DATA.img + card.m + `?w=${w}&fm=webp&q=75`;
   function setImg(el, card, w) {
-    const full = DATA.img + card.m, src = imgOf(card, w);
+    const full = imgFull(card), src = imgOf(card, w);
     el.onerror = () => { el.onerror = () => { el.hidden = true; el.classList.remove('ld'); }; el.src = full; };
     if (el.dataset.src !== full) {
       el.dataset.src = full; el.classList.add('ld'); // dim the old picture until the new one is in, so it never shows the wrong card
@@ -900,7 +916,7 @@ if (typeof document !== 'undefined') {
     if (color) kp.card.style.setProperty('--kpc', color);
     kp.card.classList.add(cls);
   }
-  const PILE_COL = { top: 'var(--acc)', meta: '#5fc98a', misc: '#b48cf0', junk: '#7a828f', dFury: '#ef5a4c', dCalm: '#3fbf6e', dMind: '#4c9aff', dBody: '#f39a3d', dChaos: '#a66be0', dOrder: '#e8c23a', dTwo: '#c9ced6', deck: '#ff4fa3' };
+  const PILE_COL = { top: 'var(--acc)', meta: '#5fc98a', misc: '#b48cf0', junk: '#7a828f', dFury: '#ef5a4c', dCalm: '#3fbf6e', dMind: '#4c9aff', dBody: '#f39a3d', dChaos: '#a66be0', dOrder: '#e8c23a', dTwo: '#c9ced6', deck: '#ff4fa3', dbl: '#ffd27a', slv: '#7fd3ff', pmeta: '#3fbf6e', played: '#8fd9a8', bulk: '#7a828f' };
   // The card panel: the last copy added (from here or from the camera).
   function kpShowCard(state) {
     let card = lastCard, rec = lastRec && log.includes(lastRec) ? lastRec : null;
@@ -918,7 +934,7 @@ if (typeof document !== 'undefined') {
     kp.stats.innerHTML = chipsFor(card, rec);
     showOwn($('#kpOwn'), card);
     const pl = pileOf(card);
-    if (pl && settings.pile !== '0') { kp.pile.className = 'pile kpPile pile-' + pl.p; kp.pile.hidden = false; kp.pileName.textContent = pl.name || PILES[pl.p]; kp.pileSub.textContent = pl.sub || ''; }
+    if (pl && settings.pile !== '0') { kp.pile.className = 'pile kpPile pile-' + pl.p + (pl.tl ? ' tl' : ''); kp.pile.hidden = false; kp.pileName.textContent = pl.name || PILES[pl.p]; kp.pileSub.textContent = pl.sub || ''; }
     else kp.pile.hidden = true;
     const canFoil = !!card && card.f === 'b';
     kp.foil.disabled = !canFoil; kp.foil.setAttribute('aria-pressed', !!rec.foil);
@@ -1195,7 +1211,7 @@ if (typeof document !== 'undefined') {
     else if (num != null && !cvBox) extra = DATA.cards.filter(c => !myIdx.has(c.i) && hit(c)).slice(0, 30);
     return { rows, extra };
   }
-  const cvThumb = card => card && DATA.img && card.m ? `<img loading="lazy" decoding="async" alt="" src="${esc(imgOf(card, 240))}" onerror="if(this.dataset.f){this.onerror=null;this.removeAttribute('src');this.classList.add('noimg')}else{this.dataset.f=1;this.src='${esc(DATA.img + card.m)}'}">` : '<img alt="" class="noimg">';
+  const cvThumb = card => card && DATA.img && card.m ? `<img loading="lazy" decoding="async" alt="" src="${esc(imgOf(card, 240))}" onerror="if(this.dataset.f){this.onerror=null;this.removeAttribute('src');this.classList.add('noimg')}else{this.dataset.f=1;this.src='${esc(imgFull(card))}'}">` : '<img alt="" class="noimg">';
   function cvRender(keep) {
     if (!keep) cvShown = 150;
     mcStatus();
@@ -1352,7 +1368,7 @@ if (typeof document !== 'undefined') {
     const xb = dcXp && my && my.coll.boxes.find(x => x.id === dcXp);
     if (xb) { // export a saved deck's list
       dcUi.title.textContent = 'Export · ' + xb.name;
-      dcUi.body.innerHTML = `<div class="dcRow"><button id="xpBack">‹ Back</button></div>` + DeckCheck.exportPanel(xb, settings.xpFmt || 'pa', { share: !!navigator.share, rows: 12 });
+      dcUi.body.innerHTML = `<div class="dcRow"><button id="xpBack">‹ Back</button></div>` + DeckCheck.exportPanel(xb, settings.xpFmt || 'head', { share: !!navigator.share, rows: 12 });
       return;
     }
     if (!dcOn()) {
@@ -1392,10 +1408,10 @@ if (typeof document !== 'undefined') {
     const xbox = () => dcXp && my && my.coll.boxes.find(x => x.id === dcXp);
     switch (b.id) {
       case 'xpBack': dcXp = null; dcRender(); return;
-      case 'xpCopy': { const x = xbox(); if (!x) return; const t = DeckCheck.exportText(x, settings.xpFmt || 'pa');
+      case 'xpCopy': { const x = xbox(); if (!x) return; const t = DeckCheck.exportText(x, settings.xpFmt || 'head');
         (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(`Copied ${x.name}'s list`), () => { const ta = $('#xpText'); if (ta) { ta.focus(); ta.select(); } toast('Couldn’t copy: the text is selected, use Copy'); }); return; }
-      case 'xpShare': { const x = xbox(); if (x) navigator.share({ title: x.name, text: DeckCheck.exportText(x, settings.xpFmt || 'pa') }).catch(() => {}); return; }
-      case 'xpTxt': { const x = xbox(); if (!x) return; const url = URL.createObjectURL(new Blob([DeckCheck.exportText(x, settings.xpFmt || 'pa')], { type: 'text/plain' }));
+      case 'xpShare': { const x = xbox(); if (x) navigator.share({ title: x.name, text: DeckCheck.exportText(x, settings.xpFmt || 'head') }).catch(() => {}); return; }
+      case 'xpTxt': { const x = xbox(); if (!x) return; const url = URL.createObjectURL(new Blob([DeckCheck.exportText(x, settings.xpFmt || 'head')], { type: 'text/plain' }));
         const a = document.createElement('a'); a.href = url; a.download = `${x.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'deck'}-list.txt`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); return; }
       case 'dcPasteGo': {
         dcPaste = $('#dcPaste').value; store.set('deckcheckPaste', dcPaste);
@@ -1473,8 +1489,8 @@ if (typeof document !== 'undefined') {
     if (!card) beep(false);
     else if (pl && pl.p === 'deck') chime('deck');
     else if (settings.pile !== '0' && pl && settings.sort !== 'play') {
-      chime(pl.p === 'top' ? 'money' : pl.p === 'misc' ? 'misc' : pl.tier === 'dbl' ? 'dbl' : pl.tier === 'slv' ? 'slv' : 'plain');
-      if (played) setTimeout(() => chime('blip'), pl.p === 'top' ? 520 : 330);
+      chime(pl.tl ? 'money' : pl.tier === 'dbl' ? 'dbl' : pl.tier === 'slv' ? 'slv' : 'plain');
+      if (played) setTimeout(() => chime('blip'), pl.tl ? 520 : 330);
     }
     else if (settings.pile !== '0' && pl) chime(pl.p === 'top' ? 'money' : pl.p === 'meta' ? 'meta' : pl.p === 'misc' ? 'misc' : 'plain');
     else chime(rich ? 'money' : played ? 'meta' : 'plain');

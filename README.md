@@ -1,6 +1,28 @@
 # Rift Scanner
 
-Version 2.4 (shown next to the title in the app).
+Version 2.6 (shown next to the title in the app).
+
+**What's new in 2.6**
+- **The scan badge never names a box.** The card's colour tells you where it goes. The badge shows the **price** big,
+  and **playability** under it (Meta / Played with % of decks, or Not played), plus Sleeve, Double sleeve or
+  Toploader when the price calls for it. Colour = playability: green Meta, light green Played, grey Not played.
+  A gold glow means toploader money; a white badge with a pink star means a deck still needs the card.
+- The sorter's quick entry works the same way (no "→ box" line in domain mode).
+- Play rates refreshed (BoundRift, Dec 7).
+
+**What's new in 2.5**
+- **Badge while scanning shows price and playability, not the domain.** Special ones: **Toploader** (gold, glowing)
+  and **★ deck name** (white: Replaces a proxy / Missing from the deck). Then **$price** on blue (sleeve, $4+) or
+  gold (double sleeve, $20+), then **Meta**, **Played** (with % of decks), or **Bulk**. Cards still go in their
+  domain's box; the sorter's quick entry shows the box on the small line.
+- **Every card has a picture.** The 62 rune printings Riot's gallery doesn't have (Showcase and alternate runes,
+  e.g. SFD-R06a) are now image files in the app (img/), from riftbound.gg and TCGplayer. Four have no picture
+  anywhere yet (UNL-R03c, UNL-R06c, VEN-R04b, VEN-R05b) and show a placeholder.
+- **Sort a box by price:** Collection → open a box → Sort: Set & number, Price high to low, Price low to high,
+  Name, Copies.
+- **Deck export defaults to headings** (Legend:, Champion:, Main Deck:, Battlefields:, Rune Pool:, Sideboard:,
+  as in Riot's tournament decklists); Piltover Archive layout is the second option.
+- Publishing: the site workflow now uses upload-pages-artifact v5 (matching deploy-pages v5).
 
 **What's new in 2.4: export a deck list**
 - Box sorter → Collection → open a deck → **Export list**. Phone → Deck check → **Export** next to a deck (or
