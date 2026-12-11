@@ -114,7 +114,7 @@ if (typeof document !== 'undefined') {
   let IX = null, DATA = null, worker = null, stream = null, running = false;
   let dc = null; // the deck check in progress (see Deck check below)
   function dcOn() { return !!(dc && dc.list); }
-  let ocrBusy = false, lastOcrAt = 0;
+  let lastOcrAt = 0;
   const settings = Object.assign({ cam: '', res: '1080', need: '2', move: '10', unk: '0', snd: '1', dbg: '0', bf: '1', pile: '1', metaTop: '50', cap: '0', sort: /[?&]play\b/.test(location.search) ? 'play' : 'dom', slv: '4', dbl: '20', tl: '50', val: '20', say: '0', junk: '1', meta: '10', auto: '1', zoom: '1' }, store.get('settings', {}));
   if (!settings.capV) { if (settings.cap === '3') settings.cap = '0'; settings.capV = 2; store.set('settings', settings); } // 1.22: no Meta copy limit by default
   if (!settings.valV) { if (settings.val === '5') settings.val = '20'; settings.valV = 2; store.set('settings', settings); } // 1.12: default flag $5 -> $20
@@ -1779,20 +1779,30 @@ if (typeof document !== 'undefined') {
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => ui.stage.addEventListener(t, e => e.preventDefault()));
 
   /* ---- OCR ---- */
-  async function initOCR() {
+  /* v3.0: two readers. While one reads a frame, the other reads the next one, so the second matching read that
+     confirms a card arrives about one read later instead of two. Both start loading at once. */
+  const pool = [];
+  async function makeWorker() {
     const base = new URL('tess/', location.href).href;
-    worker = await Tesseract.createWorker('eng', 1, {
+    const w = await Tesseract.createWorker('eng', 1, {
       workerPath: base + 'worker.min.js', corePath: base, langPath: base.replace(/\/$/, ''),
       workerBlobURL: false, gzip: true
     });
-    await worker.setParameters({
+    await w.setParameters({
       tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/*a ',
       tessedit_pageseg_mode: '6',
       preserve_interword_spaces: '1'
     });
     const warm = document.createElement('canvas'); warm.width = 200; warm.height = 60;
     const wg = warm.getContext('2d'); wg.fillStyle = '#fff'; wg.fillRect(0, 0, 200, 60); wg.fillStyle = '#000'; wg.font = 'bold 28px sans-serif'; wg.fillText('OGN 001/298', 8, 40);
-    await worker.recognize(warm); // first recognize is slow; do it before the first card
+    await w.recognize(warm); // first recognize is slow; do it before the first card
+    w.busy = false;
+    return w;
+  }
+  async function initOCR() {
+    const second = makeWorker().then(w => { pool.push(w); }, e => console.warn('second reader failed to load; scanning with one', e));
+    worker = await makeWorker(); pool.unshift(worker);
+    second.catch(() => {});
   }
   const work = document.createElement('canvas');
   // Crop a region, scale it so the text is a comfortable size, grayscale, stretch contrast,
@@ -1846,10 +1856,9 @@ if (typeof document !== 'undefined') {
   const thumb = document.createElement('canvas'); thumb.width = 24; thumb.height = 32;
   // lastAddedId: last card in the list (for the back-to-back rule). heldId: card still sitting under the camera since it was handled.
   let prevThumb = null, lastMotion = 0, armed = true, lastAddedId = null, heldId = null, pending = null, lastAddAt = 0;
-  // Battlefield fallback: after 2 reads of the normal code box find nothing, also try the two sideways corners
-  // (normal, normal, then corner A, corner B, normal, ...). A corner that reads a battlefield is tried first next time.
-  let misses = 0, tryN = 0, bfSticky = null;
-  function resetRead() { pending = null; armed = true; heldId = null; misses = 0; tryN = 0; bfSticky = null; lastAddedId = log.length ? log[log.length - 1].id : null; } // the card under the camera is never counted again just because the camera restarted or the outline changed
+  const SETTLE_MS = 180, STAGGER_MS = 70, LIVE_W = 800; // v3.0: was 350 ms settle and a 1400 px wide read
+  let emptyRun = 0; // reads in a row that found nothing; after a few, scan gently (one reader, slower) until something moves
+  function resetRead() { emptyRun = 0; pending = null; armed = true; heldId = null; lastAddedId = log.length ? log[log.length - 1].id : null; } // the card under the camera is never counted again just because the camera restarted or the outline changed
   function motionCheck() {
     const v = ui.video; if (!v.videoWidth || !geom) return 0;
     const q = geom.card, g = thumb.getContext('2d', { willReadFrequently: true });
@@ -1866,39 +1875,93 @@ if (typeof document !== 'undefined') {
     const now = performance.now();
     const diff = motionCheck();
     if (diff > +settings.move) {
-      lastMotion = now;
+      lastMotion = now; emptyRun = 0;
       if (!armed) { armed = true; pending = null; ui.readState.textContent = 'New card? Waiting for it to settle…'; ui.pile.classList.add('stale'); }
-      misses = 0; tryN = 0; bfSticky = null;
     }
     drawOverlay();
-    const settled = now - lastMotion > 350;
+    const settled = now - lastMotion > SETTLE_MS;
     const idleWait = (!armed && heldId) ? 1200 : 0; // same card sitting there: check less often
-    if (settled && !ocrBusy && worker && !edit && ui.pad.hidden && kp.el.hidden && now - lastOcrAt > idleWait) liveOCR();
-    setTimeout(() => requestAnimationFrame(loop), 60);
+    const quiet = emptyRun >= 6, busyN = pool.filter(w => w.busy).length;
+    const free = quiet && busyN ? null : pool.find(w => !w.busy);
+    const gap = quiet ? 350 : busyN ? Math.max(STAGGER_MS, idleWait) : idleWait; // the second reader takes a later frame
+    if (settled && free && !edit && ui.pad.hidden && kp.el.hidden && now - lastOcrAt > gap) liveOCR(free);
+    setTimeout(() => requestAnimationFrame(loop), 25);
   }
-  async function liveOCR() {
+  /* One read covers the code box and, when battlefields are on, both sideways battlefield corners, stacked into one
+     image (v3.0). A battlefield no longer waits for the normal box to miss twice first. Each strip is read at
+     800 px wide (code text about 28 px tall), which is what the reader works best at and much faster than 1400. */
+  /* The strips go to the reader as a raw grayscale image (PGM) instead of a canvas: a canvas has to be encoded as a PNG
+     on the main thread and decoded again in the reader for every read, which cost about as much as the read itself. */
+  const grayC = document.createElement('canvas');
+  function prepGray(src, sx, sy, sw, sh, dir, targetW) {
+    let w0 = sw, h0 = sh;
+    if (dir) { w0 = sh; h0 = sw; }
+    const scale = Math.min(4, Math.max(0.5, targetW / w0));
+    const w = Math.max(1, Math.round(w0 * scale)), h = Math.max(1, Math.round(h0 * scale));
+    grayC.width = w; grayC.height = h;
+    const g = grayC.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.save();
+    if (dir < 0) { g.translate(0, h); g.rotate(-Math.PI / 2); g.drawImage(src, sx, sy, sw, sh, 0, 0, h, w); }
+    else if (dir > 0) { g.translate(w, 0); g.rotate(Math.PI / 2); g.drawImage(src, sx, sy, sw, sh, 0, 0, h, w); }
+    else g.drawImage(src, sx, sy, sw, sh, 0, 0, w, h);
+    g.restore();
+    const d = g.getImageData(0, 0, w, h).data, n = w * h, gray = new Uint8Array(n), hist = new Uint32Array(256);
+    for (let i = 0, j = 0; i < n; i++, j += 4) { const v = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8; gray[i] = v; hist[v]++; }
+    let lo = 0, hi = 255, acc = 0;
+    for (; lo < 255; lo++) { acc += hist[lo]; if (acc > n * 0.001) break; }
+    acc = 0; for (; hi > 0; hi--) { acc += hist[hi]; if (acc > n * 0.001) break; }
+    let med = 0; acc = 0; for (; med < 255; med++) { acc += hist[med]; if (acc > n / 2) break; }
+    const inv = med < (lo + hi) / 2, span = Math.max(1, hi - lo), lut = new Uint8Array(256);
+    for (let v = 0; v < 256; v++) { let x = (v - lo) * 255 / span; x = x < 0 ? 0 : x > 255 ? 255 : x; lut[v] = inv ? 255 - x : x; }
+    for (let i = 0; i < n; i++) gray[i] = lut[gray[i]];
+    return { w, h, gray };
+  }
+  function liveImage(v) {
+    const W = v.videoWidth, H = v.videoHeight, px = q => [q.x * W, q.y * H, q.w * W, q.h * H];
+    const parts = [prepGray(v, ...px(geom.box), 0, LIVE_W)];
+    if (settings.bf !== '0') for (const r of bfRels()) parts.push(prepGray(v, ...px(boxFromCard(geom.card, r)), r.dir, LIVE_W));
+    const PAD = 20, GAP = 16, SW = Math.max(...parts.map(p => p.w)) + PAD * 2, SH = parts.reduce((s, p) => s + p.h, 0) + GAP * (parts.length - 1) + PAD * 2;
+    const head = new TextEncoder().encode(`P5\n${SW} ${SH}\n255\n`), buf = new Uint8Array(head.length + SW * SH);
+    buf.set(head); buf.fill(255, head.length);
+    const bands = []; let y = PAD;
+    for (const p of parts) {
+      for (let r = 0; r < p.h; r++) buf.set(p.gray.subarray(r * p.w, (r + 1) * p.w), head.length + (y + r) * SW + PAD);
+      bands.push([y, y + p.h]); y += p.h + GAP;
+    }
+    return { pgm: buf, w: SW, h: SH, off: head.length, bands: parts.length > 1 ? bands : null };
+  }
+  function showDebugPgm(im, text) {
+    if (settings.dbg !== '1') return;
+    const d = ui.dbgCanvas; d.width = im.w; d.height = im.h;
+    const g = d.getContext('2d'), id = g.createImageData(im.w, im.h);
+    for (let i = 0, j = 0; i < im.w * im.h; i++, j += 4) { const v = im.pgm[im.off + i]; id.data[j] = id.data[j + 1] = id.data[j + 2] = v; id.data[j + 3] = 255; }
+    g.putImageData(id, 0, 0); ui.dbgText.textContent = 'OCR text: ' + JSON.stringify(text.trim());
+  }
+  function readHit(r, bands) {
+    const allowUnk = settings.unk === '1';
+    if (!bands) return RS.parse(IX, r.data.text || '', allowUnk);
+    let normal = null, bf = null;
+    for (const bl of r.data.blocks || []) for (const pa of bl.paragraphs || []) for (const ln of pa.lines || []) {
+      const cy = (ln.bbox.y0 + ln.bbox.y1) / 2, k = bands.findIndex(([a, b]) => cy >= a - 8 && cy < b + 8);
+      if (k === 0) { if (!normal) normal = RS.parse(IX, ln.text, allowUnk); }
+      else if (k > 0 && !bf) { const h = RS.parse(IX, ln.text, false); if (h && isBattlefield(h.card)) bf = h; } // a sideways read only counts if it is a battlefield
+    }
+    if (!normal && !bf) { const h = RS.parse(IX, r.data.text || '', false); if (h && h.card && !isBattlefield(h.card)) normal = h; } // lines can merge; fall back to the whole text
+    return normal || bf;
+  }
+  async function liveOCR(w) {
     try { followCard(); } catch (e) { /* keep the saved outline */ }
-    const v = ui.video;
-    ocrBusy = true; lastOcrAt = performance.now();
+    const v = ui.video; if (!v.videoWidth || !geom) return;
+    w.busy = true; const t0 = lastOcrAt = performance.now();
     try {
-      // Which box to read this time: the normal code box, or a sideways battlefield corner.
-      let rot = null;
-      if (settings.bf !== '0') {
-        if (bfSticky != null) rot = bfSticky;
-        else if (misses >= 2) { const k = tryN++ % 3; rot = k < 2 ? k : null; }
-      }
-      let b = geom.box, dir = 0;
-      if (rot != null) { const r = bfRels()[rot]; b = boxFromCard(geom.card, r); dir = r.dir; }
-      const sx = b.x * v.videoWidth, sy = b.y * v.videoHeight, sw = b.w * v.videoWidth, sh = b.h * v.videoHeight;
-      const canvas = dir ? prepRot(v, sx, sy, sw, sh, dir) : prep(v, sx, sy, sw, sh);
-      const text = await ocr(canvas);
-      showDebug(canvas, text);
-      if (performance.now() - lastMotion < 300) return; // card moved during OCR; result may be stale
-      const allowUnk = settings.unk === '1' && !dir;
-      let hit = RS.parse(IX, text, allowUnk);
-      if (hit && dir && !isBattlefield(hit.card)) hit = null; // a sideways read only counts if it is a battlefield
-      if (!hit) { misses++; if (bfSticky != null && misses > 3) bfSticky = null; if (armed) ui.readState.textContent = 'Looking for the code…'; return; }
-      misses = 0; bfSticky = dir ? rot : null;
+      const im = liveImage(v), bands = im.bands;
+      const r = await w.recognize(im.pgm, {}, bands ? { text: true, blocks: true } : { text: true });
+      showDebugPgm(im, r.data.text || '');
+      if (lastMotion > t0 - 60) return; // the card moved during this read; the result may be stale
+      const hit = readHit(r, bands);
+      if (!hit) { emptyRun++; if (armed) ui.readState.textContent = 'Looking for the code…'; return; }
+      emptyRun = 0;
       const id = hit.card ? hit.card.i : hit.unknownId;
       const need = hit.card ? +settings.need : 3;
       if (pending && pending.id === id) pending.n++; else pending = { id, n: 1 };
@@ -1916,7 +1979,7 @@ if (typeof document !== 'undefined') {
       afterAdd(hit.card, rec, hit.card ? 'Added. Drop the next card.' : 'Added a code that is not in the card list. Check it.');
     } catch (e) {
       console.error(e); ui.readState.textContent = 'OCR error: ' + (e && e.message || e);
-    } finally { ocrBusy = false; }
+    } finally { w.busy = false; }
   }
 
   /* ---- camera ---- */
@@ -2119,5 +2182,5 @@ if (typeof document !== 'undefined') {
   checkUpdate();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 
-  window.__rs = { prep, ocr, settings, get prices() { return PRICES; }, get worker() { return worker; }, get tally() { return tally; }, get log() { return log; }, csv, textList, RS, get IX() { return IX; }, get geom() { return geom; }, set geom(g) { geom = g; } };
+  window.__rs = { get lastMotion() { return lastMotion; }, bfRels, boxFromCard, prepRot, isBattlefield, prep, ocr, settings, get prices() { return PRICES; }, get worker() { return worker; }, get workers() { return pool; }, liveImage, get tally() { return tally; }, get log() { return log; }, csv, textList, RS, get IX() { return IX; }, get geom() { return geom; }, set geom(g) { geom = g; } };
 }

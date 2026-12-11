@@ -1,6 +1,22 @@
 # Rift Scanner
 
-Version 2.6 (shown next to the title in the app).
+Version 3.0 (shown next to the title in the app).
+
+**What's new in 3.0: faster scanning**
+- **About twice as fast per card, and battlefields as fast as normal cards.** Timed on recorded test feeds:
+  normal cards went from about 0.8 s to 0.45 s after the card stops moving; battlefields from about 1.1–1.6 s to
+  about 0.45 s. With the computer slowed down 4× to stand in for a phone: normal 1.05 s → 0.65 s, battlefields
+  1.6 s → 0.8 s.
+- **Two readers.** While one reads a frame, the second reads the next one, so the second matching read that
+  confirms a card (the "2/2") arrives right behind the first instead of after it.
+- **One read covers the code box and both sideways battlefield corners.** Battlefields no longer wait for the
+  normal box to miss twice before the corners are tried.
+- **Smaller, quicker reads.** Each strip is read at 800 px wide (was 1400) and handed to the reader as raw
+  grayscale, skipping a PNG encode and decode on every read.
+- **Shorter waits.** The card counts as settled after 0.18 s without movement (was 0.35 s), and the camera is checked
+  for movement about every 40 ms (was about 75 ms).
+- When nothing is under the camera for a few reads, it scans gently (one reader, about 3 reads a second) until
+  something moves, to save battery.
 
 **What's new in 2.6**
 - **The scan badge never names a box.** The card's colour tells you where it goes. The badge shows the **price** big,
