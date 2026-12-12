@@ -1,6 +1,15 @@
 # Rift Scanner
 
-Version 3.2 (shown next to the title in the app).
+Version 3.3 (shown next to the title in the app).
+
+**What's new in 3.3**
+- **Pull-out filter on the Collection tab** (box sorter). Pick what to show: anything to pull out, ★ deck needs
+  (replaces a proxy or is missing), Toploader, Double sleeve (Showcase runes too), or Sleeve. Pick where from:
+  this session (loaded, not put away yet), the last put away, or the whole collection (cards in decks left out).
+  It's one list, not split by box: deck needs first, then by price, with play rate and where each copy is.
+  Tick cards as you pull them out; the where-is search box narrows it by name.
+- **Pull-out list button** on the Sort tab opens that list for the session you just loaded, and the load message
+  says how many cards there are to pull out. Sorting the rest into colors works as before, whenever you get to it.
 
 **What's new in 3.2**
 - **Pulling a card off the stack doesn't re-count the card under it.** When the badge says Sleeve or Double sleeve,

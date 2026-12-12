@@ -199,6 +199,9 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 .rulesBox .rules{margin-top:8px}
 .ctools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
 .ctools input[type=search]{flex:1;min-width:220px}
+.tag.t-top{color:#1a1404;border-color:var(--acc);background:var(--acc);font-weight:700}
+.pullRes h4{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}.pullRes h4 .prog{font-size:13px;color:var(--mute);font-weight:500}
+.pullRes tr{cursor:pointer}.pullRes td.tg .tag{margin:1px 4px 1px 0}
 #dcBtn[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
 .dcp{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0 14px;max-width:880px}
 .dcp h3{margin:0 0 8px;font-size:17px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.dcp h3 .sp{flex:1}
@@ -441,6 +444,7 @@ td.tg{white-space:normal}td.tg .tag{margin:1px 4px 1px 0}
   <div class="tools row2">
     <label><input type="checkbox" id="hideDone"> Hide pulled</label>
     <label>Order <select id="sortSel"><option value="set">Set and number</option><option value="name">Name</option><option value="price">Price, highest first</option></select></label>
+    <button id="pullLink" title="The cards in this session to take out by hand (deck needs, toploaders, sleeves), as one list on the Collection tab">Pull-out list</button>
     <span class="grow"></span>
     <button id="rbBtn" title="Every card in this session in one CSV, for riftbound.gg's main collection">riftbound.gg CSV</button>
     <button class="primary" id="putBtn" title="Record every card in this session in its box, then start a new session">Put away</button>
@@ -457,6 +461,8 @@ td.tg{white-space:normal}td.tg .tag{margin:1px 4px 1px 0}
     <p class="lead">Where every card you've put away is. Boxes fill in order: new cards go into the newest box of each kind until you start the next one.</p>
     <div class="ctools">
       <input type="search" id="cSearch" placeholder="Where is… (card name or ID)">
+      <select id="cPull" aria-label="Pull out filter" title="Show only the cards to take out by hand: deck needs, toploaders, double sleeves, sleeves"></select>
+      <select id="cPullFrom" aria-label="Pull out from" hidden></select>
       <button class="primary" id="saveBtn">Save to file</button>
       <label class="btn">Open file<input type="file" id="openIn" accept=".json,application/json"></label>
       <button id="cRbBtn">riftbound.gg CSV</button>
@@ -482,7 +488,7 @@ td.tg{white-space:normal}td.tg .tag{margin:1px 4px 1px 0}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="deckcheck.js?v=3.2"></script>
-<script src="sort.js?v=3.2"></script>
+<script src="deckcheck.js?v=3.3"></script>
+<script src="sort.js?v=3.3"></script>
 </body>
 </html>

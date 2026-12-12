@@ -124,7 +124,8 @@
     if (!add) { input = []; files = []; over = {}; pulled = {}; tickLog = []; store.set('ticklog', tickLog); qeHist = []; store.set('qehist', qeHist); qeShow(null); }
     input = merge(input, got); files = files.concat(names);
     saveList(); build(); render();
-    toast(`Loaded ${names.reduce((a, x) => a + x.copies, 0)} cards from ${names.length} file${names.length > 1 ? 's' : ''}`);
+    const pn = pullCount();
+    toast(`Loaded ${names.reduce((a, x) => a + x.copies, 0)} cards from ${names.length} file${names.length > 1 ? 's' : ''}` + (pn ? ` · ${pn} to pull out (Pull-out list)` : ''), 4500);
   }
 
   /* ---- sorting rules ---- */
@@ -324,6 +325,7 @@
     const q = ui.search.value.trim().toLowerCase(), match = q ? searchFilter(q) : null;
     const shown = rows.filter(r => (!match || match(r)) && !(S.hideDone && r.dest !== 'junk' && pulledOf(r) >= r.n));
     ui.empty.hidden = rows.length > 0; ui.rbBtn.disabled = ui.putBtn.disabled = !rows.length;
+    const pullN = pullCount(); $('#pullLink').textContent = `Pull-out list (${pullN})`; $('#pullLink').disabled = !rows.length;
     ui.summary.innerHTML = rows.length ? groups().filter(g => !domMode() || rows.some(r => r.dest === g.d) || g.d === 'top' || g.d === 'rt').map(g => { const l = rows.filter(r => r.dest === g.d); return `<a href="#g-${g.d}" class="sum s-${g.d}"><span>${esc(g.title())}</span><b>${copies(l)}</b><small>${money(value(l)) || '$0.00'}</small></a>`; }).join('') : '';
     const unknown = shown.filter(r => r.unknown);
     let html = '';
@@ -866,9 +868,10 @@
     }
     $('#boxes').innerHTML = html;
     renderFoil(); renderCheck(); renderPutBack(); renderDecks();
-    // where-is search
+    // where-is search, or (v3.3) the Pull out filter
     const q = $('#cSearch').value.trim().toLowerCase();
-    if (q) {
+    if (S.pullWhat) $('#cResults').innerHTML = pullOutHtml(q);
+    else if (q) {
       const hits = new Map();
       for (const b of coll.boxes) for (const [k, n] of Object.entries(coll.items[b.id])) {
         const { id, foil } = keyParts(k), card = byId.get(id.toUpperCase()), name = card ? card.n : (coll.names && coll.names[id]) || id;
@@ -943,6 +946,90 @@
     $(id).addEventListener('mouseleave', () => { ui.prev.hidden = true; });
   }
   $('#cSearch').oninput = renderColl;
+  /* ==== Pull out (v3.3): the cards to take out by hand before the rest is sorted by domain ====
+     A filter on the Collection tab. What: anything special, or only deck needs (★ replaces a proxy or is missing),
+     toploaders, double sleeves (incl. Showcase runes), or sleeves. From: this session (loaded, not put away yet), the last
+     put away, or the whole collection (cards already in decks are left out). Ticks are kept per list until it changes. */
+  const PULL_WHAT = { any: 'Anything to pull out', deck: '★ Deck needs', top: 'Toploader', dbl: 'Double sleeve', slv: 'Sleeve' };
+  const PULL_FROM = { session: 'This session (not put away)', last: 'Last put away', all: 'Whole collection' };
+  const TIER_NAME = { top: 'Toploader', dbl: 'Double sleeve', slv: 'Sleeve' };
+  let pullTicks = store.get('pullTicks', { scope: '', done: {} });
+  function pullTier(card, foil, p) {
+    const d = decide(card, foil);
+    if (d.dest === 'top') return 'top';
+    if (d.kind === 'rune+') return 'dbl';
+    const t = tierOf(p); return t === 'top' ? 'dbl' : t;
+  }
+  function pullCount() { return rows.filter(r => r.card && (r.deck || pullTier(r.card, r.foil, r.price))).reduce((a, r) => a + r.n, 0); }
+  function pullScope() {
+    if (S.pullFrom === 'session') return { token: 'session:' + files.map(f => f.name + f.copies).join(',') + ':' + copies(rows) };
+    if (S.pullFrom === 'last') { const e = coll.putaways.find(x => !x.type && x.adds); return { token: e ? 'last:' + e.t : 'last:none', e }; }
+    return { token: 'all' };
+  }
+  function pullOutRows() {
+    const out = new Map(), add = (id, foil, n, where, deck) => {
+      const card = byId.get(String(id).toUpperCase()); if (!card || n <= 0) return;
+      const price = priceOf(card.i), tier = pullTier(card, foil, price), k = card.i + (foil ? '|f' : '|n');
+      const r = out.get(k) || { k, id: card.i, foil, card, name: card.n, price, tier, n: 0, where: [], deck: null };
+      r.n += n; if (where) r.where.push({ b: where, n }); if (deck) r.deck = deck; out.set(k, r);
+    };
+    if (S.pullFrom === 'session') {
+      for (const r of rows) if (r.card) add(r.id, r.foil, r.n, null, r.deck ? { deck: r.deck.deck, kind: r.deck.kind, n: r.deck.n } : null);
+    } else {
+      const src = [];
+      if (S.pullFrom === 'last') { const e = pullScope().e; for (const a of (e ? e.adds : [])) { const b = boxById(a.box); if (b && !isDeck(b) && (coll.items[a.box] || {})[a.key] > 0) src.push({ b, k: a.key, n: Math.min(a.n, coll.items[a.box][a.key]) }); } }
+      else for (const b of coll.boxes) if (!isDeck(b)) for (const [k, n] of Object.entries(coll.items[b.id])) src.push({ b, k, n });
+      // copies a saved deck still needs (missing slots first, then proxied ones; foils first)
+      let gaps = new Map(); try { gaps = deckGaps(); } catch (e) {}
+      src.sort((x, y) => keyParts(y.k).foil - keyParts(x.k).foil);
+      for (const x of src) {
+        const { id, foil } = keyParts(x.k), card = byId.get(id.toUpperCase()); let deck = null;
+        const l = card && gaps.get(normName(card.n));
+        if (l && l.length) { const g = l[0], n = Math.min(g.n, x.n); g.n -= n; if (!g.n) l.shift(); deck = { deck: g.deck, kind: g.kind, n }; }
+        add(id, foil, x.n, x.b, deck);
+      }
+    }
+    const w = S.pullWhat;
+    return [...out.values()].filter(r => w === 'deck' ? r.deck : w === 'any' ? r.deck || r.tier : r.tier === w)
+      .sort((a, b) => (!!b.deck - !!a.deck) || ((b.price ?? -1) - (a.price ?? -1)) || a.name.localeCompare(b.name));
+  }
+  function pullOutHtml(q) {
+    const sc = pullScope();
+    if (pullTicks.scope !== sc.token) { pullTicks = { scope: sc.token, done: {} }; store.set('pullTicks', pullTicks); }
+    let list = pullOutRows();
+    if (q) list = list.filter(r => r.name.toLowerCase().includes(q) || r.id.toLowerCase().includes(q));
+    const n = list.reduce((a, r) => a + r.n, 0), nd = list.reduce((a, r) => a + (pullTicks.done[r.k] ? r.n : 0), 0);
+    const empty = S.pullFrom === 'session' && !rows.length ? 'No cards in this session. Load the phone\'s export on the Sort tab.'
+      : S.pullFrom === 'last' && !sc.e ? 'Nothing put away yet.' : 'Nothing to pull out.';
+    const tags = r => `${r.deck ? `<span class="tag t-deck" title="${esc(deckNote(r.deck))}">★ ${esc(r.deck.deck)}: ${r.deck.kind === 'proxy' ? 'proxy' : 'missing'}${r.deck.n < r.n ? ` (${r.deck.n} of ${r.n})` : ''}</span>` : ''}${r.tier ? `<span class="tag ${r.tier === 'top' ? 't-top' : 'sl-' + r.tier}">${TIER_NAME[r.tier]}</span>` : ''}`;
+    return `<div class="res pullRes"><h4>${list.length ? `${S.pullWhat === 'any' ? 'Pull out' : esc(PULL_WHAT[S.pullWhat])}: ${n} card${n === 1 ? '' : 's'} · ${money(list.reduce((a, r) => a + (r.price || 0) * r.n, 0)) || '$0.00'}<span class="prog">${nd} of ${n} pulled</span>` : esc(empty)}</h4>` +
+      (list.length ? `<table>${list.map(r => { const done = !!pullTicks.done[r.k]; return `<tr class="${done ? 'done' : ''}" data-pk="${esc(r.k)}">
+        <td class="ck"><input type="checkbox" class="pullOut" aria-label="Pulled out" ${done ? 'checked' : ''}></td>
+        <td class="th">${r.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(r.card))}" data-big="${esc(imgUrl(r.card))}">` : '<span class="noimg"></span>'}</td>
+        <td class="nm"><b>${esc(r.name)}</b>${r.foil ? ' <span class="foil">✦ foil</span>' : ''} <small>${esc(r.card.c)} · ${esc(r.card.r)}</small></td>
+        <td class="qty">×${r.n}</td>
+        <td class="tg">${tags(r)} <small class="mute">${esc(playInfo(r.card).label)}</small></td>
+        <td class="pr">${money(r.price) || '<span class="mute">—</span>'}</td>
+        <td>${r.where.length ? r.where.map(w => `<span class="bx k-${w.b.kind}">${esc(w.b.name)} ×${w.n}</span>`).join('') : '<span class="mute">Session</span>'}</td></tr>`; }).join('')}</table>` : '') + '</div>';
+  }
+  function setPull(what, from) {
+    if (what != null) S.pullWhat = what; if (from) S.pullFrom = from; store.set('settings', S);
+    $('#cPull').value = S.pullWhat || ''; $('#cPullFrom').value = S.pullFrom; $('#cPullFrom').hidden = !S.pullWhat;
+    renderColl();
+  }
+  if (!PULL_FROM[S.pullFrom]) S.pullFrom = 'session';
+  $('#cPull').innerHTML = '<option value="">Filter: off</option>' + Object.entries(PULL_WHAT).map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+  $('#cPullFrom').innerHTML = Object.entries(PULL_FROM).map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+  $('#cPull').value = S.pullWhat || ''; $('#cPullFrom').value = S.pullFrom; $('#cPullFrom').hidden = !S.pullWhat;
+  $('#cPull').onchange = () => setPull($('#cPull').value, null);
+  $('#cPullFrom').onchange = () => setPull(null, $('#cPullFrom').value);
+  $('#cResults').addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-pk]'); if (!tr || e.target.closest('a, button, select')) return;
+    const k = tr.dataset.pk, on = e.target.classList.contains('pullOut') ? e.target.checked : !pullTicks.done[k];
+    if (on) pullTicks.done[k] = true; else delete pullTicks.done[k];
+    store.set('pullTicks', pullTicks); renderColl();
+  });
+  $('#pullLink').onclick = () => { showTab('coll'); setPull(S.pullWhat || 'any', 'session'); $('#cResults').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   $('#undoPut').onclick = undoPutAway;
   ui.putBtn.onclick = putAway;
   // files: the whole collection as JSON (Firefox can't write to a file on its own, so Save downloads a copy)
