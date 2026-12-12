@@ -95,7 +95,7 @@ if (typeof document !== 'undefined') {
   const ui = {
     status: $('#status'), video: $('#video'), overlay: $('#overlay'), stage: $('#stage'), hint: $('#hint'), flash: $('#flash'),
     drawtip: $('#drawtip'), quickWrap: $('#quickWrap'), qOpen: $('#qOpen'), pad: $('#pad'), padBack: $('#padBack'), padZoom: $('#padZoom'), padClose: $('#padClose'), qSets: $('#qSets'), qSetShow: $('#qSetShow'), qNumShow: $('#qNumShow'), qHint: $('#qHint'), keys: $('#keys'), qHits: $('#qHits'), autoBtn: $('#autoBtn'), drawTxt: $('#drawTxt'), drawOk: $('#drawOk'), drawCancel: $('#drawCancel'), zoomPill: $('#zoomPill'), read: $('#read'), readCode: $('#readCode'), readName: $('#readName'), readState: $('#readState'),
-    start: $('#startBtn'), foil: $('#foilBtn'), undo: $('#undoBtn'), redo: $('#redoBtn'), nextFoil: $('#nextFoilBtn'), stack: $('#stack'), redoName: $('#redoName'), scanLog: $('#scanLog'), logEmpty: $('#logEmpty'), logCount: $('#logCount'), again: $('#addAgainBtn'), outline: $('#outlineBtn'), box: $('#boxBtn'),
+    start: $('#startBtn'), foil: $('#foilBtn'), undo: $('#undoBtn'), redo: $('#redoBtn'), nextFoil: $('#nextFoilBtn'), stack: $('#stack'), redoName: $('#redoName'), scanLog: $('#scanLog'), logEmpty: $('#logEmpty'), logCount: $('#logCount'), again: $('#addAgainBtn'), torch: $('#torchBtn'), outline: $('#outlineBtn'), box: $('#boxBtn'),
     photoIn: $('#photoIn'), photoLog: $('#photoLog'), camSel: $('#camSel'), resSel: $('#resSel'), needSel: $('#needSel'), moveSel: $('#moveSel'),
     unkSel: $('#unkSel'), bfSel: $('#bfSel'), sndSel: $('#sndSel'), dbgSel: $('#dbgSel'), debug: $('#debug'), dbgCanvas: $('#dbgCanvas'), dbgText: $('#dbgText'),
     listDetails: $('#listDetails'), listSum: $('#listSum'), pile: $('#pile'), pileName: $('#pileName'), pileSub: $('#pileSub'),
@@ -179,8 +179,7 @@ if (typeof document !== 'undefined') {
   const domKey = card => (card.dd && card.dd.length > 1) || !DOMS.includes(card.d) ? 'Two' : card.d;
   function sleeveOf(pr) { // '' | 'slv' | 'dbl' | 'top'
     if (pr == null) return '';
-    const tl = +settings.tl;
-    return tl > 0 && pr >= tl ? 'top' : pr >= +settings.dbl ? 'dbl' : pr >= +settings.slv ? 'slv' : '';
+    return pr >= +settings.dbl ? 'dbl' : pr >= +settings.slv ? 'slv' : ''; // v3.2: no toploader tier on the phone
   }
   /* v2.6: the badge shows price and playability only. The colour of the card tells you its box, so the badge never
      names one. Background = playability (green Meta, light green Played, grey Not played); a gold glow = toploader
@@ -271,7 +270,7 @@ if (typeof document !== 'undefined') {
     if (USAGE && USAGE.cur) {
       const w = x => `${x.set} (${(x.decks || 0).toLocaleString()} decks)`;
       ui.usageNote.textContent = `Play rates: ${w(USAGE.cur)}${USAGE.prev ? ' and ' + w(USAGE.prev) : ''}, BoundRift, ${USAGE.src || ''} ${USAGE.at || ''}. ` +
-        (settings.sort !== 'play' ? `Badge: Toploader from $${settings.tl}, double sleeve from $${settings.dbl}, sleeve from $${settings.slv}, then Meta / Played (${settings.junk}%+ of decks) / Bulk; a high blip = played. Cards go in their domain's box. Banned list of Nov 23, 2026.` : `Junk = under ${settings.junk}% in both and not worth $${settings.val}+. Meta = ${settings.meta}%+ now. Banned list of Nov 23, 2026.`) + (extra ? ' ' + extra : '');
+        (settings.sort !== 'play' ? `Badge: double sleeve from $${settings.dbl}, sleeve from $${settings.slv}, then Meta / Played (${settings.junk}%+ of decks) / Bulk; a high blip = played. Cards go in their domain's box. Banned list of Nov 23, 2026.` : `Junk = under ${settings.junk}% in both and not worth $${settings.val}+. Meta = ${settings.meta}%+ now. Banned list of Nov 23, 2026.`) + (extra ? ' ' + extra : '');
     } else ui.usageNote.textContent = 'Play rates: not loaded. Banned cards are still marked. ' + (extra || '');
   }
   function showUsageHelp(show) {
@@ -336,7 +335,7 @@ if (typeof document !== 'undefined') {
   // Binders: where each copy is going (riftbound.gg has binders too, so each can be exported and imported separately).
   let binders = store.get('binders', ['Bulk', 'Toploaders', 'Double-sleeved']);
   if (!Array.isArray(binders) || !binders.length) binders = ['Bulk'];
-  let activeBinder = store.get('activeBinder', binders[0]); if (!binders.includes(activeBinder)) activeBinder = binders[0];
+  let activeBinder = binders[0]; // v3.2: no binders on the phone; new cards always go to the first (normally Bulk)
   let listBinder = 'all', exportBinder = 'all', editingBinder = null;
   const tkey = (id, b) => id + '@' + b;
   { // older saves had no binders: put them in the first binder
@@ -469,6 +468,7 @@ if (typeof document !== 'undefined') {
     const name = recName(last) + (last.foil ? ' (foil)' : '');
     if (e) { e[k] = Math.max(0, e[k] - 1); if (!e.normal && !e.foil) delete tally[last.key]; }
     redoStack.push({ rec: last, meta });
+    if (onPile.length && onPile[onPile.length - 1].id === last.id) onPile.pop();
     lastAddedId = log.length ? log[log.length - 1].id : null; // the back-to-back check follows the list as it now stands
     save(); render();
     showLast(log.length ? `Undid ${name}. Showing the card before it.` : `Undid ${name}. The list is empty.`);
@@ -733,7 +733,7 @@ if (typeof document !== 'undefined') {
     else if (lastExport.scope !== 'all' && lastExport.scope !== 'backup') status = `You last ${what} (${when}). Cards in your other binders aren't saved anywhere.`;
     else status = `All ${n} cards are saved: you ${what} at ${when}.`;
     confirmAsk(`Reset the list? This clears all ${n} cards in every binder. ${status} Your binders and settings stay.`, 'Reset',
-      () => { tally = {}; log = []; redoStack = []; lastRec = null; lastAddedId = null; lastExport = null; store.set('lastExport', null); save(); render(); showRead(null, 'List reset', false, ''); ui.readImg.hidden = true; toast('List reset'); });
+      () => { tally = {}; log = []; redoStack = []; onPile = []; lastRec = null; lastAddedId = null; lastExport = null; store.set('lastExport', null); save(); render(); showRead(null, 'List reset', false, ''); ui.readImg.hidden = true; toast('List reset'); });
   };
 
   /* ---- backup / restore (everything this page keeps on the phone) ---- */
@@ -1503,6 +1503,7 @@ if (typeof document !== 'undefined') {
     showRead(card, state, true, card ? '' : rec.id, chips);
     showOwn($('#readOwn'), card);
     const pl = pileOf(card); showPile(pl);
+    onPile.push({ id: rec.id || (card && card.i), pull: pullCue(pl) }); if (onPile.length > 60) onPile.shift();
     if (rec.foil) ui.readName.insertAdjacentHTML('beforeend', `<span class="nameStar" aria-label="foil">${STAR}</span>`);
     lastRec = rec; lastCard = card; lastState = state; qFollow(card);
     render();
@@ -1544,8 +1545,9 @@ if (typeof document !== 'undefined') {
      dir: -1 = turn the crop counter-clockwise to read it, 1 = clockwise. */
   function bfRels() {
     const r = (geom && geom.boxRel) || DEF_REL;
-    const left = Math.max(0, r.x * 63 - 0.3), right = Math.min(40, Math.max((r.x + r.w) * 63, 20));
-    const yb = Math.max(0, (1 - r.y - r.h) * 88 + 0.9), yt = Math.min(Math.max((1 - r.y) * 88 + 0.9, yb + 3), 7.6);
+    // v3.1: a few millimetres of extra margin on every side, so the code stays inside when the card sits a little off
+    const left = Math.max(0, Math.min(r.x * 63 - 0.3, 1.5)), right = Math.min(40, Math.max((r.x + r.w) * 63, 24));
+    const yb = Math.max(0, Math.min((1 - r.y - r.h) * 88 + 0.9, 1.8)), yt = Math.min(Math.max((1 - r.y) * 88 + 0.9, yb + 3, 6.8), 8.6);
     const w = (yt - yb) / 63, h = (right - left) / 88;
     return [{ x: yb / 63, y: left / 88, w, h, dir: -1 }, { x: (63 - yt) / 63, y: (88 - right) / 88, w, h, dir: 1 }];
   }
@@ -1589,7 +1591,18 @@ if (typeof document !== 'undefined') {
     const q = { x: left / W, y: top / H, w: (rgt + 1 - left) / W, h: (bot + 1 - top) / H };
     const ar = (q.w * v.videoWidth) / (q.h * v.videoHeight);
     if (q.h < 0.12 || q.w < 0.08 || ar < 0.62 || ar > 0.82 || !inA(q)) return null; // not card-shaped: keep the saved outline
+    if (tooSmall(q)) return null; // v3.1: smaller than a card can be in the white box (it found an edge inside the card)
     return q;
+  }
+  /* v3.1: a card always fills a good part of the white box, so an outline smaller than MIN_CARD of the box's area is a
+     misread (an edge inside the card art or the frame) and is ignored. Without a white box, the old size limits apply. */
+  const MIN_CARD = 0.12;
+  function tooSmall(q) { const A = geom && geom.area; return !!(A && q && q.w * q.h < MIN_CARD * A.w * A.h); }
+  function fixTinyOutline() { // an outline saved before v3.1 may already be too small: put a card-sized one in the box
+    if (!geom || !geom.area || !tooSmall(geom.card)) return;
+    const A = geom.area, v = ui.video, vr = (v.videoWidth || 1) / (v.videoHeight || 1);
+    let h = A.h * 0.8, w = h * (63 / 88) / vr; if (w > A.w * 0.8) { w = A.w * 0.8; h = w * vr * 88 / 63; }
+    geom.card = { x: A.x + (A.w - w) / 2, y: A.y + (A.h - h) / 2, w, h }; geom.box = boxFromCard(geom.card); store.set('geom', geom);
   }
   // Called before each read: lock on when two looks in a row agree, then move the outline and code box to the card.
   function followCard() {
@@ -1635,6 +1648,17 @@ if (typeof document !== 'undefined') {
     ui.zoomPill.hidden = !(running && (zoom > 1.001 || pinch));
   }
   ui.zoomPill.onclick = () => setZoom(1);
+  /* ---- flash (v3.1): the phone's torch, where Safari lets a web page turn it on (iOS 17.4 and later) ---- */
+  let torchOn = false;
+  async function setTorch(on, quiet) {
+    const t = stream && stream.getVideoTracks()[0];
+    if (!t) return;
+    try { await t.applyConstraints({ advanced: [{ torch: on }] }); torchOn = on; }
+    catch (e) { torchOn = false; if (!quiet) toast('This camera has no flash the page can turn on. Try another camera in Settings.'); }
+    settings.torch = torchOn ? '1' : '0'; store.set('settings', settings);
+    ui.torch.setAttribute('aria-pressed', torchOn); ui.torch.title = torchOn ? 'Flash on' : 'Flash off';
+  }
+  ui.torch.onclick = () => { setTorch(!torchOn); lastMotion = performance.now(); };
   async function setupZoom() { // after the camera starts
     hwZoom = null;
     try {
@@ -1857,7 +1881,12 @@ if (typeof document !== 'undefined') {
   // lastAddedId: last card in the list (for the back-to-back rule). heldId: card still sitting under the camera since it was handled.
   let prevThumb = null, lastMotion = 0, armed = true, lastAddedId = null, heldId = null, pending = null, lastAddAt = 0;
   const SETTLE_MS = 180, STAGGER_MS = 70, LIVE_W = 800; // v3.0: was 350 ms settle and a 1400 px wide read
-  let emptyRun = 0; // reads in a row that found nothing; after a few, scan gently (one reader, slower) until something moves
+  let emptyRun = 0, zooms = 0;
+  /* v3.2: what's on the physical stack, newest last. When the top card is one you pull off to sleeve (or for a deck),
+     the camera then sees the card under it again; that card is recognised as uncovered and not counted twice. */
+  let onPile = [];
+  const pullCue = pl => !!pl && (pl.p === 'deck' || pl.tier === 'slv' || pl.tier === 'dbl' || pl.p === 'top');
+  // emptyRun: reads in a row that found nothing; after a few, scan gently (one reader, slower) until something moves
   function resetRead() { emptyRun = 0; pending = null; armed = true; heldId = null; lastAddedId = log.length ? log[log.length - 1].id : null; } // the card under the camera is never counted again just because the camera restarted or the outline changed
   function motionCheck() {
     const v = ui.video; if (!v.videoWidth || !geom) return 0;
@@ -1893,7 +1922,7 @@ if (typeof document !== 'undefined') {
   /* The strips go to the reader as a raw grayscale image (PGM) instead of a canvas: a canvas has to be encoded as a PNG
      on the main thread and decoded again in the reader for every read, which cost about as much as the read itself. */
   const grayC = document.createElement('canvas');
-  function prepGray(src, sx, sy, sw, sh, dir, targetW) {
+  function prepGray(src, sx, sy, sw, sh, dir, targetW, sharp) {
     let w0 = sw, h0 = sh;
     if (dir) { w0 = sh; h0 = sw; }
     const scale = Math.min(4, Math.max(0.5, targetW / w0));
@@ -1915,12 +1944,16 @@ if (typeof document !== 'undefined') {
     const inv = med < (lo + hi) / 2, span = Math.max(1, hi - lo), lut = new Uint8Array(256);
     for (let v = 0; v < 256; v++) { let x = (v - lo) * 255 / span; x = x < 0 ? 0 : x > 255 ? 255 : x; lut[v] = inv ? 255 - x : x; }
     for (let i = 0; i < n; i++) gray[i] = lut[gray[i]];
+    if (sharp) { // unsharp mask: crisper stroke edges on small, soft text (the battlefield zoom read)
+      const o = new Uint8Array(gray);
+      for (let y = 1; y < h - 1; y++) for (let x = 1, i = y * w + 1; x < w - 1; x++, i++) {
+        const s = 5 * o[i] - o[i - 1] - o[i + 1] - o[i - w] - o[i + w];
+        gray[i] = s < 0 ? 0 : s > 255 ? 255 : s;
+      }
+    }
     return { w, h, gray };
   }
-  function liveImage(v) {
-    const W = v.videoWidth, H = v.videoHeight, px = q => [q.x * W, q.y * H, q.w * W, q.h * H];
-    const parts = [prepGray(v, ...px(geom.box), 0, LIVE_W)];
-    if (settings.bf !== '0') for (const r of bfRels()) parts.push(prepGray(v, ...px(boxFromCard(geom.card, r)), r.dir, LIVE_W));
+  function pgmStack(parts) {
     const PAD = 20, GAP = 16, SW = Math.max(...parts.map(p => p.w)) + PAD * 2, SH = parts.reduce((s, p) => s + p.h, 0) + GAP * (parts.length - 1) + PAD * 2;
     const head = new TextEncoder().encode(`P5\n${SW} ${SH}\n255\n`), buf = new Uint8Array(head.length + SW * SH);
     buf.set(head); buf.fill(255, head.length);
@@ -1930,6 +1963,13 @@ if (typeof document !== 'undefined') {
       bands.push([y, y + p.h]); y += p.h + GAP;
     }
     return { pgm: buf, w: SW, h: SH, off: head.length, bands: parts.length > 1 ? bands : null };
+  }
+  const stripPgm = (src, sx, sy, sw, sh, dir, tw, sharp) => pgmStack([prepGray(src, sx, sy, sw, sh, dir, tw, sharp)]).pgm;
+  function liveImage(v) {
+    const W = v.videoWidth, H = v.videoHeight, px = q => [q.x * W, q.y * H, q.w * W, q.h * H];
+    const parts = [prepGray(v, ...px(geom.box), 0, LIVE_W)];
+    if (settings.bf !== '0') for (const r of bfRels()) parts.push(prepGray(v, ...px(boxFromCard(geom.card, r)), r.dir, LIVE_W));
+    return pgmStack(parts);
   }
   function showDebugPgm(im, text) {
     if (settings.dbg !== '1') return;
@@ -1941,14 +1981,28 @@ if (typeof document !== 'undefined') {
   function readHit(r, bands) {
     const allowUnk = settings.unk === '1';
     if (!bands) return RS.parse(IX, r.data.text || '', allowUnk);
-    let normal = null, bf = null;
+    let normal = null, bf = null, lead = -1;
     for (const bl of r.data.blocks || []) for (const pa of bl.paragraphs || []) for (const ln of pa.lines || []) {
       const cy = (ln.bbox.y0 + ln.bbox.y1) / 2, k = bands.findIndex(([a, b]) => cy >= a - 8 && cy < b + 8);
       if (k === 0) { if (!normal) normal = RS.parse(IX, ln.text, allowUnk); }
-      else if (k > 0 && !bf) { const h = RS.parse(IX, ln.text, false); if (h && isBattlefield(h.card)) bf = h; } // a sideways read only counts if it is a battlefield
+      else if (k > 0 && !bf) { // a sideways read only counts if it is a battlefield
+        const h = RS.parse(IX, ln.text, false);
+        if (h && isBattlefield(h.card)) bf = h;
+        else if (lead < 0 && /\d{2}.*\/|\/\s*\d{2}|[A-Z]{3}\s*\d{2}/.test(ln.text)) lead = k - 1; // looks like a code, didn't read: zoom in on it
+      }
     }
     if (!normal && !bf) { const h = RS.parse(IX, r.data.text || '', false); if (h && h.card && !isBattlefield(h.card)) normal = h; } // lines can merge; fall back to the whole text
-    return normal || bf;
+    const out = normal || bf;
+    if (!out && lead >= 0) return { zoomCorner: lead };
+    return out;
+  }
+  /* v3.1 battlefield zoom: when a sideways corner shows something code-like that didn't read, read just that corner
+     again, bigger (more room around it, 1200 px wide) and sharpened. */
+  function zoomCornerRead(w, v, k) {
+    const W = v.videoWidth, H = v.videoHeight, r = bfRels()[k], b = boxFromCard(geom.card, r);
+    const g = 0.25, q = { x: b.x - b.w * g, y: b.y - b.h * g * 0.4, w: b.w * (1 + 2 * g), h: b.h * (1 + 0.8 * g) };
+    const x = Math.max(0, q.x * W), y = Math.max(0, q.y * H), x2 = Math.min(W, (q.x + q.w) * W), y2 = Math.min(H, (q.y + q.h) * H);
+    return w.recognize(stripPgm(v, x, y, x2 - x, y2 - y, r.dir, 1200, true)).then(res => { const h = RS.parse(IX, res.data.text || '', false); return h && isBattlefield(h.card) ? h : null; });
   }
   async function liveOCR(w) {
     try { followCard(); } catch (e) { /* keep the saved outline */ }
@@ -1959,7 +2013,8 @@ if (typeof document !== 'undefined') {
       const r = await w.recognize(im.pgm, {}, bands ? { text: true, blocks: true } : { text: true });
       showDebugPgm(im, r.data.text || '');
       if (lastMotion > t0 - 60) return; // the card moved during this read; the result may be stale
-      const hit = readHit(r, bands);
+      let hit = readHit(r, bands);
+      if (hit && hit.zoomCorner != null) { hit = await zoomCornerRead(w, v, hit.zoomCorner); zooms++; if (lastMotion > t0 - 60) return; }
       if (!hit) { emptyRun++; if (armed) ui.readState.textContent = 'Looking for the code…'; return; }
       emptyRun = 0;
       const id = hit.card ? hit.card.i : hit.unknownId;
@@ -1969,6 +2024,12 @@ if (typeof document !== 'undefined') {
       if (sameStill) { pending = null; return; }
       if (pending.n < need) { if (id !== lastAddedId) ui.readState.textContent = `Reading ${hit.card ? hit.card.n : hit.unknownCode}… ${pending.n}/${need}`; return; }
       pending = null;
+      const top = onPile[onPile.length - 1], under = onPile[onPile.length - 2];
+      if (top && top.pull && under && under.id === id && id !== lastAddedId) { // you pulled the top card off: this is the one under it
+        onPile.pop(); armed = false; heldId = id; lastAddedId = id;
+        ui.readState.textContent = `Card underneath (${hit.card ? hit.card.n : id}): not counted again. Drop the next card.`;
+        return;
+      }
       armed = false; lastAddAt = performance.now(); heldId = id;
       if (id === lastAddedId) { // same card as the one just added: a back-to-back repeat is never counted.
         showLast(lastState); // leave the panel as it was (Make foil and binder still apply to the last copy); no sound
@@ -2029,6 +2090,9 @@ if (typeof document !== 'undefined') {
     ui.hint.style.display = 'none';
     running = true; resetRead(); prevThumb = null;
     await setupZoom();
+    ui.torch.hidden = false; torchOn = false; ui.torch.setAttribute('aria-pressed', 'false');
+    if (settings.torch === '1') setTorch(true, true);
+    fixTinyOutline();
     placeQuick();
     setStart('Pause', 'pause');
     setStatus('Scanning', 'on'); ui.status.title = `Camera ${ui.video.videoWidth}×${ui.video.videoHeight}`;
@@ -2040,7 +2104,7 @@ if (typeof document !== 'undefined') {
     loop();
   }
   function stopCam() {
-    running = false; setTimeout(placeQuick, 0); if (ui.zoomPill) ui.zoomPill.hidden = true;
+    running = false; setTimeout(placeQuick, 0); if (ui.zoomPill) ui.zoomPill.hidden = true; if (ui.torch) ui.torch.hidden = true; torchOn = false;
     if (stream) stream.getTracks().forEach(t => t.stop());
     stream = null;
     try { if (wakeLock) wakeLock.release(); } catch (e) { /* ignore */ }
@@ -2182,5 +2246,5 @@ if (typeof document !== 'undefined') {
   checkUpdate();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 
-  window.__rs = { get lastMotion() { return lastMotion; }, bfRels, boxFromCard, prepRot, isBattlefield, prep, ocr, settings, get prices() { return PRICES; }, get worker() { return worker; }, get workers() { return pool; }, liveImage, get tally() { return tally; }, get log() { return log; }, csv, textList, RS, get IX() { return IX; }, get geom() { return geom; }, set geom(g) { geom = g; } };
+  window.__rs = { get lastMotion() { return lastMotion; }, bfRels, boxFromCard, prepRot, isBattlefield, prep, ocr, settings, get prices() { return PRICES; }, get worker() { return worker; }, get workers() { return pool; }, get onPile() { return onPile; }, get zooms() { return zooms; }, readHit, tooSmall, zoomCornerRead, liveImage, stripPgm, get tally() { return tally; }, get log() { return log; }, csv, textList, RS, get IX() { return IX; }, get geom() { return geom; }, set geom(g) { geom = g; } };
 }

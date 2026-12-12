@@ -1,6 +1,28 @@
 # Rift Scanner
 
-Version 3.0 (shown next to the title in the app).
+Version 3.2 (shown next to the title in the app).
+
+**What's new in 3.2**
+- **Pulling a card off the stack doesn't re-count the card under it.** When the badge says Sleeve or Double sleeve,
+  or a deck needs the card, and you pull it off to deal with it, the camera sees the card underneath again. That
+  card is now recognised ("Card underneath: not counted again") instead of being added a second time. This works
+  for several pulls in a row and after pausing the camera. Undo keeps it in step.
+- **No binders on the phone.** The "Into" picker, the binder pill on the last card, the per-card binder menus,
+  the Binders settings and the binder filters are gone. Everything goes into one list (your first binder,
+  normally Bulk). Lists you saved earlier with several binders still export as one file.
+- **No toploader cue.** The badge stops at Double sleeve ($20 and up by default), and the Toploader setting is
+  gone. The computer sorter is unchanged.
+
+**What's new in 3.1**
+- **The card outline can't shrink to a sliver.** With a white box set, an outline smaller than 12% of the box's
+  area is ignored (it was an edge inside the card art). An outline saved too small before this is replaced with a
+  card-sized one in the middle of the box when the camera starts.
+- **Battlefields read more reliably.** The two sideways corner strips have a few millimetres more room on every
+  side. And when a corner shows something that looks like a code but doesn't read, the app zooms in on just that
+  corner (more room around it, larger, sharpened) and reads it again straight away.
+- **Flash button** (lightning bolt, next to the camera button). Turns on the phone's light where Safari allows it
+  (iOS 17.4 and later; some cameras, often the ultra-wide, may not support it, and it says so). It stays on for
+  next time. Shiny foils can glare under it; turn it off if foils start misreading.
 
 **What's new in 3.0: faster scanning**
 - **About twice as fast per card, and battlefields as fast as normal cards.** Timed on recorded test feeds:

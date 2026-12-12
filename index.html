@@ -43,6 +43,9 @@ h1 i{display:inline-block;width:12px;height:16px;border-radius:2px;background:va
 .camBtn{left:10px;background:var(--acc);border-color:var(--acc);color:#1a1404}
 .camBtn:disabled{opacity:.5}
 .nfBtn{right:10px}
+.torchBtn{left:66px}
+.torchBtn[aria-pressed="true"]{background:#ffd54a;border-color:#ffd54a;color:#1a1404}
+.stage.drawing .torchBtn{display:none}
 .nfBtn .nfTag{display:none}
 .nfBtn[aria-pressed="true"]{width:auto;padding:0 14px 0 12px;border-radius:24px;display:flex;gap:6px;background:var(--acc);border-color:var(--acc);color:#1a1404;font-weight:700;font-size:14px}
 .nfBtn[aria-pressed="true"] .nfTag{display:inline}
@@ -288,6 +291,7 @@ button.mini:disabled{opacity:.55}
 button.toggle[aria-pressed=true] .ic,button.mini[aria-pressed=true] .ic{fill:currentColor}
 .undo .row1{display:inline-flex;align-items:center;gap:6px}
 button,.btn{white-space:nowrap}
+.cbind{display:none}
 .controls .w2{flex-direction:column;gap:3px;font-size:13.5px;min-height:58px;padding:4px 6px}
 .controls .w2 .ic{width:21px;height:21px}
 .controls .undo .row1{flex-direction:column;gap:3px}
@@ -411,6 +415,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-torch" viewBox="0 0 24 24"><path d="M13 2 5 13h6l-1 9 8-11h-6z"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -443,6 +448,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
     <canvas id="overlay"></canvas>
     <div class="hint" id="hint"><span>Tap the <b>camera button</b> (top left) and point it at a card in your rig.</span></div>
     <button class="stageBtn camBtn" id="startBtn" disabled aria-label="Start camera" title="Start camera"><svg class="ic"><use href="#i-camera"/></svg></button>
+    <button class="stageBtn torchBtn" id="torchBtn" hidden aria-pressed="false" aria-label="Flash" title="Flash off"><svg class="ic"><use href="#i-torch"/></svg></button>
     <button class="stageBtn nfBtn" id="nextFoilBtn" aria-pressed="false" aria-label="Next foil: add only the next card as foil" title="Next foil"><svg class="ic"><use href="#i-foil"/></svg><span class="nfTag">Next foil</span></button>
     <div class="flash" id="flash"></div>
     <div class="pile" id="pile" hidden aria-live="polite"><b id="pileName"></b><span id="pileSub"></span></div>
@@ -534,16 +540,16 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
       <div class="name" id="readName"></div>
       <div class="rstats" id="readChips"><span></span><span></span><span></span></div>
       <div class="own" id="readOwn"></div>
-      <div class="acts"><button class="toggle mini" id="foilLastBtn" aria-pressed="false"><svg class="ic"><use href="#i-foil"/></svg><span>Make foil</span></button><span class="binderPill" id="lastBinderWrap"><svg class="ic"><use href="#i-binder"/></svg><select id="lastBinder" aria-label="Move this copy to binder"></select></span></div>
+      <div class="acts"><button class="toggle mini" id="foilLastBtn" aria-pressed="false"><svg class="ic"><use href="#i-foil"/></svg><span>Make foil</span></button><span class="binderPill" id="lastBinderWrap" hidden><svg class="ic"><use href="#i-binder"/></svg><select id="lastBinder" aria-label="Move this copy to binder"></select></span></div>
       <div class="state" id="readState"></div>
     </div>
   </div>
   <div class="controls">
     <button class="undo w2" id="undoBtn" disabled><span class="row1"><svg class="ic"><use href="#i-undo"/></svg>Undo</span><small id="undoName">nothing yet</small></button>
     <button class="undo w2" id="redoBtn" disabled><span class="row1"><svg class="ic flip"><use href="#i-undo"/></svg>Redo</span><small id="redoName">nothing yet</small></button>
-    <button class="w2" id="addAgainBtn" disabled title="Add another copy of the last card"><svg class="ic"><use href="#i-plus"/></svg>+1 again</button>
-    <button class="toggle w2" id="foilBtn" aria-pressed="false" title="Count every common and uncommon as foil until you turn it off"><svg class="ic"><use href="#i-foil"/></svg>Foil batch</button>
-    <label class="binderPick w4"><svg class="ic"><use href="#i-binder"/></svg><span>Into</span><select id="activeBinder" aria-label="Binder new cards go into"></select></label>
+    <button class="w3" id="addAgainBtn" disabled title="Add another copy of the last card"><svg class="ic"><use href="#i-plus"/></svg>+1 again</button>
+    <button class="toggle w3" id="foilBtn" aria-pressed="false" title="Count every common and uncommon as foil until you turn it off"><svg class="ic"><use href="#i-foil"/></svg>Foil batch</button>
+    <label class="binderPick w4" hidden><svg class="ic"><use href="#i-binder"/></svg><span>Into</span><select id="activeBinder" aria-label="Binder new cards go into"></select></label>
   </div>
   <div class="adjust">
     <button class="toggle" id="autoBtn" aria-pressed="true" title="Find the card against the white box and move the outline with it"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><rect x="8.5" y="7" width="7" height="10" rx="1"/></svg>Auto</button>
@@ -556,8 +562,8 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
     <div class="panel"><ol class="scanlog" id="scanLog"></ol><div class="empty" id="logEmpty">Every copy you add shows up here in order, newest first.</div></div>
   </section>
   <section>
-    <h2>Binders</h2>
-    <details id="binderDetails">
+    <h2 hidden>Binders</h2>
+    <details id="binderDetails" hidden>
       <summary><span class="row"><svg class="ic"><use href="#i-binder"/></svg>Add, rename or delete binders</span></summary>
       <div class="panel">
         <ul class="binders" id="binderList"></ul>
@@ -583,7 +589,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
         <label for="sortSel">Sort piles by</label><select id="sortSel"><option value="dom" selected>Price & playability</option><option value="play">Meta / Junk</option></select>
         <label for="slvSel" class="domOnly">Perfect-fit sleeve from</label><select id="slvSel" class="domOnly"><option value="2">$2</option><option value="3">$3</option><option value="4" selected>$4</option><option value="5">$5</option><option value="10">$10</option></select>
         <label for="dblSel" class="domOnly">Double-sleeve from</label><select id="dblSel" class="domOnly"><option value="10">$10</option><option value="15">$15</option><option value="20" selected>$20</option><option value="25">$25</option><option value="30">$30</option></select>
-        <label for="tlSel" class="domOnly">Toploader from</label><select id="tlSel" class="domOnly"><option value="30">$30</option><option value="50" selected>$50</option><option value="100">$100</option><option value="0">Never</option></select>
+        <label for="tlSel" class="domOnly" hidden>Toploader from</label><select id="tlSel" class="domOnly" hidden><option value="30">$30</option><option value="50" selected>$50</option><option value="100">$100</option><option value="0">Never</option></select>
         <label for="metaTopSel" class="playOnly">Meta card to toploader at</label><select id="metaTopSel" class="playOnly"><option value="30">$30</option><option value="50" selected>$50</option><option value="100">$100</option><option value="0">Never</option></select>
         <label for="capSel" class="playOnly">Meta pile: copies per card</label><select id="capSel" class="playOnly"><option value="0" selected>No limit</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
         <label for="sndSel">Sound</label><select id="sndSel"><option value="1" selected>Chime on add</option><option value="0">Off</option></select>
@@ -645,7 +651,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
       <summary><span class="row"><svg class="ic"><use href="#i-list"/></svg>Card list <small class="listSum" id="listSum"></small></span></summary>
       <div class="panel">
         <div class="listHead">
-          <select id="listBinder" aria-label="Show binder"></select>
+          <select id="listBinder" aria-label="Show binder" hidden></select>
         </div>
         <div class="filters" role="group" aria-label="Show">
           <button class="toggle" data-f="all" aria-pressed="true">All</button>
@@ -655,7 +661,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
         <ul class="cards" id="cards"></ul><div class="empty" id="emptyMsg">Scanned cards show up here, newest first.</div>
       </div>
     </details>
-    <label class="exportPick"><span>Export</span><select id="exportBinder" aria-label="Binder to export"></select></label>
+    <label class="exportPick" hidden><span>Export</span><select id="exportBinder" aria-label="Binder to export"></select></label>
     <div class="exports">
       <button class="primary w2" id="shareBtn"><svg class="ic"><use href="#i-share"/></svg>Share CSV</button>
       <button id="dlBtn"><svg class="ic"><use href="#i-download"/></svg>Download CSV</button>
@@ -674,7 +680,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="deckcheck.js?v=3.0"></script>
-<script src="app.js?v=3.0"></script>
+<script src="deckcheck.js?v=3.2"></script>
+<script src="app.js?v=3.2"></script>
 </body>
 </html>
