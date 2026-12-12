@@ -1,6 +1,11 @@
 # Rift Scanner
 
-Version 3.3 (shown next to the title in the app).
+Version 3.4 (shown next to the title in the app).
+
+**What's new in 3.4**
+- **Pull-out list counts copies.** Clicking a card's row pulls one more copy (2 of a card takes two clicks; one
+  more click after the last goes back to none), − / + step one copy, and the checkbox is still all or none.
+  A half-pulled card shows 1/2 in green, the same as on the Sort tab.
 
 **What's new in 3.3**
 - **Pull-out filter on the Collection tab** (box sorter). Pick what to show: anything to pull out, ★ deck needs

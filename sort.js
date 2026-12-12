@@ -870,7 +870,7 @@
     renderFoil(); renderCheck(); renderPutBack(); renderDecks();
     // where-is search, or (v3.3) the Pull out filter
     const q = $('#cSearch').value.trim().toLowerCase();
-    if (S.pullWhat) $('#cResults').innerHTML = pullOutHtml(q);
+    if (S.pullWhat) { $('#cResults').innerHTML = pullOutHtml(q); $('#cResults').querySelectorAll('input.pullOut[data-part]').forEach(el => { el.indeterminate = true; }); }
     else if (q) {
       const hits = new Map();
       for (const b of coll.boxes) for (const [k, n] of Object.entries(coll.items[b.id])) {
@@ -960,6 +960,8 @@
     if (d.kind === 'rune+') return 'dbl';
     const t = tierOf(p); return t === 'top' ? 'dbl' : t;
   }
+  // copies of a row already pulled out (older saves kept true for "all")
+  const pullDone = r => { const v = pullTicks.done[r.k]; return v === true ? r.n : Math.max(0, Math.min(+v || 0, r.n)); };
   function pullCount() { return rows.filter(r => r.card && (r.deck || pullTier(r.card, r.foil, r.price))).reduce((a, r) => a + r.n, 0); }
   function pullScope() {
     if (S.pullFrom === 'session') return { token: 'session:' + files.map(f => f.name + f.copies).join(',') + ':' + copies(rows) };
@@ -998,16 +1000,16 @@
     if (pullTicks.scope !== sc.token) { pullTicks = { scope: sc.token, done: {} }; store.set('pullTicks', pullTicks); }
     let list = pullOutRows();
     if (q) list = list.filter(r => r.name.toLowerCase().includes(q) || r.id.toLowerCase().includes(q));
-    const n = list.reduce((a, r) => a + r.n, 0), nd = list.reduce((a, r) => a + (pullTicks.done[r.k] ? r.n : 0), 0);
+    const n = list.reduce((a, r) => a + r.n, 0), nd = list.reduce((a, r) => a + pullDone(r), 0);
     const empty = S.pullFrom === 'session' && !rows.length ? 'No cards in this session. Load the phone\'s export on the Sort tab.'
       : S.pullFrom === 'last' && !sc.e ? 'Nothing put away yet.' : 'Nothing to pull out.';
     const tags = r => `${r.deck ? `<span class="tag t-deck" title="${esc(deckNote(r.deck))}">★ ${esc(r.deck.deck)}: ${r.deck.kind === 'proxy' ? 'proxy' : 'missing'}${r.deck.n < r.n ? ` (${r.deck.n} of ${r.n})` : ''}</span>` : ''}${r.tier ? `<span class="tag ${r.tier === 'top' ? 't-top' : 'sl-' + r.tier}">${TIER_NAME[r.tier]}</span>` : ''}`;
     return `<div class="res pullRes"><h4>${list.length ? `${S.pullWhat === 'any' ? 'Pull out' : esc(PULL_WHAT[S.pullWhat])}: ${n} card${n === 1 ? '' : 's'} · ${money(list.reduce((a, r) => a + (r.price || 0) * r.n, 0)) || '$0.00'}<span class="prog">${nd} of ${n} pulled</span>` : esc(empty)}</h4>` +
-      (list.length ? `<table>${list.map(r => { const done = !!pullTicks.done[r.k]; return `<tr class="${done ? 'done' : ''}" data-pk="${esc(r.k)}">
-        <td class="ck"><input type="checkbox" class="pullOut" aria-label="Pulled out" ${done ? 'checked' : ''}></td>
+      (list.length ? `<table>${list.map(r => { const pn = pullDone(r), done = pn >= r.n, part = pn > 0 && !done; return `<tr class="${done ? 'done' : ''}${part ? ' part' : ''}" data-pk="${esc(r.k)}" data-n="${r.n}">
+        <td class="ck"><input type="checkbox" class="pullOut" aria-label="Pulled out all ${r.n}" ${done ? 'checked' : ''}${part ? ' data-part="1"' : ''}></td>
         <td class="th">${r.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(r.card))}" data-big="${esc(imgUrl(r.card))}">` : '<span class="noimg"></span>'}</td>
         <td class="nm"><b>${esc(r.name)}</b>${r.foil ? ' <span class="foil">✦ foil</span>' : ''} <small>${esc(r.card.c)} · ${esc(r.card.r)}</small></td>
-        <td class="qty">×${r.n}</td>
+        <td class="qty">${r.n > 1 ? `<span class="step"><button class="pm" data-s="-1" aria-label="One fewer pulled"${pn ? '' : ' disabled'}>−</button><b>${pn}/${r.n}</b><button class="pm" data-s="1" aria-label="One more pulled"${done ? ' disabled' : ''}>+</button></span>` : '×1'}</td>
         <td class="tg">${tags(r)} <small class="mute">${esc(playInfo(r.card).label)}</small></td>
         <td class="pr">${money(r.price) || '<span class="mute">—</span>'}</td>
         <td>${r.where.length ? r.where.map(w => `<span class="bx k-${w.b.kind}">${esc(w.b.name)} ×${w.n}</span>`).join('') : '<span class="mute">Session</span>'}</td></tr>`; }).join('')}</table>` : '') + '</div>';
@@ -1023,10 +1025,18 @@
   $('#cPull').value = S.pullWhat || ''; $('#cPullFrom').value = S.pullFrom; $('#cPullFrom').hidden = !S.pullWhat;
   $('#cPull').onchange = () => setPull($('#cPull').value, null);
   $('#cPullFrom').onchange = () => setPull(null, $('#cPullFrom').value);
+  // Like the Sort tab: clicking the row pulls one more copy (after the last one it goes back to none),
+  // − / + step one copy, the checkbox is all or none.
   $('#cResults').addEventListener('click', e => {
-    const tr = e.target.closest('tr[data-pk]'); if (!tr || e.target.closest('a, button, select')) return;
-    const k = tr.dataset.pk, on = e.target.classList.contains('pullOut') ? e.target.checked : !pullTicks.done[k];
-    if (on) pullTicks.done[k] = true; else delete pullTicks.done[k];
+    const t = e.target, tr = t.closest('tr[data-pk]'); if (!tr) return;
+    const k = tr.dataset.pk, n = +tr.dataset.n, now = pullDone({ k, n }), pm = t.closest('.pm');
+    let next;
+    if (pm) next = now + +pm.dataset.s;
+    else if (t.closest('a, button, select')) return;
+    else if (t.classList.contains('pullOut')) next = t.checked ? n : 0;
+    else next = now >= n ? 0 : now + 1;
+    next = Math.max(0, Math.min(n, next));
+    if (next) pullTicks.done[k] = next; else delete pullTicks.done[k];
     store.set('pullTicks', pullTicks); renderColl();
   });
   $('#pullLink').onclick = () => { showTab('coll'); setPull(S.pullWhat || 'any', 'session'); $('#cResults').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
