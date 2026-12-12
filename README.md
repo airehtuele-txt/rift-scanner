@@ -1,6 +1,12 @@
 # Rift Scanner
 
-Version 3.5 (shown next to the title in the app).
+Version 3.6 (shown next to the title in the app).
+
+**What's new in 3.6**
+- **Color dots on the pull-out list.** Every card has a dot in its domain's color (split in two for two-color
+  cards, a grey ring for colorless). The list is grouped by color (Fury, Calm, Mind, Body, Chaos, Order,
+  two-color, colorless) with a "2 of 5" count per color; inside a color, deck needs first, then by price.
+  "By price" next to the filter turns the color groups off.
 
 **What's new in 3.5**
 - **Pull-out list asks only for the copies a deck needs.** If you scanned 4 Hold 'Em and the Evelynn deck is

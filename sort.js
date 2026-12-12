@@ -996,8 +996,15 @@
     // but only the copies a deck needs when the deck is the only reason (4 Hold 'Em, deck short 1 → pull 1)
     return [...out.values()].filter(r => w === 'deck' ? r.deck : w === 'any' ? r.deck || r.tier : r.tier === w)
       .map(r => { r.have = r.n; r.n = w === 'deck' || (w === 'any' && !r.tier) ? Math.min(r.deck.n, r.have) : r.have; return r; })
-      .sort((a, b) => (!!b.deck - !!a.deck) || ((b.price ?? -1) - (a.price ?? -1)) || a.name.localeCompare(b.name));
+      .sort((a, b) => (S.pullOrder === 'price' ? 0 : domRank(a.card) - domRank(b.card)) || (!!b.deck - !!a.deck) || ((b.price ?? -1) - (a.price ?? -1)) || a.name.localeCompare(b.name));
   }
+  // Color dot (v3.6): one color per domain, split for two-color cards, a grey ring for colorless
+  const DOM_HEX = { Fury: '#ef5a4c', Calm: '#3fbf6e', Mind: '#4c9aff', Body: '#f39a3d', Chaos: '#a66be0', Order: '#e8c23a' };
+  const domsOf = card => (card.dd && card.dd.length ? card.dd : [card.d]).filter(d => DOM_HEX[d]).sort((a, b) => DOMS.indexOf(a) - DOMS.indexOf(b));
+  const domRank = card => { const ds = domsOf(card); return ds.length === 1 ? DOMS.indexOf(ds[0]) : ds.length ? 10 + DOMS.indexOf(ds[0]) * 6 + DOMS.indexOf(ds[1]) : 99; };
+  const domGroup = card => { const ds = domsOf(card); return ds.length === 1 ? ds[0] : ds.length ? 'Two-color' : 'Colorless'; };
+  const domDot = card => { const ds = domsOf(card), a = DOM_HEX[ds[0]], b = DOM_HEX[ds[1] || ds[0]];
+    return `<span class="dom${ds.length ? '' : ' dom-none'}" title="${esc(ds.join(' / ') || 'Colorless')}"${ds.length ? ` style="--a:${a};--b:${b}"` : ''}></span>`; };
   function pullOutHtml(q) {
     const sc = pullScope();
     if (pullTicks.scope !== sc.token) { pullTicks = { scope: sc.token, done: {} }; store.set('pullTicks', pullTicks); }
@@ -1008,10 +1015,13 @@
       : S.pullFrom === 'last' && !sc.e ? 'Nothing put away yet.' : 'Nothing to pull out.';
     const tags = r => `${r.deck ? `<span class="tag t-deck" title="${esc(deckNote(r.deck))}">★ ${esc(r.deck.deck)}: ${r.deck.kind === 'proxy' ? 'proxy' : 'missing'}${r.deck.n < r.n ? ` (needs ${r.deck.n})` : ''}</span>` : ''}${r.tier ? `<span class="tag ${r.tier === 'top' ? 't-top' : 'sl-' + r.tier}">${TIER_NAME[r.tier]}</span>` : ''}`;
     return `<div class="res pullRes"><h4>${list.length ? `${S.pullWhat === 'any' ? 'Pull out' : esc(PULL_WHAT[S.pullWhat])}: ${n} card${n === 1 ? '' : 's'} · ${money(list.reduce((a, r) => a + (r.price || 0) * r.n, 0)) || '$0.00'}<span class="prog">${nd} of ${n} pulled</span>` : esc(empty)}</h4>` +
-      (list.length ? `<table>${list.map(r => { const pn = pullDone(r), done = pn >= r.n, part = pn > 0 && !done; return `<tr class="${done ? 'done' : ''}${part ? ' part' : ''}" data-pk="${esc(r.k)}" data-n="${r.n}">
+      (list.length ? `<table>${list.map((r, i) => { const pn = pullDone(r), done = pn >= r.n, part = pn > 0 && !done; const g = domGroup(r.card), head = S.pullOrder !== 'price' && (i === 0 || domGroup(list[i - 1].card) !== g)
+          ? (() => { const gl = list.filter(x => domGroup(x.card) === g), gn = gl.reduce((a, x) => a + x.n, 0), gd = gl.reduce((a, x) => a + pullDone(x), 0);
+              return `<tr class="dgrp"><td colspan="7">${g === 'Two-color' || g === 'Colorless' ? '' : domDot(r.card)}<b>${esc(g)}</b> <span class="mute">${gd} of ${gn}</span></td></tr>`; })() : '';
+        return `${head}<tr class="${done ? 'done' : ''}${part ? ' part' : ''}" data-pk="${esc(r.k)}" data-n="${r.n}">
         <td class="ck"><input type="checkbox" class="pullOut" aria-label="Pulled out all ${r.n}" ${done ? 'checked' : ''}${part ? ' data-part="1"' : ''}></td>
         <td class="th">${r.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(r.card))}" data-big="${esc(imgUrl(r.card))}">` : '<span class="noimg"></span>'}</td>
-        <td class="nm"><b>${esc(r.name)}</b>${r.foil ? ' <span class="foil">✦ foil</span>' : ''} <small>${esc(r.card.c)} · ${esc(r.card.r)}</small></td>
+        <td class="nm">${domDot(r.card)}<b>${esc(r.name)}</b>${r.foil ? ' <span class="foil">✦ foil</span>' : ''} <small>${esc(r.card.c)} · ${esc(r.card.r)}</small></td>
         <td class="qty">${r.n > 1 ? `<span class="step"><button class="pm" data-s="-1" aria-label="One fewer pulled"${pn ? '' : ' disabled'}>−</button><b>${pn}/${r.n}</b><button class="pm" data-s="1" aria-label="One more pulled"${done ? ' disabled' : ''}>+</button></span>` : '×1'}${r.have > r.n ? `<small class="mute of" title="Only ${r.n} of the ${r.have} copies need pulling out; leave the rest with the bulk">of ${r.have}</small>` : ''}</td>
         <td class="tg">${tags(r)} <small class="mute">${esc(playInfo(r.card).label)}</small></td>
         <td class="pr">${money(r.price) || '<span class="mute">—</span>'}</td>
@@ -1019,13 +1029,16 @@
   }
   function setPull(what, from) {
     if (what != null) S.pullWhat = what; if (from) S.pullFrom = from; store.set('settings', S);
-    $('#cPull').value = S.pullWhat || ''; $('#cPullFrom').value = S.pullFrom; $('#cPullFrom').hidden = !S.pullWhat;
+    $('#cPull').value = S.pullWhat || ''; $('#cPullFrom').value = S.pullFrom; $('#cPullFrom').hidden = $('#cPullOrder').hidden = !S.pullWhat;
     renderColl();
   }
   if (!PULL_FROM[S.pullFrom]) S.pullFrom = 'session';
   $('#cPull').innerHTML = '<option value="">Filter: off</option>' + Object.entries(PULL_WHAT).map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
   $('#cPullFrom').innerHTML = Object.entries(PULL_FROM).map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
-  $('#cPull').value = S.pullWhat || ''; $('#cPullFrom').value = S.pullFrom; $('#cPullFrom').hidden = !S.pullWhat;
+  if (S.pullOrder !== 'price') S.pullOrder = 'color';
+  $('#cPull').value = S.pullWhat || ''; $('#cPullFrom').value = S.pullFrom; $('#cPullFrom').hidden = $('#cPullOrder').hidden = !S.pullWhat;
+  $('#cPullOrder').value = S.pullOrder;
+  $('#cPullOrder').onchange = () => { S.pullOrder = $('#cPullOrder').value; store.set('settings', S); renderColl(); };
   $('#cPull').onchange = () => setPull($('#cPull').value, null);
   $('#cPullFrom').onchange = () => setPull(null, $('#cPullFrom').value);
   // Like the Sort tab: clicking the row pulls one more copy (after the last one it goes back to none),

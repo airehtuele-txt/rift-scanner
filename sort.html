@@ -201,7 +201,10 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 .ctools input[type=search]{flex:1;min-width:220px}
 .tag.t-top{color:#1a1404;border-color:var(--acc);background:var(--acc);font-weight:700}
 .pullRes h4{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}.pullRes h4 .prog{font-size:13px;color:var(--mute);font-weight:500}
-.pullRes tr{cursor:pointer}.pullRes td.qty small.of{display:block;font-size:11px;margin-top:2px}.pullRes td.tg .tag{margin:1px 4px 1px 0}
+.pullRes tr{cursor:pointer}.pullRes tr.dgrp{cursor:default}.pullRes tr.dgrp td{padding:10px 16px 4px;border-top:1px solid var(--line);font-size:13px;background:var(--panel2)}
+.pullRes tr.dgrp td .mute{font-weight:500;margin-left:6px}
+.dom{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px;background:linear-gradient(90deg,var(--a) 50%,var(--b) 50%);box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.dom.dom-none{background:none;box-shadow:inset 0 0 0 2px #8b949e}.pullRes td.qty small.of{display:block;font-size:11px;margin-top:2px}.pullRes td.tg .tag{margin:1px 4px 1px 0}
 #dcBtn[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
 .dcp{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0 14px;max-width:880px}
 .dcp h3{margin:0 0 8px;font-size:17px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.dcp h3 .sp{flex:1}
@@ -463,6 +466,7 @@ td.tg{white-space:normal}td.tg .tag{margin:1px 4px 1px 0}
       <input type="search" id="cSearch" placeholder="Where is… (card name or ID)">
       <select id="cPull" aria-label="Pull out filter" title="Show only the cards to take out by hand: deck needs, toploaders, double sleeves, sleeves"></select>
       <select id="cPullFrom" aria-label="Pull out from" hidden></select>
+      <select id="cPullOrder" aria-label="Pull out order" hidden><option value="color">By color</option><option value="price">By price</option></select>
       <button class="primary" id="saveBtn">Save to file</button>
       <label class="btn">Open file<input type="file" id="openIn" accept=".json,application/json"></label>
       <button id="cRbBtn">riftbound.gg CSV</button>
@@ -488,7 +492,7 @@ td.tg{white-space:normal}td.tg .tag{margin:1px 4px 1px 0}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="deckcheck.js?v=3.5"></script>
-<script src="sort.js?v=3.5"></script>
+<script src="deckcheck.js?v=3.6"></script>
+<script src="sort.js?v=3.6"></script>
 </body>
 </html>
