@@ -1,6 +1,11 @@
 # Rift Scanner
 
-Version 3.4 (shown next to the title in the app).
+Version 3.5 (shown next to the title in the app).
+
+**What's new in 3.5**
+- **Pull-out list asks only for the copies a deck needs.** If you scanned 4 Hold 'Em and the Evelynn deck is
+  short 1, the row says ×1 "of 4" and you pull 1; the other 3 stay with the bulk. Cards that need a sleeve or
+  toploader still have every copy listed, and the deck tag says "(needs 1)" when the deck wants fewer.
 
 **What's new in 3.4**
 - **Pull-out list counts copies.** Clicking a card's row pulls one more copy (2 of a card takes two clicks; one

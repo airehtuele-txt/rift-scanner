@@ -962,7 +962,7 @@
   }
   // copies of a row already pulled out (older saves kept true for "all")
   const pullDone = r => { const v = pullTicks.done[r.k]; return v === true ? r.n : Math.max(0, Math.min(+v || 0, r.n)); };
-  function pullCount() { return rows.filter(r => r.card && (r.deck || pullTier(r.card, r.foil, r.price))).reduce((a, r) => a + r.n, 0); }
+  function pullCount() { return rows.filter(r => r.card).reduce((a, r) => a + (pullTier(r.card, r.foil, r.price) ? r.n : r.deck ? Math.min(r.deck.n, r.n) : 0), 0); }
   function pullScope() {
     if (S.pullFrom === 'session') return { token: 'session:' + files.map(f => f.name + f.copies).join(',') + ':' + copies(rows) };
     if (S.pullFrom === 'last') { const e = coll.putaways.find(x => !x.type && x.adds); return { token: e ? 'last:' + e.t : 'last:none', e }; }
@@ -992,7 +992,10 @@
       }
     }
     const w = S.pullWhat;
+    // r.have = copies there; r.n = copies to pull out: every copy of a sleeve/toploader card,
+    // but only the copies a deck needs when the deck is the only reason (4 Hold 'Em, deck short 1 → pull 1)
     return [...out.values()].filter(r => w === 'deck' ? r.deck : w === 'any' ? r.deck || r.tier : r.tier === w)
+      .map(r => { r.have = r.n; r.n = w === 'deck' || (w === 'any' && !r.tier) ? Math.min(r.deck.n, r.have) : r.have; return r; })
       .sort((a, b) => (!!b.deck - !!a.deck) || ((b.price ?? -1) - (a.price ?? -1)) || a.name.localeCompare(b.name));
   }
   function pullOutHtml(q) {
@@ -1003,13 +1006,13 @@
     const n = list.reduce((a, r) => a + r.n, 0), nd = list.reduce((a, r) => a + pullDone(r), 0);
     const empty = S.pullFrom === 'session' && !rows.length ? 'No cards in this session. Load the phone\'s export on the Sort tab.'
       : S.pullFrom === 'last' && !sc.e ? 'Nothing put away yet.' : 'Nothing to pull out.';
-    const tags = r => `${r.deck ? `<span class="tag t-deck" title="${esc(deckNote(r.deck))}">★ ${esc(r.deck.deck)}: ${r.deck.kind === 'proxy' ? 'proxy' : 'missing'}${r.deck.n < r.n ? ` (${r.deck.n} of ${r.n})` : ''}</span>` : ''}${r.tier ? `<span class="tag ${r.tier === 'top' ? 't-top' : 'sl-' + r.tier}">${TIER_NAME[r.tier]}</span>` : ''}`;
+    const tags = r => `${r.deck ? `<span class="tag t-deck" title="${esc(deckNote(r.deck))}">★ ${esc(r.deck.deck)}: ${r.deck.kind === 'proxy' ? 'proxy' : 'missing'}${r.deck.n < r.n ? ` (needs ${r.deck.n})` : ''}</span>` : ''}${r.tier ? `<span class="tag ${r.tier === 'top' ? 't-top' : 'sl-' + r.tier}">${TIER_NAME[r.tier]}</span>` : ''}`;
     return `<div class="res pullRes"><h4>${list.length ? `${S.pullWhat === 'any' ? 'Pull out' : esc(PULL_WHAT[S.pullWhat])}: ${n} card${n === 1 ? '' : 's'} · ${money(list.reduce((a, r) => a + (r.price || 0) * r.n, 0)) || '$0.00'}<span class="prog">${nd} of ${n} pulled</span>` : esc(empty)}</h4>` +
       (list.length ? `<table>${list.map(r => { const pn = pullDone(r), done = pn >= r.n, part = pn > 0 && !done; return `<tr class="${done ? 'done' : ''}${part ? ' part' : ''}" data-pk="${esc(r.k)}" data-n="${r.n}">
         <td class="ck"><input type="checkbox" class="pullOut" aria-label="Pulled out all ${r.n}" ${done ? 'checked' : ''}${part ? ' data-part="1"' : ''}></td>
         <td class="th">${r.card.m ? `<img loading="lazy" alt="" ${IMG_ERR} src="${esc(imgUrl(r.card))}" data-big="${esc(imgUrl(r.card))}">` : '<span class="noimg"></span>'}</td>
         <td class="nm"><b>${esc(r.name)}</b>${r.foil ? ' <span class="foil">✦ foil</span>' : ''} <small>${esc(r.card.c)} · ${esc(r.card.r)}</small></td>
-        <td class="qty">${r.n > 1 ? `<span class="step"><button class="pm" data-s="-1" aria-label="One fewer pulled"${pn ? '' : ' disabled'}>−</button><b>${pn}/${r.n}</b><button class="pm" data-s="1" aria-label="One more pulled"${done ? ' disabled' : ''}>+</button></span>` : '×1'}</td>
+        <td class="qty">${r.n > 1 ? `<span class="step"><button class="pm" data-s="-1" aria-label="One fewer pulled"${pn ? '' : ' disabled'}>−</button><b>${pn}/${r.n}</b><button class="pm" data-s="1" aria-label="One more pulled"${done ? ' disabled' : ''}>+</button></span>` : '×1'}${r.have > r.n ? `<small class="mute of" title="Only ${r.n} of the ${r.have} copies need pulling out; leave the rest with the bulk">of ${r.have}</small>` : ''}</td>
         <td class="tg">${tags(r)} <small class="mute">${esc(playInfo(r.card).label)}</small></td>
         <td class="pr">${money(r.price) || '<span class="mute">—</span>'}</td>
         <td>${r.where.length ? r.where.map(w => `<span class="bx k-${w.b.kind}">${esc(w.b.name)} ×${w.n}</span>`).join('') : '<span class="mute">Session</span>'}</td></tr>`; }).join('')}</table>` : '') + '</div>';
