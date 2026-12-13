@@ -1,6 +1,21 @@
 # Rift Scanner
 
-Version 3.10 (shown next to the title in the app).
+Version 3.12 (shown next to the title in the app).
+
+**What's new in 3.12**
+- Set order: the only colorless pile is **Battlefields**. Neeko - Blending In (the one colorless champion) goes in
+  **Two-color**, and the colorless tokens numbered in Origins (Recruit, Sprite: OGN-271 to 274) are left out like
+  other tokens. The Colorless pile is gone.
+
+**What's new in 3.11**
+- **Set order doesn't scroll.** The page behind it is locked while it's open, and dragging on the screen no longer
+  moves anything (swipes still go to the next / previous card). The flag list can still scroll if it's long.
+- **Small previews** of the next 4 cards (picture + number) above the buttons; tap one to jump to it.
+- **Undo** (top bar, and in the flag list) takes back flag changes one at a time, newest first: Missing, + Extra,
+  ✕, Clear all, and Fix my collection (which also puts the collection back, if nothing else changed it since).
+- **Battlefields pile.** Battlefields are in Set order now, as their own pile (runes still aren't). They count from
+  bulk and Misc, since that's where you keep them; an extra battlefield goes into Misc. Landscape picture.
+- Fix: a colorless card (Neeko - Blending In) was in no pile; it's in Colorless now.
 
 **What's new in 3.10**
 - **Set order: one big picture.** The card fills the screen between its number / name / copies and the buttons;

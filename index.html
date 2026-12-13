@@ -122,7 +122,13 @@ body.dcOn .controls>.w2{grid-column:auto}
 .cv{position:fixed;inset:0;z-index:46;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 10px calc(16px + env(safe-area-inset-bottom))}
 .cv[hidden],.cvDet[hidden]{display:none}
 /* Set order (3.9; 3.10: one big picture, bulk only, Missing / Extra flags) */
-.cv.so{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+.cv.so{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0;height:100vh;height:100dvh;overscroll-behavior:none;touch-action:manipulation}
+html.soLock,html.soLock body{overflow:hidden;overscroll-behavior:none;height:100%}
+.soUp{flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 8px}
+.soUp button{display:flex;align-items:center;gap:6px;min-height:0;height:46px;padding:3px 6px;border-radius:8px;overflow:hidden}
+.soUp img{height:38px;aspect-ratio:63/88;object-fit:cover;border-radius:3px;background:#000;flex:none}
+.soUp b{font-size:15px;font-variant-numeric:tabular-nums;color:var(--acc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.soUp span{visibility:hidden}
 .cv.so[hidden]{display:none}
 .so .cvHead{width:100%;max-width:640px;margin:0 auto;flex:none;padding-bottom:6px}
 .soPick{display:grid;grid-template-columns:1fr 1.25fr;gap:6px}.soPick select{min-width:0;font-size:15px;min-height:38px}
@@ -140,9 +146,10 @@ body.dcOn .controls>.w2{grid-column:auto}
 .soHave.none{color:var(--mute);font-size:14px;font-weight:600}
 .soFlag{flex:none;margin-top:6px;padding:6px 10px;border-radius:10px;font-size:14px;font-weight:650;background:#4a1d1d;color:#ffb4ab;text-align:center}
 .soFlag[hidden]{display:none}
-.soPic{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin:8px 0;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.soPic{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin:6px 0;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .soPic img{max-width:100%;max-height:100%;width:auto;height:100%;aspect-ratio:63/88;object-fit:contain;transition:opacity .12s}
 .soPic img.ld{opacity:.35}
+.soPic img.bf{width:100%;height:auto;max-height:100%;aspect-ratio:88/63}
 .soBar{flex:none;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
 .soFlags{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin-bottom:8px}
 .soFlags button{min-height:40px;font-size:15px;border-radius:12px}
@@ -538,7 +545,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
   </div>
   <div class="cv so" id="so" hidden role="dialog" aria-label="Set order">
     <div class="cvHead">
-      <div class="cvTop"><b>Set order</b><span class="cvSp"></span><button id="soFlagsBtn">Flags</button><button id="soDone">Done</button></div>
+      <div class="cvTop"><b>Set order</b><span class="cvSp"></span><button id="soUndo" disabled>Undo</button><button id="soFlagsBtn">Flags</button><button id="soDone">Done</button></div>
       <div class="soPick"><select id="soSet" aria-label="Set"></select><select id="soCol" aria-label="Color"></select></div>
       <div class="soSrc" id="soSrc"></div>
     </div>
@@ -550,6 +557,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
       </div>
       <div class="soFlag" id="soFlag" hidden></div>
       <div class="soPic" id="soCard"><img id="soImg" alt=""></div>
+      <div class="soUp" id="soUp"></div>
       <div class="soBar">
         <div class="soFlags"><button id="soMiss">Missing</button><span id="soPos"></span><button id="soExtra">+ Extra</button></div>
         <div class="soNav"><button id="soPrev" aria-label="Back">‹ Back</button><button class="primary" id="soNext" aria-label="Next">Next ›</button></div>
@@ -567,7 +575,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
     </div>
     <div class="soSheet" id="soFSheet" hidden>
       <div class="soSheetIn">
-        <div class="soFHead"><b>Flags</b><span class="cvSp"></span><button id="soFClose">Close</button></div>
+        <div class="soFHead"><b>Flags</b><span class="cvSp"></span><button id="soFUndo" disabled>Undo</button><button id="soFClose">Close</button></div>
         <ul class="soFList" id="soFList"></ul>
         <div class="soFBtns"><button id="soFClear">Clear all</button><button class="primary" id="soFApply">Fix my collection</button></div>
         <small class="mute" id="soFNote"></small>
@@ -770,7 +778,7 @@ body.kpOn .toast{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
 <dialog id="confirmDlg"><p id="confirmMsg"></p><label class="pickRow" id="confirmPickWrap" hidden>Move its cards to <select id="confirmPick"></select></label><div class="row" style="justify-content:flex-end"><button id="confirmNo">Cancel</button><button class="primary" id="confirmYes">Clear</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="tess/tesseract.min.js"></script>
-<script src="deckcheck.js?v=3.10"></script>
-<script src="app.js?v=3.10"></script>
+<script src="deckcheck.js?v=3.12"></script>
+<script src="app.js?v=3.12"></script>
 </body>
 </html>

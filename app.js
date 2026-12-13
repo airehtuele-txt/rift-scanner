@@ -1323,18 +1323,26 @@ if (typeof document !== 'undefined') {
      Missing (this card isn't in the pile; tap again for more copies) and + Extra (a card in the pile the list doesn't
      have) are kept as flags; "Fix my collection" applies them (−copies from bulk / +copies into Bulk) as one change
      you then save from My collection. Otherwise nothing is recorded but your place in each pile. ---- */
-  const SO_COLS = [['Fury', 'red'], ['Calm', 'green'], ['Mind', 'blue'], ['Body', 'orange'], ['Chaos', 'purple'], ['Order', 'yellow'], ['Two', 'two-color'], ['None', 'colorless']];
+  const SO_COLS = [['Fury', 'red'], ['Calm', 'green'], ['Mind', 'blue'], ['Body', 'orange'], ['Chaos', 'purple'], ['Order', 'yellow'], ['Two', 'two-color'], ['BF', 'battlefields']];
   const SO_SETS = ['OGN', 'OGS', 'SFD', 'UNL', 'VEN', 'RAD'];
   const so = { el: $('#so'), set: $('#soSet'), col: $('#soCol'), src: $('#soSrc'), main: $('#soMain'), card: $('#soCard'), img: $('#soImg'),
     num: $('#soNum'), name: $('#soName'), meta: $('#soMeta'), have: $('#soHave'), flag: $('#soFlag'), prev: $('#soPrev'), next: $('#soNext'),
-    pos: $('#soPos'), miss: $('#soMiss'), extra: $('#soExtra'), empty: $('#soEmpty'), flagsBtn: $('#soFlagsBtn'),
+    pos: $('#soPos'), miss: $('#soMiss'), extra: $('#soExtra'), empty: $('#soEmpty'), flagsBtn: $('#soFlagsBtn'), undo: $('#soUndo'), up: $('#soUp'),
     xs: $('#soXSheet'), xPre: $('#soXPre'), xIn: $('#soXIn'), xFoil: $('#soXFoil'), xHit: $('#soXHit'), xAdd: $('#soXAdd'), xCancel: $('#soXCancel'),
     fs: $('#soFSheet'), fList: $('#soFList'), fClose: $('#soFClose'), fClear: $('#soFClear'), fApply: $('#soFApply'), fNote: $('#soFNote') };
   let soS = Object.assign({ set: 'OGN', col: 'Fury', at: {} }, store.get('setorder', {})), soList = [], soI = 0;
   let soFl = store.get('setorderFlags', []); // [{id, k: 'm' | 'x', n, foil}]
   const soSave = () => store.set('setorder', soS), soFlSave = () => store.set('setorderFlags', soFl);
-  const soSkip = c => c.t === 'B' || / Rune$/.test(c.n) || /-(R|T)\d/.test(c.i);
-  const soColOf = c => { const d = (c.dd && c.dd.length ? c.dd : c.d ? [c.d] : []); return d.length > 1 ? 'Two' : d.length ? d[0] : 'None'; };
+  // Undo (3.11): every flag change (Missing, + Extra, ✕, Clear all, Fix my collection) can be taken back, newest first
+  let soHist = [];
+  const soPush = (label, ops) => { soHist.push({ fl: JSON.stringify(soFl), label, ops }); if (soHist.length > 60) soHist.shift(); };
+  // 3.11: battlefields are in (their own pile); runes and tokens aren't.
+  // 3.12: the only colorless pile is Battlefields: a colorless champion (Neeko - Blending In) goes with Two-color, and
+  // the colorless tokens numbered in the main set (Recruit, Sprite: OGN-271…274, no champion/legend mark) stay out.
+  const SO_DOMS = ['Fury', 'Calm', 'Mind', 'Body', 'Chaos', 'Order'];
+  const soDoms = c => (c.dd && c.dd.length ? c.dd : c.d ? [c.d] : []).filter(x => SO_DOMS.includes(x));
+  const soSkip = c => / Rune$/.test(c.n) || /-(R|T)\d/.test(c.i) || (c.t !== 'B' && !soDoms(c).length && !c.k);
+  const soColOf = c => { if (c.t === 'B') return 'BF'; const d = soDoms(c); return d.length === 1 ? d[0] : 'Two'; };
   function soKey(c) { // collector-number order: 029, 029a, 029b, 029-STAR, … then SP specials
     const m = c.i.match(/^[A-Z]+-(SP)?(\d+)([a-z]?)(?:-(.+))?$/);
     if (!m) return [9, 0, c.i];
@@ -1342,9 +1350,10 @@ if (typeof document !== 'undefined') {
   }
   const soCmp = (a, b) => { const x = soKey(a), y = soKey(b); return x[0] - y[0] || x[1] - y[1] || (x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0); };
   const soIsBulk = b => !['deck', 'top', 'misc'].includes(b.kind);
-  // copies in the bulk boxes: { n, f, w: [{box, foil, n}] }
+  // copies in the bulk boxes (battlefields: bulk and Misc, where they're kept): { n, f, w: [{box, foil, n}] }
   function soHave(id) {
-    const w = (myIdx.get(id) || []).filter(x => soIsBulk(x.box));
+    const bf = IX && IX.byId.get(id) && IX.byId.get(id).t === 'B';
+    const w = (myIdx.get(id) || []).filter(x => soIsBulk(x.box) || (bf && x.box.kind === 'misc'));
     return { n: w.reduce((a, x) => a + x.n, 0), f: w.filter(x => x.foil).reduce((a, x) => a + x.n, 0), w };
   }
   const soNumOf = c => { const m = c.c.match(/^[A-Z]+-([^/]+)(?:\/(\d+))?/); return { top: m ? m[1] : c.i, of: m && m[2] ? m[2] : '' }; };
@@ -1361,11 +1370,11 @@ if (typeof document !== 'undefined') {
     const cards = inSet(soS.set);
     so.col.innerHTML = SO_COLS.map(([k, word]) => {
       const cs = cards.filter(c => soColOf(c) === k), n = my ? cs.filter(c => soHave(c.i).n > 0).length : cs.length;
-      return cs.length ? `<option value="${k}">${k === 'Two' ? 'Two-color' : k === 'None' ? 'Colorless' : `${k} · ${word}`} (${n})</option>` : '';
+      return cs.length ? `<option value="${k}">${k === 'Two' ? 'Two-color' : k === 'BF' ? 'Battlefields' : `${k} · ${word}`} (${n})</option>` : '';
     }).join('');
     if (![...so.col.options].some(o => o.value === soS.col)) soS.col = so.col.options[0] ? so.col.options[0].value : 'Fury';
     so.col.value = soS.col;
-    so.src.innerHTML = my ? `Only cards in your bulk · ${esc(my.name || 'rift-collection.json')}, saved ${esc(whenStr(Date.parse(my.saved)))}`
+    so.src.innerHTML = my ? `Only cards in your ${soS.col === 'BF' ? 'bulk and Misc' : 'bulk'} · ${esc(my.name || 'rift-collection.json')}, saved ${esc(whenStr(Date.parse(my.saved)))}`
       : 'Showing every card in the set. Open your collection file (My collection → Open file) to show only your bulk.';
   }
   const soPile = () => soS.set + '|' + soS.col;
@@ -1374,6 +1383,7 @@ if (typeof document !== 'undefined') {
     const n = soFl.reduce((a, f) => a + f.n, 0);
     so.flagsBtn.textContent = n ? `Flags (${n})` : 'Flags';
     so.flagsBtn.classList.toggle('save', n > 0);
+    so.undo.disabled = $('#soFUndo').disabled = !soHist.length;
   }
   function soRender() {
     const all = soBuild(), c = soList[soI];
@@ -1388,10 +1398,13 @@ if (typeof document !== 'undefined') {
     const mf = soFlagOf(c.i, 'm');
     so.flag.hidden = !mf; if (mf) so.flag.textContent = `Flagged missing ×${mf.n}`;
     so.miss.textContent = mf ? `Missing ×${mf.n}` : 'Missing'; so.miss.classList.toggle('on', !!mf);
-    if (DATA.img && c.m) setImg(so.img, c, 744); else so.img.hidden = true;
+    so.img.classList.toggle('bf', c.t === 'B');
+    if (DATA.img && c.m) setImg(so.img, c, c.t === 'B' ? 1038 : 744); else so.img.hidden = true;
     so.pos.textContent = `${soI + 1} of ${soList.length}`;
     so.prev.disabled = soI === 0;
     so.next.textContent = soI >= soList.length - 1 ? 'Done ✓' : 'Next ›';
+    const nx = soList.slice(soI + 1, soI + 5);
+    so.up.innerHTML = nx.map((x, k) => `<button data-i="${soI + 1 + k}" aria-label="${esc(x.n)}"><img alt="" src="${esc(DATA.img && x.m ? imgOf(x, 120) : '')}" onerror="this.style.visibility='hidden'"><b>${esc(soNumOf(x).top)}</b></button>`).join('') + '<span></span>'.repeat(4 - nx.length);
     for (const x of soList.slice(soI + 1, soI + 4)) warmImg(x, 744);
     soS.at[soPile()] = c.i; soSave();
   }
@@ -1405,10 +1418,13 @@ if (typeof document !== 'undefined') {
   }
   function soOpen() {
     if (!DATA) return;
-    so.el.hidden = false; document.body.classList.add('cvOn');
+    so.el.hidden = false; document.body.classList.add('cvOn'); document.documentElement.classList.add('soLock');
     soReload();
   }
-  function soClose() { so.el.hidden = true; so.xs.hidden = so.fs.hidden = true; document.body.classList.remove('cvOn'); }
+  function soClose() { so.el.hidden = true; so.xs.hidden = so.fs.hidden = true; document.body.classList.remove('cvOn'); document.documentElement.classList.remove('soLock'); }
+  // no scrolling or rubber-banding while sorting (the flag list can still scroll)
+  so.el.addEventListener('touchmove', e => { if (!e.target.closest('.soSheetIn')) e.preventDefault(); }, { passive: false });
+  so.up.onclick = e => { const b = e.target.closest('button[data-i]'); if (b) soGo(+b.dataset.i); };
   $('#soOpen').onclick = soOpen;
   $('#soDone').onclick = soClose;
   so.set.onchange = () => { soS.set = so.set.value; soSave(); soReload(); };
@@ -1424,6 +1440,7 @@ if (typeof document !== 'undefined') {
   so.miss.onclick = () => {
     const c = soList[soI]; if (!c) return;
     const max = my ? Math.max(1, soHave(c.i).n) : 1, f = soFlagOf(c.i, 'm');
+    soPush(`Missing ${c.n}`);
     if (!f) soFl.push({ id: c.i, k: 'm', n: 1, foil: false });
     else if (f.n < max) f.n++;
     else soFl = soFl.filter(x => x !== f);
@@ -1439,7 +1456,7 @@ if (typeof document !== 'undefined') {
   function soXUpdate() {
     const c = soXCard(), v = so.xIn.value.trim();
     so.xAdd.disabled = !c; so.xHit.classList.toggle('bad', !!v && !c);
-    so.xHit.textContent = c ? `${c.i} · ${c.n}${soColOf(c) !== soS.col || c.s !== soS.set ? ` (${c.s === soS.set ? '' : (SET_NAMES[c.s] || c.s) + ', '}${soColOf(c) === 'Two' ? 'two-color' : soColOf(c) === 'None' ? 'colorless' : soColOf(c)}: not this pile)` : ''}` : v ? 'No card with that number' : '';
+    so.xHit.textContent = c ? `${c.i} · ${c.n}${soColOf(c) !== soS.col || c.s !== soS.set ? ` (${c.s === soS.set ? '' : (SET_NAMES[c.s] || c.s) + ', '}${({ Two: 'two-color', BF: 'battlefield' })[soColOf(c)] || soColOf(c)}: not this pile)` : ''}` : v ? 'No card with that number' : '';
   }
   so.extra.onclick = () => { so.xPre.textContent = soS.set + '-'; so.xIn.value = ''; so.xFoil.checked = false; soXUpdate(); so.xs.hidden = false; setTimeout(() => so.xIn.focus(), 50); };
   so.xIn.oninput = soXUpdate;
@@ -1449,6 +1466,7 @@ if (typeof document !== 'undefined') {
   so.xAdd.onclick = () => {
     const c = soXCard(); if (!c) return; const foil = so.xFoil.checked;
     const f = soFl.find(x => x.id === c.i && x.k === 'x' && x.foil === foil);
+    soPush(`Extra ${c.n}`);
     if (f) f.n++; else soFl.push({ id: c.i, k: 'x', n: 1, foil });
     soFlSave(); soFlagsUi(); so.xs.hidden = true; toast(`Flagged extra: ${c.n}${foil ? ' (foil)' : ''}`);
   };
@@ -1459,16 +1477,19 @@ if (typeof document !== 'undefined') {
     so.fList.innerHTML = items.join('') || '<li class="none">No flags. Use Missing or + Extra while you sort.</li>';
     so.fApply.disabled = !soFl.length || !my; so.fClear.disabled = !soFl.length;
     so.fNote.textContent = !my ? 'Open your collection file (My collection → Open file) to fix it from here.'
-      : 'Fix my collection takes missing copies out of your bulk and puts extras into Bulk, as one change (Undo in My collection). Then save it from My collection and open the file on the computer.';
+      : 'Fix my collection takes missing copies out of your bulk and puts extras into Bulk (battlefields: Misc), as one change (Undo in My collection). Then save it from My collection and open the file on the computer.';
   }
   so.flagsBtn.onclick = () => { soFRender(); so.fs.hidden = false; };
   so.fClose.onclick = () => { so.fs.hidden = true; };
+  $('#soFUndo').onclick = () => so.undo.onclick();
   so.fs.onclick = e => { if (e.target === so.fs) so.fs.hidden = true; };
-  so.fList.onclick = e => { const b = e.target.closest('button[data-i]'); if (!b) return; soFl.splice(+b.dataset.i, 1); soFlSave(); soFRender(); soRender(); };
-  so.fClear.onclick = () => { if (!confirm('Clear all flags?')) return; soFl = []; soFlSave(); soFRender(); soRender(); };
-  function soBulkBoxFor(c) { // where an extra goes: the Bulk box, or (older files) its domain's box, or any bulk box
+  so.fList.onclick = e => { const b = e.target.closest('button[data-i]'); if (!b) return; const f = soFl[+b.dataset.i], c = IX.byId.get(f.id);
+    soPush(`Removed flag ${c ? c.n : f.id}`); soFl.splice(+b.dataset.i, 1); soFlSave(); soFRender(); soRender(); };
+  so.fClear.onclick = () => { soPush('Clear all flags'); soFl = []; soFlSave(); soFRender(); soRender(); toast('Flags cleared. Undo brings them back.'); };
+  function soBulkBoxFor(c) { // where an extra goes: the Bulk box, or (older files) its domain's box, or any bulk box; battlefields: Misc
     const bs = my.coll.boxes.filter(soIsBulk), cur = my.coll.current || {};
-    const dk = 'd' + (soColOf(c) === 'None' ? 'Two' : soColOf(c));
+    if (c.t === 'B') { const m = my.coll.boxes.find(b => b.id === cur.misc) || my.coll.boxes.find(b => b.kind === 'misc'); if (m) return m; }
+    const dk = 'd' + soColOf(c);
     return bs.find(b => b.id === cur.dBulk) || bs.find(b => b.kind === 'dBulk') || bs.find(b => b.id === cur[dk]) || bs.find(b => b.kind === dk) || bs[0] || null;
   }
   so.fApply.onclick = () => {
@@ -1488,17 +1509,28 @@ if (typeof document !== 'undefined') {
     }
     if (!ops.length) { toast('Nothing to change'); return; }
     if (!confirm(`Fix your collection: take ${minus} missing cop${minus === 1 ? 'y' : 'ies'} out of bulk and add ${plus} extra${plus === 1 ? '' : 's'} to Bulk?`)) return;
-    myApply(ops); soFl = []; soFlSave();
+    soPush('Fix my collection', ops); myApply(ops); soFl = []; soFlSave();
     so.fs.hidden = true; soReload(soList[soI] && soList[soI].i);
     toast(`Collection fixed (−${minus}, +${plus})${skipped.length ? ` · skipped ${skipped.join(', ')}` : ''}. Save it from My collection.`);
   };
+  so.undo.onclick = () => {
+    const h = soHist[soHist.length - 1]; if (!h) return;
+    if (h.ops) { // the collection change goes back too, if it's still the latest one
+      if (myUndo[myUndo.length - 1] !== h.ops) { toast('The collection changed since then: undo it in My collection'); return; }
+      myUndoLast();
+    }
+    soHist.pop(); soFl = JSON.parse(h.fl); soFlSave();
+    if (!so.fs.hidden) soFRender();
+    soReload(soList[soI] && soList[soI].i); toast('Undid: ' + h.label);
+  };
   document.addEventListener('keydown', e => {
+    if (!so.el.hidden && (e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); so.undo.onclick(); return; }
     if (so.el.hidden || !so.xs.hidden || !so.fs.hidden || e.target.closest('select, input')) return;
     if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); so.next.onclick(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); so.prev.onclick(); }
     else if (e.key === 'Escape') soClose();
   });
-  window.__so = { list: () => soList, at: () => soI, key: soKey, flags: () => soFl };
+  window.__so = { list: () => soList, at: () => soI, key: soKey, flags: () => soFl, hist: () => soHist.length };
 
   /* ---- Deck check (v1.44; deckcheck.js has the matching, shared with the box sorter).
      Pick a deck saved in the opened collection file, or paste a decklist, then scan or type the cards in the deck.
