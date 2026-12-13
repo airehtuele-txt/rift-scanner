@@ -39,13 +39,29 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: '.'
+          name: github-pages-${{ github.run_attempt }}
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.second.outputs.page_url || steps.first.outputs.page_url }}
     steps:
-      - id: deployment
+      - name: Give GitHub a moment to list the upload
+        run: sleep 15
+      - id: first
+        name: Deploy
+        continue-on-error: true
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+      - name: Wait before trying again
+        if: steps.first.outcome == 'failure'
+        run: sleep 45
+      - id: second
+        name: Deploy (second try)
+        if: steps.first.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

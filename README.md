@@ -1,6 +1,17 @@
 # Rift Scanner
 
-Version 3.12 (shown next to the title in the app).
+Version 3.13 (shown next to the title in the app).
+
+**What's new in 3.13**
+- **Uploading is one command: `rift-upload`.** Save the zip in Downloads and type `rift-upload` in Terminal. It puts
+  the zip on GitHub, waits for the site to publish, starts the publish again by itself if GitHub's publish step
+  fails, checks that the live site really serves the new version, and deletes the zip. With no zip in Downloads it
+  just makes sure the site serves what GitHub has. `rift-check` shows the version the live site serves.
+  (tools/rift-upload.sh; installed once into the Riftbound folder with an alias in ~/.zshrc.)
+- **Publishing retries itself.** Since late November GitHub's Pages deploy step often looks for the uploaded site a
+  fraction of a second too early ("Found 0 artifact(s)") and gives up. The workflow now uploads in one job, waits 15
+  seconds, deploys, and if that fails waits 45 seconds and deploys again, with a separate upload name per re-run.
+- The app itself is the same as 3.12.
 
 **What's new in 3.12**
 - Set order: the only colorless pile is **Battlefields**. Neeko - Blending In (the one colorless champion) goes in
