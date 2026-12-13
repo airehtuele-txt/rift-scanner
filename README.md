@@ -1,6 +1,18 @@
 # Rift Scanner
 
-Version 3.6 (shown next to the title in the app).
+Version 3.7 (shown next to the title in the app).
+
+**What's new in 3.7**
+- **One Bulk box instead of a box per color.** Opening your collection (from the file or this browser) merges
+  Fury, Calm, Mind, Body, Chaos, Order and Two-color, plus the Meta box, into one box called Bulk. Every card,
+  your put-away history and your deck history move with it; nothing is lost. Misc and Toploaders stay. Save to
+  file afterwards to keep it.
+- **The pull-out list is on the Sort tab now**, in place of the color sorting, and it has no colors: deck cards
+  (★ replaces a proxy or is missing) first, then valuables to sleeve or toploader by price. Ticks are the
+  session's own (search, Enter, the log and Undo all work; Hide pulled hides done cards). The menus next to it
+  pick what to show (anything, deck needs, toploaders, double sleeves, sleeves) and where from (this session, the
+  last put away, or your whole collection). Everything else goes straight into Bulk or Misc at Put away.
+- The Collection tab no longer has the pull-out filter.
 
 **What's new in 3.6**
 - **Color dots on the pull-out list.** Every card has a dot in its domain's color (split in two for two-color

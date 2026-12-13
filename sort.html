@@ -201,10 +201,10 @@ tr.ovr td.to select{border-color:var(--acc);color:var(--acc)}
 .ctools input[type=search]{flex:1;min-width:220px}
 .tag.t-top{color:#1a1404;border-color:var(--acc);background:var(--acc);font-weight:700}
 .pullRes h4{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}.pullRes h4 .prog{font-size:13px;color:var(--mute);font-weight:500}
-.pullRes tr{cursor:pointer}.pullRes tr.dgrp{cursor:default}.pullRes tr.dgrp td{padding:10px 16px 4px;border-top:1px solid var(--line);font-size:13px;background:var(--panel2)}
-.pullRes tr.dgrp td .mute{font-weight:500;margin-left:6px}
-.dom{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px;background:linear-gradient(90deg,var(--a) 50%,var(--b) 50%);box-shadow:0 0 0 1px rgba(0,0,0,.35)}
-.dom.dom-none{background:none;box-shadow:inset 0 0 0 2px #8b949e}.pullRes td.qty small.of{display:block;font-size:11px;margin-top:2px}.pullRes td.tg .tag{margin:1px 4px 1px 0}
+.pullRes tr{cursor:pointer}
+body:not(.sortDom) .pullCtl{display:none}
+body.sortDom .tools .seg[aria-label=View],body.sortDom label:has(#sortSel){display:none}
+.restNote{margin:10px 2px 0;font-size:13px}.pullRes td.qty small.of{display:block;font-size:11px;margin-top:2px}.pullRes td.tg .tag{margin:1px 4px 1px 0}
 #dcBtn[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
 .dcp{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0 14px;max-width:880px}
 .dcp h3{margin:0 0 8px;font-size:17px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.dcp h3 .sp{flex:1}
@@ -345,7 +345,7 @@ h4.dg .mute{margin-left:4px}
 
 /* v2.1 sorting by domain */
 body.sortDom .playOnly,body:not(.sortDom) .domOnly{display:none}
-.s-dFury,.g-dFury,.k-dFury{--c:#ef5a4c}.s-dCalm,.g-dCalm,.k-dCalm{--c:#3fbf6e}.s-dMind,.g-dMind,.k-dMind{--c:#4c9aff}.s-dBody,.g-dBody,.k-dBody{--c:#f39a3d}.s-dChaos,.g-dChaos,.k-dChaos{--c:#a66be0}.s-dOrder,.g-dOrder,.k-dOrder{--c:#e8c23a}.s-dTwo,.g-dTwo,.k-dTwo{--c:#c9ced6}
+.s-dFury,.g-dFury,.k-dFury{--c:#ef5a4c}.s-dCalm,.g-dCalm,.k-dCalm{--c:#3fbf6e}.s-dMind,.g-dMind,.k-dMind{--c:#4c9aff}.s-dBody,.g-dBody,.k-dBody{--c:#f39a3d}.s-dChaos,.g-dChaos,.k-dChaos{--c:#a66be0}.s-dOrder,.g-dOrder,.k-dOrder{--c:#e8c23a}.s-dTwo,.g-dTwo,.k-dTwo{--c:#c9ced6}.s-dBulk,.g-dBulk,.k-dBulk{--c:#c9ced6}
 .pile-dFury,.d-dFury{background:#ef5a4c;color:#2b0703}.pile-dCalm,.d-dCalm{background:#3fbf6e;color:#03230f}.pile-dMind,.d-dMind{background:#4c9aff;color:#03173a}.pile-dBody,.d-dBody{background:#f39a3d;color:#2e1602}.pile-dChaos,.d-dChaos{background:#a66be0;color:#1c0833}.pile-dOrder,.d-dOrder{background:#e8c23a;color:#2a2002}.pile-dTwo,.d-dTwo{background:linear-gradient(90deg,#ef5a4c,#e8c23a,#3fbf6e,#4c9aff,#a66be0);color:#111}
 .pile-deck{background:#fff;color:#111;box-shadow:0 0 0 3px #ff4fa3}
 .pile-dbl{background:#ffd27a;color:#2a1d02}.pile-slv{background:#7fd3ff;color:#04202e}.pile-pmeta{background:#3fbf6e;color:#03230f}.pile-played{background:#bfe9cf;color:#0b2a17}.pile-bulk{background:#3a3f49;color:#e6e9ee}
@@ -423,7 +423,7 @@ td.tg{white-space:normal}td.tg .tag{margin:1px 4px 1px 0}
     <summary>How cards are sorted <span class="mute">· change the amounts</span></summary>
     <ul class="rules" id="rulesText"></ul>
     <div class="sets">
-      <label>Sort by<select id="sMode"><option value="dom">Domain</option><option value="play">Play rate (Meta / Junk)</option></select></label>
+      <label>Sort by<select id="sMode"><option value="dom">Bulk + sleeves</option><option value="play">Play rate (Meta / Junk)</option></select></label>
       <label class="domOnly">Perfect-fit sleeve from ($)<input type="number" id="sSlv" min="0" step="0.5"></label>
       <label class="domOnly">Perfect fit + penny sleeve from ($)<input type="number" id="sDbl" min="0" step="1"></label>
       <label class="domOnly">Toploader from ($, 0 = never)<input type="number" id="sTl" min="0" step="1"></label>
@@ -447,7 +447,8 @@ td.tg{white-space:normal}td.tg .tag{margin:1px 4px 1px 0}
   <div class="tools row2">
     <label><input type="checkbox" id="hideDone"> Hide pulled</label>
     <label>Order <select id="sortSel"><option value="set">Set and number</option><option value="name">Name</option><option value="price">Price, highest first</option></select></label>
-    <button id="pullLink" title="The cards in this session to take out by hand (deck needs, toploaders, sleeves), as one list on the Collection tab">Pull-out list</button>
+    <select id="pullWhat" class="pullCtl" aria-label="What to pull out" title="Which cards to take out by hand: deck needs, toploaders, double sleeves, sleeves"></select>
+    <select id="pullFrom" class="pullCtl" aria-label="Pull out from" title="This session, the cards you last put away, or your whole collection (cards in decks left out)"></select>
     <span class="grow"></span>
     <button id="rbBtn" title="Every card in this session in one CSV, for riftbound.gg's main collection">riftbound.gg CSV</button>
     <button class="primary" id="putBtn" title="Record every card in this session in its box, then start a new session">Put away</button>
@@ -464,9 +465,6 @@ td.tg{white-space:normal}td.tg .tag{margin:1px 4px 1px 0}
     <p class="lead">Where every card you've put away is. Boxes fill in order: new cards go into the newest box of each kind until you start the next one.</p>
     <div class="ctools">
       <input type="search" id="cSearch" placeholder="Where is… (card name or ID)">
-      <select id="cPull" aria-label="Pull out filter" title="Show only the cards to take out by hand: deck needs, toploaders, double sleeves, sleeves"></select>
-      <select id="cPullFrom" aria-label="Pull out from" hidden></select>
-      <select id="cPullOrder" aria-label="Pull out order" hidden><option value="color">By color</option><option value="price">By price</option></select>
       <button class="primary" id="saveBtn">Save to file</button>
       <label class="btn">Open file<input type="file" id="openIn" accept=".json,application/json"></label>
       <button id="cRbBtn">riftbound.gg CSV</button>
@@ -492,7 +490,7 @@ td.tg{white-space:normal}td.tg .tag{margin:1px 4px 1px 0}
 <img id="preview" alt="" hidden>
 <div id="drop">Drop the CSV or backup here</div>
 <div class="toast" id="toast"></div>
-<script src="deckcheck.js?v=3.6"></script>
-<script src="sort.js?v=3.6"></script>
+<script src="deckcheck.js?v=3.7"></script>
+<script src="sort.js?v=3.7"></script>
 </body>
 </html>
