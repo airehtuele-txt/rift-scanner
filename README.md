@@ -1,6 +1,21 @@
 # Rift Scanner
 
-Version 3.7 (shown next to the title in the app).
+Version 3.9 (shown next to the title in the app).
+
+**What's new in 3.9**
+- **Set order** (phone, under My collection): for putting a pile in number order away from the computer. Pick a
+  set and a color (Fury red, Calm green, Mind blue, Body orange, Chaos purple, Order yellow, Two-color, Colorless)
+  and it shows one big card at a time in collector-number order: number, name, rarity and how many you have.
+  Next / Back, swipe, or tap the picture; the next three cards show underneath (tap one to jump to it).
+  Alt art and other versions come right after their number; foils count with the normal copies; two-color cards
+  (legends too) are their own pile; runes, tokens and battlefields are left out. With your collection file open
+  (My collection → Open file), "Only cards I own" skips numbers you don't have in bulk. It remembers your place in
+  each pile; nothing else is recorded.
+- Text: no more mentions of binders in the sorter's load note or the phone's notes (from 3.8).
+
+**What's new in 3.8**
+- Text only: the sorter's load note and the phone's "Next step" and deck-check notes no longer mention binders
+  (the phone has had one list since 3.2).
 
 **What's new in 3.7**
 - **One Bulk box instead of a box per color.** Opening your collection (from the file or this browser) merges
@@ -431,8 +446,8 @@ Sort cards into binders before you import, for example **Bulk**, **Toploaders**,
 - **Back up** (near the export buttons) saves everything to a `.json` file. Save it to Files or AirDrop it
   to your Mac. **Restore** loads a backup and replaces the current list (it asks first).
 - **Reset list** (the last button under the export buttons) clears the list for a new session. It asks
-  first and says whether the list is saved: exported with Export set to All binders, backed up, only
-  one binder exported, changed since the last export, or not saved at all. Your binders and settings stay.
+  first and says whether the list is saved: exported, backed up, changed since the last export, or not
+  saved at all. Your settings stay.
 - The CSVs you import into riftbound.gg are the long-term record. Once a binder is imported, the phone copy
   doesn't matter.
 
@@ -502,7 +517,7 @@ Firefox in mind; any browser works). It has two tabs: **Sort a session** and **C
 ### Sort a session
 
 1. Get cards into the session either way (or both):
-   - **From the phone:** in the app, set **Export** to **All binders** and tap **Share CSV** (AirDrop it
+   - **From the phone:** in the app, tap **Share CSV** (AirDrop it
      to your Mac) or **Download CSV**, then **Load files** (or drag the file onto the page). The
      **Back up** file works too. Several files are added together.
    - **Quick entry:** type cards on the computer; everything works from a numpad. Pick the set with

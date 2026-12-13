@@ -1314,6 +1314,114 @@ if (typeof document !== 'undefined') {
   $('#kpOwn').onclick = () => { if (my && lastCard) cvDetail(lastCard.i); };
   document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!mc.det.hidden) mc.back.onclick(); else if (!mc.cv.hidden) cvClose(); });
 
+  /* ---- Set order (3.9): a reference for putting a pile in number order, away from the computer.
+     Pick a set and a color; it shows one card at a time in collector-number order (alt art and other versions right
+     after their number, overnumbered at the end), with Next / Back (or swipe, or tap the picture) and the next three.
+     Foils count with the normal copies. Two-color cards (legends too) are their own pile. Runes, tokens and
+     battlefields are left out (they live in Misc). With the collection file open, "Only cards I own" skips numbers you
+     don't have (counting the bulk boxes only, not decks, Toploaders or Misc). Nothing is recorded; it only remembers
+     where you were in each pile. ---- */
+  const SO_COLS = [['Fury', 'red'], ['Calm', 'green'], ['Mind', 'blue'], ['Body', 'orange'], ['Chaos', 'purple'], ['Order', 'yellow'], ['Two', 'two-color'], ['None', 'colorless']];
+  const SO_SETS = ['OGN', 'OGS', 'SFD', 'UNL', 'VEN', 'RAD'];
+  const so = { el: $('#so'), set: $('#soSet'), col: $('#soCol'), own: $('#soOwn'), ownWrap: $('#soOwnWrap'), ownNote: $('#soOwnNote'),
+    card: $('#soCard'), img: $('#soImg'), num: $('#soNum'), name: $('#soName'), meta: $('#soMeta'), have: $('#soHave'),
+    prev: $('#soPrev'), next: $('#soNext'), pos: $('#soPos'), up: $('#soUp'), empty: $('#soEmpty') };
+  let soS = Object.assign({ set: 'OGN', col: 'Fury', own: true, at: {} }, store.get('setorder', {})), soList = [], soI = 0;
+  const soSave = () => store.set('setorder', soS);
+  const soSkip = c => c.t === 'B' || / Rune$/.test(c.n) || /-(R|T)\d/.test(c.i);
+  const soColOf = c => { const d = (c.dd && c.dd.length ? c.dd : c.d ? [c.d] : []); return d.length > 1 ? 'Two' : d.length ? d[0] : 'None'; };
+  function soKey(c) { // collector-number order: 029, 029a, 029b, 029-STAR, … then SP specials
+    const m = c.i.match(/^[A-Z]+-(SP)?(\d+)([a-z]?)(?:-(.+))?$/);
+    if (!m) return [9, 0, c.i];
+    return [m[1] ? 1 : 0, +m[2], (m[3] || '') + (m[4] ? '~' + m[4] : '')];
+  }
+  const soCmp = (a, b) => { const x = soKey(a), y = soKey(b); return x[0] - y[0] || x[1] - y[1] || (x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0); };
+  // copies in the bulk boxes (not decks, Toploaders or Misc): { n, f }
+  function soHave(id) {
+    const w = (myIdx.get(id) || []).filter(x => !['deck', 'top', 'misc'].includes(x.box.kind));
+    return { n: w.reduce((a, x) => a + x.n, 0), f: w.filter(x => x.foil).reduce((a, x) => a + x.n, 0) };
+  }
+  const soOwnOn = () => !!my && soS.own;
+  function soBuild() {
+    const all = DATA.cards.filter(c => c.s === soS.set && !soSkip(c) && soColOf(c) === soS.col).sort(soCmp);
+    soList = soOwnOn() ? all.filter(c => soHave(c.i).n > 0) : all;
+    return all;
+  }
+  function soFillPickers() {
+    const inSet = s => DATA.cards.filter(c => c.s === s && !soSkip(c));
+    so.set.innerHTML = SO_SETS.filter(s => inSet(s).length).map(s => `<option value="${s}">${esc(SET_NAMES[s] || s)}</option>`).join('');
+    if (![...so.set.options].some(o => o.value === soS.set)) soS.set = so.set.options[0].value;
+    so.set.value = soS.set;
+    const cards = inSet(soS.set), owned = soOwnOn();
+    const opts = SO_COLS.map(([k, word]) => {
+      const cs = cards.filter(c => soColOf(c) === k), n = owned ? cs.filter(c => soHave(c.i).n > 0).length : cs.length;
+      return cs.length ? `<option value="${k}">${k === 'Two' ? 'Two-color' : k === 'None' ? 'Colorless' : `${k} · ${word}`} (${n})</option>` : '';
+    }).join('');
+    so.col.innerHTML = opts;
+    if (![...so.col.options].some(o => o.value === soS.col)) soS.col = so.col.options[0] ? so.col.options[0].value : 'Fury';
+    so.col.value = soS.col;
+    so.own.checked = owned; so.own.disabled = !my;
+    so.ownWrap.classList.toggle('off', !my);
+    so.ownNote.textContent = my ? '' : '(open your collection file to use this)';
+  }
+  const soPile = () => soS.set + '|' + soS.col + '|' + (soOwnOn() ? 'own' : 'all');
+  function soRender() {
+    const all = soBuild(), c = soList[soI];
+    so.empty.hidden = !!c; so.card.hidden = !c; so.prev.parentElement.hidden = !c;
+    so.up.parentElement && (so.up.hidden = !c); document.querySelector('.soH').hidden = !c;
+    if (!c) { so.empty.textContent = all.length ? `You don't own any ${so.col.selectedOptions[0] ? so.col.selectedOptions[0].text.replace(/ \(\d+\)$/, '') : ''} cards from ${SET_NAMES[soS.set] || soS.set}.` : 'No cards in this pile.'; return; }
+    const m = c.c.match(/^[A-Z]+-([^/]+)(?:\/(\d+))?/), top = m ? m[1] : c.i, of = m && m[2] ? m[2] : '';
+    so.num.innerHTML = `${esc(top)}${of ? `<small>/${esc(of)}</small>` : ''}`;
+    so.name.textContent = c.n;
+    so.meta.textContent = [SET_NAMES[c.s] || c.s, c.r, /\d[a-z]$/.test(c.i) || c.r === 'Showcase' ? 'alt / showcase' : ''].filter(Boolean).join(' · ');
+    if (my) { const h = soHave(c.i); so.have.textContent = h.n ? `You have ×${h.n}${h.f ? ` (${h.f} foil)` : ''}` : 'Not in your bulk'; so.have.classList.toggle('none', !h.n); }
+    else { so.have.textContent = ''; }
+    if (DATA.img && c.m) setImg(so.img, c, 600); else so.img.hidden = true;
+    so.pos.textContent = `${soI + 1} of ${soList.length}`;
+    so.prev.disabled = soI === 0; so.next.disabled = soI >= soList.length - 1;
+    so.next.textContent = soI >= soList.length - 1 ? 'Done ✓' : 'Next ›';
+    const nx = soList.slice(soI + 1, soI + 4);
+    so.up.innerHTML = nx.map((x, k) => { const mm = x.c.match(/^[A-Z]+-([^/]+)/);
+      return `<button data-i="${soI + 1 + k}"><img alt="" loading="lazy" src="${esc(DATA.img && x.m ? imgOf(x, 240) : '')}" onerror="this.style.visibility='hidden'"><b>${esc(mm ? mm[1] : x.i)}</b><small>${esc(x.n)}</small></button>`; }).join('') +
+      (nx.length < 3 ? '<span></span>'.repeat(3 - nx.length) : '');
+    for (const x of soList.slice(soI + 1, soI + 6)) warmImg(x, 600);
+    soS.at[soPile()] = c.i; soSave();
+  }
+  function soGo(i) { if (!soList.length) return; soI = Math.max(0, Math.min(soList.length - 1, i)); soRender(); }
+  function soReload(keep) { // rebuild the pile; stay on the same card (or the next one in order) if it's still there
+    soFillPickers(); soBuild();
+    const want = keep || soS.at[soPile()];
+    let i = want ? soList.findIndex(c => c.i === want) : 0;
+    if (i < 0 && want) { const w = DATA.cards.find(c => c.i === want); i = w ? soList.findIndex(c => soCmp(c, w) > 0) : 0; if (i < 0) i = soList.length - 1; }
+    soI = Math.max(0, i); soRender();
+  }
+  function soOpen() {
+    if (!DATA) return;
+    so.el.hidden = false; document.body.classList.add('cvOn'); so.el.scrollTop = 0;
+    soReload();
+  }
+  function soClose() { so.el.hidden = true; document.body.classList.remove('cvOn'); }
+  $('#soOpen').onclick = soOpen;
+  $('#soDone').onclick = soClose;
+  so.set.onchange = () => { soS.set = so.set.value; soSave(); soReload(); };
+  so.col.onchange = () => { soS.col = so.col.value; soSave(); soReload(); };
+  so.own.onchange = () => { const cur = soList[soI]; soS.own = so.own.checked; soSave(); soReload(cur && cur.i); };
+  so.next.onclick = () => { if (soI >= soList.length - 1) { toast(`End of the pile: ${soList.length} cards in order`); return; } soGo(soI + 1); };
+  so.prev.onclick = () => soGo(soI - 1);
+  so.up.onclick = e => { const b = e.target.closest('button[data-i]'); if (b) soGo(+b.dataset.i); };
+  so.img.onclick = () => so.next.onclick();
+  { let x0 = null, y0 = 0; // swipe left = next, right = back
+    so.card.addEventListener('touchstart', e => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; }, { passive: true });
+    so.card.addEventListener('touchend', e => { if (x0 == null) return; const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { if (dx < 0) so.next.onclick(); else so.prev.onclick(); } }, { passive: true }); }
+  document.addEventListener('keydown', e => {
+    if (so.el.hidden || e.target.closest('select, input')) return;
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); so.next.onclick(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); so.prev.onclick(); }
+    else if (e.key === 'Escape') soClose();
+  });
+  window.__so = { list: () => soList, at: () => soI, key: soKey };
+
   /* ---- Deck check (v1.44; deckcheck.js has the matching, shared with the box sorter).
      Pick a deck saved in the opened collection file, or paste a decklist, then scan or type the cards in the deck.
      While a check is on, every card you add (camera, keypad, by hand, photos) goes into the check, not a binder;
