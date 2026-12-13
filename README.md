@@ -1,6 +1,17 @@
 # Rift Scanner
 
-Version 3.9 (shown next to the title in the app).
+Version 3.10 (shown next to the title in the app).
+
+**What's new in 3.10**
+- **Set order: one big picture.** The card fills the screen between its number / name / copies and the buttons;
+  the up-next thumbnails are gone. Fits an iPhone SE too.
+- **Only your bulk.** With your collection file open it lists only cards in your bulk boxes (never decks,
+  Toploaders or Misc) and says so under the menus; without the file it shows every card in the set.
+- **Missing and + Extra flags.** Missing marks the card on screen as not in the pile (tap again for another copy;
+  past the last copy it clears). + Extra lets you type the number of a card you found that the list doesn't have
+  (or a full code from another set, with a Foil box). Flags (n) at the top lists them; remove one with ✕, or
+  **Fix my collection** to take the missing copies out of bulk and put the extras into Bulk as one change (Undo in
+  My collection), then save the file from My collection and open it on the computer.
 
 **What's new in 3.9**
 - **Set order** (phone, under My collection): for putting a pile in number order away from the computer. Pick a
